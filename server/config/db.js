@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import path from 'path';
 import { computeDeadlineDate } from '../services/contractsImporter.js';
 import { initSubcontractDms } from '../services/subcontractDmsService.js';
+import { initCustomerTariffsTable } from '../services/sberTariffsService.js';
 
 const { Pool } = pg;
 
@@ -73,13 +74,14 @@ export async function initDB() {
       passport_issue_date     TEXT,
       passport_code           TEXT,
       passport_raw            TEXT,
-      organization            TEXT DEFAULT 'ООО "Ультима"',
+      organization            TEXT,
       position                TEXT DEFAULT 'Монтажник СКС',
       contractor_id           INTEGER REFERENCES contractors(id) ON DELETE SET NULL,
       user_id                 INTEGER REFERENCES users(id) ON DELETE SET NULL,
       created_at              TIMESTAMPTZ DEFAULT NOW()
     )
   `);
+  await pool.query(`ALTER TABLE specialists ALTER COLUMN organization DROP DEFAULT`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_specialists_name ON specialists(full_name)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_specialists_contractor ON specialists(contractor_id)`);
   await pool.query(`ALTER TABLE specialists ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id) ON DELETE SET NULL`);
@@ -254,6 +256,13 @@ export async function initDB() {
     await initSubcontractDms(pool);
   } catch (dmsErr) {
     console.error('[DB] Subcontract DMS init error:', dmsErr.message);
+  }
+
+  // Таблица тарифных сеток Заказчика (Сбербанк 2026 и др.)
+  try {
+    await initCustomerTariffsTable(pool);
+  } catch (tarErr) {
+    console.error('[DB] Customer tariffs init error:', tarErr.message);
   }
 
   await pool.query(`ALTER TABLE contractors ADD COLUMN IF NOT EXISTS own_company_id INTEGER REFERENCES own_companies(id) ON DELETE SET NULL`);
@@ -611,11 +620,13 @@ export async function initDB() {
   await pool.query(`ALTER TABLE task_documents ALTER COLUMN task_id DROP NOT NULL`);
   await pool.query(`ALTER TABLE task_documents ALTER COLUMN file_url DROP NOT NULL`);
   await pool.query(`ALTER TABLE task_documents ADD COLUMN IF NOT EXISTS contract_id INTEGER REFERENCES contracts(id) ON DELETE SET NULL`);
+  await pool.query(`ALTER TABLE task_documents ADD COLUMN IF NOT EXISTS subcontract_contract_id INTEGER`);
   await pool.query(`ALTER TABLE task_documents ADD COLUMN IF NOT EXISTS doc_format TEXT DEFAULT 'word'`);
   await pool.query(`ALTER TABLE task_documents ADD COLUMN IF NOT EXISTS content_html TEXT`);
   await pool.query(`ALTER TABLE task_documents ADD COLUMN IF NOT EXISTS content_json JSONB`);
   await pool.query(`ALTER TABLE task_documents ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_task_docs_contract_id ON task_documents(contract_id)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_task_docs_subcontract_contract_id ON task_documents(subcontract_contract_id)`);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS document_templates (
@@ -944,6 +955,8 @@ export async function initDB() {
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_materials_code ON materials(code)`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_materials_category ON materials(category)`);
   await pool.query(`ALTER TABLE materials ADD COLUMN IF NOT EXISTS manufacturer TEXT`);
+  await pool.query(`ALTER TABLE materials ADD COLUMN IF NOT EXISTS is_equipment BOOLEAN DEFAULT false`);
+  await pool.query(`UPDATE materials SET is_equipment = true WHERE is_equipment IS NOT TRUE AND LOWER(COALESCE(category, '')) LIKE '%оборудован%'`);
   await pool.query(`ALTER TABLE task_items ADD COLUMN IF NOT EXISTS material_id INTEGER REFERENCES materials(id) ON DELETE SET NULL`);
 
   // 2. Таблица складов (центральные, региональные, виртуальные склады подрядчиков)
@@ -1045,6 +1058,9 @@ export async function initDB() {
   await pool.query(`ALTER TABLE task_materials ADD COLUMN IF NOT EXISTS manufacturer TEXT`);
   await pool.query(`ALTER TABLE task_materials ADD COLUMN IF NOT EXISTS shipment_method TEXT`);
   await pool.query(`ALTER TABLE task_materials ADD COLUMN IF NOT EXISTS demand_name TEXT`);
+  await pool.query(`ALTER TABLE task_materials ADD COLUMN IF NOT EXISTS is_equipment BOOLEAN DEFAULT false`);
+  await pool.query(`ALTER TABLE task_materials ADD COLUMN IF NOT EXISTS serial_number TEXT`);
+  await pool.query(`ALTER TABLE task_materials ADD COLUMN IF NOT EXISTS installation_location TEXT`);
   await pool.query(`ALTER TABLE task_materials ADD COLUMN IF NOT EXISTS task_item_id INTEGER REFERENCES task_items(id) ON DELETE SET NULL`);
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_task_materials_task_item_id ON task_materials(task_item_id)`);
 
@@ -1247,6 +1263,13 @@ export async function initDB() {
     console.log('[DB] Пропущен массовый пересчет stage/status задач и автоимпорт договоров (ALLOW_DEMO_SEED !== "true", режим защиты боевой БД)');
   }
 
+  // Идемпотентное самовосстановление связей users ↔ specialists ↔ contractors ↔ task_subcontracts
+  try {
+    await autoHealEntityLinks(pool);
+  } catch (err) {
+    console.warn('[DB] Предупреждение при самовосстановлении связей:', err.message);
+  }
+
   // Синхронизация последовательностей ID для исключения duplicate key при вставках
   try {
     await syncDatabaseSequences(pool);
@@ -1436,6 +1459,164 @@ export async function syncExistingUsersAndSpecialists(dbPool = pool) {
     }
   } catch (err) {
     console.error('[DB] Ошибка авто-сшивки пользователей и специалистов:', err.message);
+  }
+}
+
+export async function autoHealEntityLinks(dbPool = pool) {
+  try {
+    // 1. Связка users ↔ specialists по user_id / specialist_id / ФИО
+    // 1.1 users.specialist_id IS NOT NULL -> specialists.user_id = users.id (не перезаписываем валидную привязку дублем)
+    await dbPool.query(`
+      WITH first_user_per_spec AS (
+        SELECT DISTINCT ON (specialist_id) id AS user_id, specialist_id
+        FROM users
+        WHERE specialist_id IS NOT NULL
+        ORDER BY specialist_id, id ASC
+      )
+      UPDATE specialists s
+      SET user_id = f.user_id
+      FROM first_user_per_spec f
+      WHERE s.id = f.specialist_id
+        AND (
+          s.user_id IS NULL
+          OR NOT EXISTS (
+            SELECT 1 FROM users u2 WHERE u2.id = s.user_id AND u2.specialist_id = s.id
+          )
+        )
+    `);
+
+    // 1.2 specialists.user_id IS NOT NULL -> users.specialist_id = specialists.id
+    await dbPool.query(`
+      UPDATE users u
+      SET specialist_id = s.id
+      FROM specialists s
+      WHERE s.user_id = u.id AND (u.specialist_id IS NULL OR u.specialist_id <> s.id)
+    `);
+
+    // 1.3 Роли installer/worker без specialist_id связываем со specialists по ФИО
+    await dbPool.query(`
+      UPDATE users u
+      SET specialist_id = s.id
+      FROM specialists s
+      WHERE u.role IN ('installer', 'worker', 'foreman', 'master', 'contractor', 'subcontractor')
+        AND u.specialist_id IS NULL
+        AND u.full_name IS NOT NULL AND TRIM(u.full_name) <> ''
+        AND LOWER(TRIM(s.full_name)) = LOWER(TRIM(u.full_name))
+    `);
+
+    await dbPool.query(`
+      UPDATE specialists s
+      SET user_id = u.id
+      FROM users u
+      WHERE u.role IN ('installer', 'worker', 'foreman', 'master', 'contractor', 'subcontractor')
+        AND s.user_id IS NULL
+        AND u.full_name IS NOT NULL AND TRIM(u.full_name) <> ''
+        AND LOWER(TRIM(s.full_name)) = LOWER(TRIM(u.full_name))
+    `);
+
+    // 1.4 Сшивка powers_of_attorney.specialist_id по person_name
+    await dbPool.query(`
+      UPDATE powers_of_attorney p
+      SET specialist_id = s.id
+      FROM specialists s
+      WHERE p.specialist_id IS NULL
+        AND p.person_name IS NOT NULL AND TRIM(p.person_name) <> ''
+        AND LOWER(TRIM(s.full_name)) = LOWER(TRIM(p.person_name))
+    `);
+
+    // 1.5 Сшивка powers_of_attorney.contractor_id по contractor_name
+    await dbPool.query(`
+      UPDATE powers_of_attorney p
+      SET contractor_id = c.id
+      FROM contractors c
+      WHERE p.contractor_id IS NULL
+        AND p.contractor_name IS NOT NULL AND TRIM(p.contractor_name) <> ''
+        AND (
+          LOWER(TRIM(c.name_short)) = LOWER(TRIM(p.contractor_name))
+          OR LOWER(TRIM(c.name_full)) = LOWER(TRIM(p.contractor_name))
+        )
+    `);
+
+    // 2. Проброс contractor_id между specialists и users
+    // 2.1 specialists.contractor_id -> users.contractor_id
+    await dbPool.query(`
+      UPDATE users u
+      SET contractor_id = s.contractor_id
+      FROM specialists s
+      WHERE (u.specialist_id = s.id OR s.user_id = u.id)
+        AND s.contractor_id IS NOT NULL
+        AND u.contractor_id IS NULL
+    `);
+
+    // 2.2 users.contractor_id -> specialists.contractor_id
+    await dbPool.query(`
+      UPDATE specialists s
+      SET contractor_id = u.contractor_id
+      FROM users u
+      WHERE (u.specialist_id = s.id OR s.user_id = u.id)
+        AND u.contractor_id IS NOT NULL
+        AND s.contractor_id IS NULL
+    `);
+
+    // 2.3 Безопасная сшивка ИП ↔ специалист (только при точном совпадении ФИО)
+    await dbPool.query(`
+      UPDATE specialists s
+      SET contractor_id = c.id,
+          organization = c.name_short
+      FROM contractors c
+      WHERE s.contractor_id IS NULL
+        AND c.type IN ('subcontractor', 'executor')
+        AND c.is_own IS NOT TRUE
+        AND s.full_name IS NOT NULL AND TRIM(s.full_name) <> ''
+        AND (
+          (c.director IS NOT NULL AND TRIM(c.director) <> '' AND LOWER(TRIM(c.director)) = LOWER(TRIM(s.full_name)))
+          OR LOWER(TRIM(c.name_short)) = 'ип ' || LOWER(TRIM(s.full_name))
+          OR LOWER(TRIM(c.name_full)) = 'индивидуальный предприниматель ' || LOWER(TRIM(s.full_name))
+        )
+    `);
+
+    // 3. Связка task_subcontracts с contractors и единственным специалистом подрядчика
+    // 3.1 Если contractor_id IS NULL, но есть contractor_name или contractor_inn
+    await dbPool.query(`
+      UPDATE task_subcontracts ts
+      SET contractor_id = c.id
+      FROM contractors c
+      WHERE ts.contractor_id IS NULL
+        AND (
+          (ts.contractor_inn IS NOT NULL AND ts.contractor_inn <> '' AND c.inn = ts.contractor_inn)
+          OR (ts.contractor_name IS NOT NULL AND ts.contractor_name <> '' AND (
+            LOWER(TRIM(c.name_short)) = LOWER(TRIM(ts.contractor_name))
+            OR LOWER(TRIM(c.name_full)) = LOWER(TRIM(ts.contractor_name))
+          ))
+        )
+    `);
+
+    // 3.2 Если specialist_id IS NULL, а у contractor_id ровно 1 специалист
+    await dbPool.query(`
+      WITH single_specialists AS (
+        SELECT contractor_id, MAX(id) AS spec_id
+        FROM specialists
+        GROUP BY contractor_id
+        HAVING COUNT(*) = 1
+      )
+      UPDATE task_subcontracts ts
+      SET
+        specialist_id = ss.spec_id,
+        installer_fio = COALESCE(NULLIF(ts.installer_fio, ''), sp.full_name),
+        installer_phone = COALESCE(NULLIF(ts.installer_phone, ''), sp.phone),
+        installer_passport = COALESCE(
+          NULLIF(ts.installer_passport, ''),
+          NULLIF(sp.passport_raw, ''),
+          NULLIF(TRIM(CONCAT_WS(', ', sp.passport_series_number, sp.passport_issued_by, sp.passport_issue_date::text)), '')
+        ),
+        auto_number = COALESCE(NULLIF(ts.auto_number, ''), sp.auto_number)
+      FROM single_specialists ss
+      JOIN specialists sp ON sp.id = ss.spec_id
+      WHERE ts.contractor_id = ss.contractor_id
+        AND ts.specialist_id IS NULL
+    `);
+  } catch (err) {
+    console.warn('[DB] Предупреждение autoHealEntityLinks:', err.message);
   }
 }
 

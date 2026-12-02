@@ -32,10 +32,19 @@ router.get('/specialists', authenticateToken, async (req, res) => {
       SELECT
         s.*,
         c.name_short AS contractor_name,
+        COALESCE(s.user_id, u.id) AS user_id,
+        u.username AS user_username,
         COALESCE(poa.active_poa_count, 0) AS active_poa_count,
         COALESCE(poa.active_poas, '[]'::jsonb) AS active_poas
       FROM specialists s
       LEFT JOIN contractors c ON c.id = s.contractor_id
+      LEFT JOIN LATERAL (
+        SELECT id, username
+        FROM users
+        WHERE id = s.user_id OR specialist_id = s.id
+        ORDER BY (id = s.user_id) DESC, id ASC
+        LIMIT 1
+      ) u ON true
       LEFT JOIN (
         SELECT
           specialist_id,
@@ -70,7 +79,7 @@ router.get('/specialists', authenticateToken, async (req, res) => {
       query += ` AND (s.passport_raw IS NOT NULL AND s.passport_raw <> '')`;
     }
 
-    query += ` ORDER BY s.passport_raw IS NOT NULL DESC, s.full_name ASC`;
+    query += ` ORDER BY LOWER(TRIM(s.full_name)) ASC, s.id ASC`;
 
     if (req.query.limit) {
       params.push(parseInt(req.query.limit));
@@ -337,6 +346,8 @@ router.get('/powers-of-attorney', authenticateToken, async (req, res) => {
         p.*,
         s.full_name AS specialist_name,
         s.phone AS specialist_phone,
+        s.contractor_id AS specialist_contractor_id,
+        c.name_short AS supplier_contractor_name,
         CASE
           WHEN p.valid_until IS NOT NULL AND p.valid_until < CURRENT_DATE THEN 'expired'
           WHEN p.valid_until IS NOT NULL AND p.valid_until <= CURRENT_DATE + INTERVAL '30 days' THEN 'expiring'
@@ -344,6 +355,7 @@ router.get('/powers-of-attorney', authenticateToken, async (req, res) => {
         END AS computed_status
       FROM powers_of_attorney p
       LEFT JOIN specialists s ON s.id = p.specialist_id
+      LEFT JOIN contractors c ON c.id = p.contractor_id
       WHERE 1=1
     `;
     const params = [];
@@ -355,7 +367,7 @@ router.get('/powers-of-attorney', authenticateToken, async (req, res) => {
 
     if (contractorId) {
       params.push(contractorId);
-      query += ` AND p.contractor_id = $${params.length}`;
+      query += ` AND (p.contractor_id = $${params.length} OR p.specialist_id IN (SELECT id FROM specialists WHERE contractor_id = $${params.length}))`;
     }
 
     if (q) {
@@ -455,6 +467,7 @@ router.post('/powers-of-attorney', authenticateToken, async (req, res) => {
       valid_until,
       person_name,
       specialist_id,
+      contractor_id,
       contractor_name,
       organization,
       scan_url,
@@ -476,7 +489,7 @@ router.post('/powers-of-attorney', authenticateToken, async (req, res) => {
     }
 
     // Защита: организация доверителя (наше юрлицо) не должна перезаписывать организацию специалиста
-    let effectiveSpecialistId = specialist_id || null;
+    let effectiveSpecialistId = specialist_id ? parseInt(specialist_id, 10) : null;
     if (!effectiveSpecialistId && person_name) {
       const spCheck = await pool.query('SELECT id, organization, contractor_id FROM specialists WHERE LOWER(TRIM(full_name)) = LOWER(TRIM($1)) LIMIT 1', [person_name.trim()]);
       if (spCheck.rows.length) {
@@ -484,10 +497,21 @@ router.post('/powers-of-attorney', authenticateToken, async (req, res) => {
       }
     }
 
+    let effectiveContractorId = contractor_id ? parseInt(contractor_id, 10) : null;
+    if (!effectiveContractorId && contractor_name && String(contractor_name).trim()) {
+      const cCheck = await pool.query(
+        'SELECT id FROM contractors WHERE LOWER(TRIM(name_short)) = LOWER(TRIM($1)) OR LOWER(TRIM(name_full)) = LOWER(TRIM($1)) LIMIT 1',
+        [String(contractor_name).trim()]
+      );
+      if (cCheck.rows.length) {
+        effectiveContractorId = cCheck.rows[0].id;
+      }
+    }
+
     const { rows } = await pool.query(
       `INSERT INTO powers_of_attorney
-       (number, issue_date, valid_until, person_name, specialist_id, contractor_name, organization, status, scan_url, document_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       (number, issue_date, valid_until, person_name, specialist_id, contractor_id, contractor_name, organization, status, scan_url, document_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        RETURNING *`,
       [
         number.trim(),
@@ -495,8 +519,9 @@ router.post('/powers-of-attorney', authenticateToken, async (req, res) => {
         valid_until || null,
         person_name.trim(),
         effectiveSpecialistId || null,
+        effectiveContractorId || null,
         contractor_name || null,
-        organization || 'ООО "Ультима"',
+        organization || null,
         status,
         scan_url || null,
         document_id || null
@@ -518,6 +543,7 @@ router.put('/powers-of-attorney/:id', authenticateToken, async (req, res) => {
       valid_until,
       person_name,
       specialist_id,
+      contractor_id,
       contractor_name,
       organization,
       scan_url,
@@ -534,6 +560,25 @@ router.put('/powers-of-attorney/:id', authenticateToken, async (req, res) => {
       }
     }
 
+    let effectiveSpecialistId = specialist_id ? parseInt(specialist_id, 10) : null;
+    if (!effectiveSpecialistId && person_name) {
+      const spCheck = await pool.query('SELECT id FROM specialists WHERE LOWER(TRIM(full_name)) = LOWER(TRIM($1)) LIMIT 1', [person_name.trim()]);
+      if (spCheck.rows.length) {
+        effectiveSpecialistId = spCheck.rows[0].id;
+      }
+    }
+
+    let effectiveContractorId = contractor_id ? parseInt(contractor_id, 10) : null;
+    if (!effectiveContractorId && contractor_name && String(contractor_name).trim()) {
+      const cCheck = await pool.query(
+        'SELECT id FROM contractors WHERE LOWER(TRIM(name_short)) = LOWER(TRIM($1)) OR LOWER(TRIM(name_full)) = LOWER(TRIM($1)) LIMIT 1',
+        [String(contractor_name).trim()]
+      );
+      if (cCheck.rows.length) {
+        effectiveContractorId = cCheck.rows[0].id;
+      }
+    }
+
     const { rows } = await pool.query(
       `UPDATE powers_of_attorney
        SET number = COALESCE($1, number),
@@ -541,19 +586,21 @@ router.put('/powers-of-attorney/:id', authenticateToken, async (req, res) => {
            valid_until = $3,
            person_name = COALESCE($4, person_name),
            specialist_id = $5,
-           contractor_name = $6,
-           organization = COALESCE($7, organization),
-           status = $8,
-           scan_url = COALESCE($9, scan_url),
-           document_id = COALESCE($10, document_id)
-       WHERE id = $11
+           contractor_id = COALESCE($6, contractor_id),
+           contractor_name = $7,
+           organization = COALESCE($8, organization),
+           status = $9,
+           scan_url = COALESCE($10, scan_url),
+           document_id = COALESCE($11, document_id)
+       WHERE id = $12
        RETURNING *`,
       [
         number ? number.trim() : null,
         issue_date || null,
         valid_until || null,
         person_name ? person_name.trim() : null,
-        specialist_id || null,
+        effectiveSpecialistId || null,
+        effectiveContractorId || null,
         contractor_name || null,
         organization || null,
         status,

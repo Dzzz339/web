@@ -16,6 +16,11 @@ import { generateMaterialSpecExcel } from '../services/materialSpecExcelGenerato
 
 const router = express.Router();
 
+const WORKER_ROLES_SET = new Set(['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master']);
+function isWorkerRole(user) {
+  return Boolean(user && WORKER_ROLES_SET.has(String(user.role || '').toLowerCase()));
+}
+
 let io = null;
 router.use((req, res, next) => {
   io = req.app.get('io');
@@ -70,6 +75,8 @@ router.get('/tasks', authenticateToken, async (req, res) => {
               'id', ts.id,
               'contractor_id', ts.contractor_id,
               'contractor_name', COALESCE(ts.contractor_name, ct.name_short, ct.name_full, ''),
+              'specialist_id', ts.specialist_id,
+              'installer_fio', COALESCE(ts.installer_fio, ''),
               'ports_count', COALESCE(ts.ports_count, 0),
               'price_agreed', COALESCE(ts.price_agreed, 0),
               'contract_number', COALESCE(cc.contract_number, ''),
@@ -79,41 +86,133 @@ router.get('/tasks', authenticateToken, async (req, res) => {
         FROM task_subcontracts ts
         LEFT JOIN contractors ct ON ct.id = ts.contractor_id
         LEFT JOIN contractor_contracts cc ON cc.id = ts.contractor_contract_id
+        WHERE COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced')
         GROUP BY ts.task_id
       ) sub_agg ON sub_agg.task_id = t.id
     `;
     let params = [];
 
-    const role = String(req.user?.role || '').toLowerCase();
-    const WORKER_ROLES = ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master'];
-    const isWorker = WORKER_ROLES.includes(role);
+    // Загружаем актуальный профиль пользователя из БД (с привязкой к specialists и contractors)
+    let dbUser = req.user;
+    if (req.user && req.user.id) {
+      const { rows: uRows } = await pool.query(`
+        SELECT u.id, u.username, u.role, u.full_name,
+               COALESCE(u.contractor_id, s.contractor_id) AS contractor_id,
+               COALESCE(u.specialist_id, s.id) AS specialist_id,
+               u.assigned_regions,
+               c.name_short AS contractor_name
+        FROM users u
+        LEFT JOIN specialists s ON s.id = u.specialist_id OR s.user_id = u.id
+        LEFT JOIN contractors c ON c.id = COALESCE(u.contractor_id, s.contractor_id)
+        WHERE u.id = $1
+        LIMIT 1
+      `, [req.user.id]);
+      if (uRows.length) dbUser = uRows[0];
+    }
 
-    // Если зашел рабочий / монтажник / подрядчик, показываем только ЕГО задачи (по ФИО, логину, организации-подрядчику или субподряду)
+    const role = String(dbUser?.role || req.user?.role || '').toLowerCase();
+    const WORKER_ROLES = ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'];
+    const isWorker = WORKER_ROLES.includes(role);
+    const isContractorAdmin = (role === 'contractor_admin');
+
+    let whereConditions = [];
+
+    // Если зашел рабочий / монтажник / кабинет подрядчика:
+    // - contractor_admin видит все заявки своей организации
+    // - installer видит строго только заявки, назначенные лично на него
     if (isWorker) {
-      query += ` WHERE (
-        t.assignee = $1 OR 
-        t.assignee = $2 OR 
-        ($1 <> '' AND t.contractor ILIKE '%' || $1 || '%') OR
-        ($2 <> '' AND t.contractor ILIKE '%' || $2 || '%') OR
-        ($3::integer IS NOT NULL AND t.contractor_id = $3::integer) OR
-        ($3::integer IS NOT NULL AND EXISTS (
-          SELECT 1 FROM contractors c WHERE c.id = $3::integer AND (
-            t.contractor ILIKE '%' || c.name_short || '%' OR t.contractor ILIKE '%' || c.name_full || '%'
-          )
-        )) OR
-        EXISTS (
-          SELECT 1 FROM task_subcontracts sub 
-          WHERE sub.task_id = t.id AND (
-            ($1 <> '' AND sub.installer_fio ILIKE '%' || $1 || '%') OR 
-            ($2 <> '' AND sub.installer_fio ILIKE '%' || $2 || '%') OR
-            ($3::integer IS NOT NULL AND sub.contractor_id = $3::integer) OR
-            (sub.specialist_id IS NOT NULL AND sub.specialist_id IN (
-              SELECT id FROM specialists WHERE ($1 <> '' AND full_name ILIKE '%' || $1 || '%') OR ($2 <> '' AND full_name ILIKE '%' || $2 || '%') OR user_id = $4
-            ))
-          )
-        )
-      )`;
-      params.push(req.user.fullName || '', req.user.username || '', req.user.contractorId || null, req.user.id || null);
+      const workerOrConditions = [];
+      const contractorId = dbUser.contractor_id ? parseInt(dbUser.contractor_id, 10) : null;
+      const specialistId = dbUser.specialist_id ? parseInt(dbUser.specialist_id, 10) : null;
+      const contractorName = (dbUser.contractor_name || '').trim();
+      const fullName = (dbUser.full_name || '').trim();
+      const username = (dbUser.username || '').trim();
+
+      if (isContractorAdmin) {
+        if (contractorId) {
+          params.push(contractorId);
+          const pIdx = params.length;
+          workerOrConditions.push(`(t.contractor_id = $${pIdx} OR EXISTS (SELECT 1 FROM task_subcontracts ts WHERE ts.task_id = t.id AND ts.contractor_id = $${pIdx} AND COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced')))`);
+        }
+        if (contractorName.length >= 2) {
+          params.push(contractorName);
+          const pIdx = params.length;
+          workerOrConditions.push(`(t.contractor ILIKE '%' || $${pIdx} || '%' OR EXISTS (SELECT 1 FROM task_subcontracts ts WHERE ts.task_id = t.id AND ts.contractor_name ILIKE '%' || $${pIdx} || '%' AND COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced')))`);
+        }
+      }
+
+      if (specialistId) {
+        params.push(specialistId);
+        const pIdx = params.length;
+        workerOrConditions.push(`EXISTS (SELECT 1 FROM task_subcontracts ts WHERE ts.task_id = t.id AND ts.specialist_id = $${pIdx} AND COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced'))`);
+      }
+
+      if (fullName.length >= 3) {
+        params.push(fullName);
+        const pIdx = params.length;
+        if (isContractorAdmin) {
+          workerOrConditions.push(`(t.assignee = $${pIdx} OR t.contractor ILIKE '%' || $${pIdx} || '%' OR EXISTS (SELECT 1 FROM task_subcontracts ts WHERE ts.task_id = t.id AND (ts.installer_fio ILIKE '%' || $${pIdx} || '%' OR ts.contractor_name ILIKE '%' || $${pIdx} || '%') AND COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced')))`);
+        } else {
+          params.push(specialistId);
+          const sIdx = params.length;
+          workerOrConditions.push(
+            `(t.assignee = $${pIdx}` +
+            ` OR EXISTS (SELECT 1 FROM task_subcontracts ts WHERE ts.task_id = t.id AND ts.installer_fio ILIKE '%' || $${pIdx} || '%' AND COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced'))` +
+            ` OR (t.contractor ILIKE '%' || $${pIdx} || '%' AND NOT EXISTS (SELECT 1 FROM task_subcontracts ts WHERE ts.task_id = t.id AND COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced') AND (ts.specialist_id IS NOT NULL OR COALESCE(TRIM(ts.installer_fio), '') <> '') AND ($${sIdx}::integer IS NULL OR ts.specialist_id IS DISTINCT FROM $${sIdx}::integer))))`
+          );
+        }
+      }
+
+      if (username.length >= 3) {
+        params.push(username);
+        const pIdx = params.length;
+        workerOrConditions.push(`t.assignee = $${pIdx}`);
+      }
+
+      if (workerOrConditions.length > 0) {
+        whereConditions.push(`(${workerOrConditions.join(' OR ')})`);
+      } else {
+        whereConditions.push('1 = 0');
+      }
+    } else if (role === 'manager') {
+      const managerOrConditions = [];
+      const userId = dbUser.id;
+      const fullName = (dbUser.full_name || '').trim();
+      const username = (dbUser.username || '').trim();
+
+      // t.manager_id = $N (по user.id)
+      params.push(userId);
+      managerOrConditions.push(`t.manager_id = $${params.length}`);
+
+      if (fullName.length >= 3) {
+        params.push(fullName);
+        managerOrConditions.push(`t.manager ILIKE '%' || $${params.length} || '%'`);
+      }
+
+      if (username.length >= 3) {
+        params.push(username);
+        managerOrConditions.push(`t.manager = $${params.length}`);
+      }
+
+      // assigned_regions
+      let regionsArr = [];
+      if (Array.isArray(dbUser.assigned_regions)) {
+        regionsArr = dbUser.assigned_regions.map(r => String(r).trim()).filter(Boolean);
+      } else if (typeof dbUser.assigned_regions === 'string' && dbUser.assigned_regions.trim()) {
+        regionsArr = dbUser.assigned_regions.split(/[,;]+/).map(r => r.trim()).filter(Boolean);
+      }
+      if (regionsArr.length > 0) {
+        params.push(regionsArr);
+        managerOrConditions.push(`t.region = ANY($${params.length}::text[])`);
+      }
+
+      if (managerOrConditions.length > 0) {
+        whereConditions.push(`(${managerOrConditions.join(' OR ')})`);
+      }
+    }
+
+    if (whereConditions.length > 0) {
+      query += ` WHERE ${whereConditions.join(' AND ')}`;
     }
 
     query += ' ORDER BY t.created_at';
@@ -130,10 +229,17 @@ router.get('/tasks', authenticateToken, async (req, res) => {
         task.price_per_unit = 0;
         task.kmRate = 0;
         if (Array.isArray(task.subcontractsSummary)) {
-          const userCid = req.user?.contractorId;
-          const userFio = (req.user?.fullName || '').toLowerCase().trim();
+          const userCid = dbUser.contractor_id;
+          const userFio = (dbUser.full_name || '').toLowerCase().trim();
+          const userSpecId = dbUser.specialist_id;
+          const userContrName = (dbUser.contractor_name || '').toLowerCase().trim();
           task.subcontractsSummary = task.subcontractsSummary.filter(s => {
-            if (userCid && s.contractor_id === userCid) return true;
+            if (isContractorAdmin) {
+              if (userCid && Number(s.contractor_id) === Number(userCid)) return true;
+              if (userContrName && s.contractor_name && (s.contractor_name.toLowerCase().includes(userContrName) || userContrName.includes(s.contractor_name.toLowerCase()))) return true;
+            }
+            if (userSpecId && Number(s.specialist_id) === Number(userSpecId)) return true;
+            if (userFio && s.installer_fio && s.installer_fio.toLowerCase().includes(userFio)) return true;
             if (userFio && s.contractor_name && (s.contractor_name.toLowerCase().includes(userFio) || userFio.includes(s.contractor_name.toLowerCase()))) return true;
             return false;
           });
@@ -175,6 +281,8 @@ router.get('/tasks/:id', authenticateToken, async (req, res) => {
               'id', ts.id,
               'contractor_id', ts.contractor_id,
               'contractor_name', COALESCE(ts.contractor_name, ct.name_short, ct.name_full, ''),
+              'specialist_id', ts.specialist_id,
+              'installer_fio', COALESCE(ts.installer_fio, ''),
               'ports_count', COALESCE(ts.ports_count, 0),
               'price_agreed', COALESCE(ts.price_agreed, 0),
               'contract_number', COALESCE(cc.contract_number, ''),
@@ -184,6 +292,7 @@ router.get('/tasks/:id', authenticateToken, async (req, res) => {
         FROM task_subcontracts ts
         LEFT JOIN contractors ct ON ct.id = ts.contractor_id
         LEFT JOIN contractor_contracts cc ON cc.id = ts.contractor_contract_id
+        WHERE COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced')
         GROUP BY ts.task_id
       ) sub_agg ON sub_agg.task_id = t.id
       WHERE t.id = $1
@@ -191,33 +300,92 @@ router.get('/tasks/:id', authenticateToken, async (req, res) => {
     if (!rows.length) return res.status(404).json({ error: 'Заявка не найдена' });
 
     const task = rowToTask(rows[0]);
-    const role = String(req.user?.role || '').toLowerCase();
-    const WORKER_ROLES = ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master'];
-    const isWorker = WORKER_ROLES.includes(role);
 
-    // Защита от BOLA/IDOR: монтажник/подрядчик может просматривать только свою назначенную задачу
+    // Загружаем актуальный профиль пользователя из БД (с привязкой к specialists и contractors)
+    let dbUser = req.user;
+    if (req.user && req.user.id) {
+      const { rows: uRows } = await pool.query(`
+        SELECT u.id, u.username, u.role, u.full_name,
+               COALESCE(u.contractor_id, s.contractor_id) AS contractor_id,
+               COALESCE(u.specialist_id, s.id) AS specialist_id,
+               u.assigned_regions,
+               c.name_short AS contractor_name
+        FROM users u
+        LEFT JOIN specialists s ON s.id = u.specialist_id OR s.user_id = u.id
+        LEFT JOIN contractors c ON c.id = COALESCE(u.contractor_id, s.contractor_id)
+        WHERE u.id = $1
+        LIMIT 1
+      `, [req.user.id]);
+      if (uRows.length) dbUser = uRows[0];
+    }
+
+    const role = String(dbUser?.role || req.user?.role || '').toLowerCase();
+    const WORKER_ROLES = ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'];
+    const isWorker = WORKER_ROLES.includes(role);
+    const isContractorAdmin = (role === 'contractor_admin');
+
+    // Защита от BOLA/IDOR:
+    // - contractor_admin имеет доступ к заявкам своей организации
+    // - installer имеет доступ строго к лично назначенным заявкам
     if (isWorker) {
-      const uCId = (req.user.contractorId != null) ? parseInt(req.user.contractorId) : ((req.user.contractor_id != null) ? parseInt(req.user.contractor_id) : null);
-      const isDirectlyAssigned = (
-        (task.assignee && (task.assignee === req.user.fullName || task.assignee === req.user.username)) ||
-        (task.contractor && (task.contractor === req.user.fullName || task.contractor === req.user.username)) ||
-        (task.contractor && req.user.contractorName && task.contractor === req.user.contractorName) ||
-        (uCId && (Number(task.contractor_id) === uCId || Number(task.contractorId) === uCId))
+      const uCId = (dbUser.contractor_id != null) ? parseInt(dbUser.contractor_id, 10) : null;
+      const uSpecId = (dbUser.specialist_id != null) ? parseInt(dbUser.specialist_id, 10) : null;
+      const uFullName = (dbUser.full_name || '').trim();
+      const uUsername = (dbUser.username || '').trim();
+      const uContrName = (dbUser.contractor_name || '').trim();
+
+      let isDirectlyAssigned = Boolean(
+        (uFullName && task.assignee && task.assignee === uFullName) ||
+        (uUsername && task.assignee && task.assignee === uUsername)
       );
-      if (!isDirectlyAssigned) {
-        const { rows: subRows } = await pool.query(
-          `SELECT 1 FROM task_subcontracts sub
-           WHERE sub.task_id = $1 AND (
-             ($2 <> '' AND sub.installer_fio ILIKE $2) OR
-             ($3 <> '' AND sub.installer_fio ILIKE $3) OR
-             ($4::integer IS NOT NULL AND sub.contractor_id = $4::integer) OR
-             (sub.specialist_id IS NOT NULL AND sub.specialist_id IN (
-               SELECT id FROM specialists WHERE ($2 <> '' AND full_name ILIKE $2) OR ($3 <> '' AND full_name ILIKE $3) OR user_id = $5
-             ))
-           ) LIMIT 1`,
-          [task.id, req.user.fullName || '', req.user.username || '', uCId, req.user.id || null]
+      if (isContractorAdmin) {
+        isDirectlyAssigned = Boolean(
+          isDirectlyAssigned ||
+          (uFullName && task.contractor && task.contractor.toLowerCase().includes(uFullName.toLowerCase())) ||
+          (uContrName && task.contractor && task.contractor.toLowerCase().includes(uContrName.toLowerCase())) ||
+          (uCId && (Number(task.contractor_id) === uCId || Number(task.contractorId) === uCId))
         );
-        if (!subRows.length && (task.assignee || task.contractor || task.contractor_id)) {
+      }
+      if (!isDirectlyAssigned) {
+        const subCheckSql = isContractorAdmin
+          ? `SELECT 1 FROM task_subcontracts sub
+             WHERE sub.task_id = $1 AND COALESCE(sub.status, '') NOT IN ('cancelled', 'replaced') AND (
+               ($2 <> '' AND sub.installer_fio ILIKE '%' || $2 || '%') OR
+               ($3 <> '' AND sub.installer_fio ILIKE '%' || $3 || '%') OR
+               ($4::integer IS NOT NULL AND sub.contractor_id = $4::integer) OR
+               ($7 <> '' AND sub.contractor_name ILIKE '%' || $7 || '%') OR
+               ($5::integer IS NOT NULL AND sub.specialist_id = $5::integer) OR
+               (sub.specialist_id IS NOT NULL AND sub.specialist_id IN (
+                 SELECT id FROM specialists WHERE ($2 <> '' AND full_name ILIKE '%' || $2 || '%') OR user_id = $6
+               ))
+             ) LIMIT 1`
+          : `SELECT 1 FROM task_subcontracts sub
+             WHERE sub.task_id = $1 AND COALESCE(sub.status, '') NOT IN ('cancelled', 'replaced') AND (
+               ($2 <> '' AND sub.installer_fio ILIKE '%' || $2 || '%') OR
+               ($3 <> '' AND sub.installer_fio ILIKE '%' || $3 || '%') OR
+               ($5::integer IS NOT NULL AND sub.specialist_id = $5::integer) OR
+               (sub.specialist_id IS NOT NULL AND sub.specialist_id IN (
+                 SELECT id FROM specialists WHERE ($2 <> '' AND full_name ILIKE '%' || $2 || '%') OR user_id = $6
+               ))
+             ) LIMIT 1`;
+        const subParams = isContractorAdmin
+          ? [task.id, uFullName, uUsername, uCId, uSpecId, dbUser.id || null, uContrName]
+          : [task.id, uFullName, uUsername, uSpecId, dbUser.id || null];
+        const finalSubSql = isContractorAdmin
+          ? subCheckSql
+          : subCheckSql.replace(/\$5/g, '$4').replace(/\$6/g, '$5');
+        const { rows: subRows } = await pool.query(finalSubSql, subParams);
+        const matchesSameNameIp = !isContractorAdmin && uFullName.length >= 3 && task.contractor && task.contractor.toLowerCase().includes(uFullName.toLowerCase()) && (
+          await pool.query(
+            `SELECT 1 FROM task_subcontracts ts
+             WHERE ts.task_id = $1 AND COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced')
+               AND (ts.specialist_id IS NOT NULL OR COALESCE(TRIM(ts.installer_fio), '') <> '')
+               AND ($2::integer IS NULL OR ts.specialist_id IS DISTINCT FROM $2::integer)
+             LIMIT 1`,
+            [task.id, uSpecId]
+          )
+        ).rows.length === 0;
+        if (!subRows.length && !matchesSameNameIp) {
           return res.status(403).json({ error: 'Доступ ограничен: данная заявка назначена другому исполнителю' });
         }
       }
@@ -227,6 +395,26 @@ router.get('/tasks/:id', authenticateToken, async (req, res) => {
       task.pricePerUnit = 0;
       task.price_per_unit = 0;
       task.kmRate = 0;
+    } else if (role === 'manager') {
+      const uFullName = (dbUser.full_name || '').trim();
+      const uUsername = (dbUser.username || '').trim();
+      let regionsArr = [];
+      if (Array.isArray(dbUser.assigned_regions)) {
+        regionsArr = dbUser.assigned_regions.map(r => String(r).trim().toLowerCase()).filter(Boolean);
+      } else if (typeof dbUser.assigned_regions === 'string' && dbUser.assigned_regions.trim()) {
+        regionsArr = dbUser.assigned_regions.split(/[,;]+/).map(r => r.trim().toLowerCase()).filter(Boolean);
+      }
+
+      const isManagerAssigned = (
+        (task.manager_id && Number(task.manager_id) === Number(dbUser.id)) ||
+        (uFullName && task.manager && task.manager.toLowerCase().includes(uFullName.toLowerCase())) ||
+        (uUsername && task.manager && task.manager.toLowerCase().includes(uUsername.toLowerCase())) ||
+        (task.region && regionsArr.length > 0 && regionsArr.includes(String(task.region).trim().toLowerCase()))
+      );
+
+      if (!isManagerAssigned && (task.manager_id || task.manager)) {
+        return res.status(403).json({ error: 'Доступ ограничен: данная заявка закреплена за другим менеджером' });
+      }
     }
 
     res.json(task);
@@ -1344,7 +1532,7 @@ router.post('/tasks/:id/smr/submit', authenticateToken, async (req, res) => {
 });
 
 // 2. Менеджер / Руководитель принимает СМР (разрешает оплату монтажнику и передачу Заказчику)
-router.post('/tasks/:id/smr/accept', authenticateToken, async (req, res) => {
+router.post('/tasks/:id/smr/accept', authenticateToken, requireRole('admin', 'director', 'manager', 'to_engineer'), async (req, res) => {
   try {
     const { rows } = await pool.query('SELECT * FROM tasks WHERE id=$1', [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Заявка не найдена' });
@@ -1368,7 +1556,7 @@ router.post('/tasks/:id/smr/accept', authenticateToken, async (req, res) => {
 });
 
 // 3. Менеджер возвращает СМР на доработку
-router.post('/tasks/:id/smr/reject', authenticateToken, async (req, res) => {
+router.post('/tasks/:id/smr/reject', authenticateToken, requireRole('admin', 'director', 'manager', 'to_engineer'), async (req, res) => {
   try {
     const { rows } = await pool.query('SELECT * FROM tasks WHERE id=$1', [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Заявка не найдена' });
@@ -1393,7 +1581,7 @@ router.post('/tasks/:id/smr/reject', authenticateToken, async (req, res) => {
 });
 
 // Сохраняем обратную совместимость для complete
-router.post('/tasks/:id/smr/complete', authenticateToken, async (req, res) => {
+router.post('/tasks/:id/smr/complete', authenticateToken, requireRole('admin', 'director', 'manager', 'to_engineer'), async (req, res) => {
   try {
     const { rows } = await pool.query('SELECT * FROM tasks WHERE id=$1', [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Заявка не найдена' });
@@ -1408,6 +1596,10 @@ router.post('/tasks/:id/smr/complete', authenticateToken, async (req, res) => {
 
 router.post('/tasks/:id/id/review', authenticateToken, async (req, res) => {
   try {
+    const role = String(req.user?.role || '').toLowerCase();
+    if (['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master'].includes(role)) {
+      return res.status(403).json({ error: 'Отправка ИД на проверку недоступна для монтажника' });
+    }
     const { rows } = await pool.query('SELECT * FROM tasks WHERE id=$1', [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Заявка не найдена' });
     const nowRu = new Date().toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' });
@@ -1773,28 +1965,76 @@ router.post('/ai/parse-pdf', authenticateToken, uploadAttachment.single('file'),
 // Хелпер: может ли этот пользователь трогать вложения и порты этой заявки
 async function canAccessTaskAttachments(user, taskId) {
   if (!user) return false;
-  const role = String(user.role || '').toLowerCase();
+  let dbUser = user;
+  if (user.id) {
+    const { rows: uRows } = await pool.query(`
+      SELECT u.id, u.username, u.role, u.full_name,
+             COALESCE(u.contractor_id, s.contractor_id) AS contractor_id,
+             COALESCE(u.specialist_id, s.id) AS specialist_id,
+             c.name_short AS contractor_name
+      FROM users u
+      LEFT JOIN specialists s ON s.id = u.specialist_id OR s.user_id = u.id
+      LEFT JOIN contractors c ON c.id = COALESCE(u.contractor_id, s.contractor_id)
+      WHERE u.id = $1 LIMIT 1
+    `, [user.id]);
+    if (uRows.length) dbUser = uRows[0];
+  }
+  const role = String(dbUser.role || user.role || '').toLowerCase();
   if (['admin', 'director', 'manager', 'logistics', 'designer', 'accountant', 'to_engineer'].includes(role)) return true;
+  const isContractorAdmin = (role === 'contractor_admin');
+
   const { rows } = await pool.query('SELECT assignee, contractor, contractor_id FROM tasks WHERE id = $1', [taskId]);
   if (!rows[0]) return false;
   const t = rows[0];
-  const uName = (user.fullName || '').toLowerCase().trim();
-  const uLogin = (user.username || '').toLowerCase().trim();
+  const uName = (dbUser.full_name || user.fullName || '').toLowerCase().trim();
+  const uLogin = (dbUser.username || user.username || '').toLowerCase().trim();
+  const uContrId = dbUser.contractor_id != null ? parseInt(dbUser.contractor_id, 10) : (user.contractorId || null);
+  const uSpecId = dbUser.specialist_id != null ? parseInt(dbUser.specialist_id, 10) : (user.specialistId || null);
+  const uContrName = (dbUser.contractor_name || '').toLowerCase().trim();
   const tAssignee = (t.assignee || '').toLowerCase().trim();
   const tContractor = (t.contractor || '').toLowerCase().trim();
 
   if (tAssignee && (tAssignee === uName || tAssignee === uLogin)) return true;
-  if (tContractor && uName && (tContractor === uName || tContractor.includes(uName) || uName.includes(tContractor))) return true;
-  if (user.contractorId && t.contractor_id === user.contractorId) return true;
+  if (isContractorAdmin) {
+    if (uContrId && Number(t.contractor_id) === uContrId) return true;
+    if (tContractor && uContrName && (tContractor === uContrName || tContractor.includes(uContrName) || uContrName.includes(tContractor))) return true;
+  }
 
-  // Проверяем субподряд
+  const fioPattern = uName.length >= 2 ? `%${uName}%` : null;
+  const loginPattern = uLogin.length >= 2 ? `%${uLogin}%` : null;
+  const contrPattern = uContrName.length >= 2 ? `%${uContrName}%` : null;
   const { rows: subRows } = await pool.query(
-    `SELECT 1 FROM task_subcontracts WHERE task_id = $1 AND (
-      installer_fio ILIKE $2 OR installer_fio ILIKE $3 OR (contractor_id IS NOT NULL AND $4::integer IS NOT NULL AND contractor_id = $4::integer)
-    ) LIMIT 1`,
-    [taskId, `%${user.fullName || ''}%`, `%${user.username || ''}%`, user.contractorId || null]
+    isContractorAdmin
+      ? `SELECT 1 FROM task_subcontracts WHERE task_id = $1 AND COALESCE(status, '') NOT IN ('cancelled', 'replaced') AND (
+          ($2::text IS NOT NULL AND installer_fio ILIKE $2)
+          OR ($3::text IS NOT NULL AND installer_fio ILIKE $3)
+          OR (contractor_id IS NOT NULL AND $4::integer IS NOT NULL AND contractor_id = $4::integer)
+          OR ($6::text IS NOT NULL AND contractor_name ILIKE $6)
+          OR (specialist_id IS NOT NULL AND $5::integer IS NOT NULL AND specialist_id = $5::integer)
+        ) LIMIT 1`
+      : `SELECT 1 FROM task_subcontracts WHERE task_id = $1 AND COALESCE(status, '') NOT IN ('cancelled', 'replaced') AND (
+          ($2::text IS NOT NULL AND installer_fio ILIKE $2)
+          OR ($3::text IS NOT NULL AND installer_fio ILIKE $3)
+          OR (specialist_id IS NOT NULL AND $4::integer IS NOT NULL AND specialist_id = $4::integer)
+        ) LIMIT 1`,
+    isContractorAdmin
+      ? [taskId, fioPattern, loginPattern, uContrId, uSpecId, contrPattern]
+      : [taskId, fioPattern, loginPattern, uSpecId]
   );
-  return subRows.length > 0;
+  if (subRows.length > 0) return true;
+
+  if (!isContractorAdmin && uName.length >= 3 && tContractor && tContractor.includes(uName)) {
+    const { rows: conflictSubs } = await pool.query(
+      `SELECT 1 FROM task_subcontracts
+       WHERE task_id = $1 AND COALESCE(status, '') NOT IN ('cancelled', 'replaced')
+         AND (specialist_id IS NOT NULL OR COALESCE(TRIM(installer_fio), '') <> '')
+         AND ($2::integer IS NULL OR specialist_id IS DISTINCT FROM $2::integer)
+       LIMIT 1`,
+      [taskId, uSpecId]
+    );
+    if (!conflictSubs.length) return true;
+  }
+  return false;
 }
 
 router.get('/tasks/:id/attachments', authenticateToken, async (req, res) => {
@@ -2311,7 +2551,21 @@ router.get('/tasks/:id/items', authenticateToken, async (req, res) => {
       }
     }
 
-    res.json(rows);
+    if (isWorkerRole(req.user)) {
+      res.json(rows.map(it => ({
+        ...it,
+        price_customer: null,
+        amount_customer: null,
+        price_contractor: null,
+        amount_contractor: null,
+        supplier: null,
+        supplier_contractor_id: null,
+        supplier_contractor_name: null,
+        source: null
+      })));
+    } else {
+      res.json(rows);
+    }
   } catch (e) {
     res.status(500).json({ error: e.message });
   }

@@ -82,7 +82,14 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ error: 'Неверное имя пользователя или пароль' });
     }
 
-    const { rows } = await pool.query('SELECT * FROM users WHERE LOWER(username) = LOWER($1)', [username.trim()]);
+    const { rows } = await pool.query(`
+      SELECT u.*,
+             s.id AS s_id, s.contractor_id AS s_contractor_id, s.full_name AS s_full_name
+      FROM users u
+      LEFT JOIN specialists s ON s.id = u.specialist_id OR s.user_id = u.id
+      WHERE LOWER(u.username) = LOWER($1)
+      LIMIT 1
+    `, [username.trim()]);
     const user = rows[0];
 
     if (!user) {
@@ -106,9 +113,26 @@ router.post('/login', async (req, res) => {
     const tokenExpires = isRemember ? '30d' : '1d';
     const cookieMaxAge = isRemember ? 30 * 24 * 3600 * 1000 : 24 * 3600 * 1000;
 
+    const effectiveContractorId = user.contractor_id || user.s_contractor_id || null;
+    const effectiveSpecialistId = user.specialist_id || user.s_id || null;
+    const effectiveFullName = user.full_name || user.s_full_name || '';
+    const effectiveRegions = user.assigned_regions || '';
+
     // Создаем токен (в него упаковываем ID, роль, ФИО и закрепленные регионы)
     const token = jwt.sign(
-      { id: user.id, role: user.role, fullName: user.full_name, contractorId: user.contractor_id, assignedRegions: user.assigned_regions },
+      {
+        id: user.id,
+        username: user.username,
+        role: user.role,
+        fullName: effectiveFullName,
+        full_name: effectiveFullName,
+        contractorId: effectiveContractorId,
+        contractor_id: effectiveContractorId,
+        specialistId: effectiveSpecialistId,
+        specialist_id: effectiveSpecialistId,
+        assignedRegions: effectiveRegions,
+        assigned_regions: effectiveRegions
+      },
       JWT_SECRET,
       { expiresIn: tokenExpires, algorithm: 'HS256' }
     );
@@ -134,10 +158,16 @@ router.post('/login', async (req, res) => {
         id: user.id,
         username: user.username,
         role: user.role,
-        fullName: user.full_name,
+        fullName: effectiveFullName,
+        full_name: effectiveFullName,
         email: user.email,
         avatarUrl: avatarUrl,
-        assignedRegions: user.assigned_regions
+        contractorId: effectiveContractorId,
+        contractor_id: effectiveContractorId,
+        specialistId: effectiveSpecialistId,
+        specialist_id: effectiveSpecialistId,
+        assignedRegions: effectiveRegions,
+        assigned_regions: effectiveRegions
       }
     });
   } catch (e) {
@@ -155,14 +185,35 @@ router.post(['/logout', '/auth/logout'], (req, res) => {
 // ─── ОБНОВЛЕНИЕ ТОКЕНА (REFRESH) ───────────────────────────────────────────
 router.post(['/refresh', '/auth/refresh'], authenticateToken, async (req, res) => {
   try {
-    const { rows } = await pool.query(
-      'SELECT id, username, role, full_name, contractor_id, assigned_regions FROM users WHERE id = $1',
-      [req.user.id]
-    );
+    const { rows } = await pool.query(`
+      SELECT u.id, u.username, u.role, u.full_name, u.contractor_id, u.specialist_id, u.assigned_regions,
+             s.id AS s_id, s.contractor_id AS s_contractor_id, s.full_name AS s_full_name
+      FROM users u
+      LEFT JOIN specialists s ON s.id = u.specialist_id OR s.user_id = u.id
+      WHERE u.id = $1
+      LIMIT 1
+    `, [req.user.id]);
     if (!rows.length) return res.status(401).json({ error: 'Пользователь не найден', code: 'USER_NOT_FOUND' });
     const u = rows[0];
+    const effectiveContractorId = u.contractor_id || u.s_contractor_id || null;
+    const effectiveSpecialistId = u.specialist_id || u.s_id || null;
+    const effectiveFullName = u.full_name || u.s_full_name || '';
+    const effectiveRegions = u.assigned_regions || '';
+
     const newToken = jwt.sign(
-      { id: u.id, role: u.role, fullName: u.full_name, contractorId: u.contractor_id, assignedRegions: u.assigned_regions },
+      {
+        id: u.id,
+        username: u.username,
+        role: u.role,
+        fullName: effectiveFullName,
+        full_name: effectiveFullName,
+        contractorId: effectiveContractorId,
+        contractor_id: effectiveContractorId,
+        specialistId: effectiveSpecialistId,
+        specialist_id: effectiveSpecialistId,
+        assignedRegions: effectiveRegions,
+        assigned_regions: effectiveRegions
+      },
       JWT_SECRET,
       { expiresIn: '7d', algorithm: 'HS256' }
     );
@@ -176,13 +227,22 @@ router.post(['/refresh', '/auth/refresh'], authenticateToken, async (req, res) =
 router.get('/profile', authenticateToken, async (req, res) => {
   try {
     const { rows } = await pool.query(`
-      SELECT u.id, u.username, u.role, u.full_name, u.email, u.avatar_url, u.contractor_id, u.created_at, u.assigned_regions, c.name_short AS contractor_name
+      SELECT u.id, u.username, u.role, u.full_name, u.email, u.avatar_url, u.contractor_id, u.specialist_id, u.created_at, u.assigned_regions,
+             s.id AS s_id, s.contractor_id AS s_contractor_id, s.full_name AS s_full_name,
+             c.name_short AS contractor_name
       FROM users u
-      LEFT JOIN contractors c ON c.id = u.contractor_id
+      LEFT JOIN specialists s ON s.id = u.specialist_id OR s.user_id = u.id
+      LEFT JOIN contractors c ON c.id = COALESCE(u.contractor_id, s.contractor_id)
       WHERE u.id = $1
+      LIMIT 1
     `, [req.user.id]);
     const user = rows[0];
     if (!user) return res.status(404).json({ error: 'Пользователь не найден' });
+
+    const effectiveContractorId = user.contractor_id || user.s_contractor_id || null;
+    const effectiveSpecialistId = user.specialist_id || user.s_id || null;
+    const effectiveFullName = user.full_name || user.s_full_name || '';
+    const effectiveRegions = user.assigned_regions || '';
 
     let avatarUrl = getValidAvatarUrl(user.avatar_url);
     if (user.avatar_url && !avatarUrl) {
@@ -193,11 +253,16 @@ router.get('/profile', authenticateToken, async (req, res) => {
       id: user.id,
       username: user.username,
       role: user.role,
-      fullName: user.full_name,
+      fullName: effectiveFullName,
+      full_name: effectiveFullName,
       email: user.email,
       avatarUrl: avatarUrl,
-      assignedRegions: user.assigned_regions,
-      contractorId: user.contractor_id,
+      assignedRegions: effectiveRegions,
+      assigned_regions: effectiveRegions,
+      contractorId: effectiveContractorId,
+      contractor_id: effectiveContractorId,
+      specialistId: effectiveSpecialistId,
+      specialist_id: effectiveSpecialistId,
       contractorName: user.contractor_name,
       createdAt: user.created_at
     });

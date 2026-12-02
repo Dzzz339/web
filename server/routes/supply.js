@@ -16,6 +16,9 @@ const SCRIPTS_DIR = path.join(__dirname, '../scripts');
 
 const router = express.Router();
 
+const WORKER_ROLES = ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'];
+const isWorkerRole = (u) => WORKER_ROLES.includes(String(u?.role || '').toLowerCase());
+
 function getPythonCommand() {
   if (process.env.PYTHON_BIN) return process.env.PYTHON_BIN;
   return process.platform === 'win32' ? 'py' : 'python3';
@@ -495,6 +498,9 @@ router.get('/tasks/:id/materials', authenticateToken, async (req, res) => {
         tm.source,
         tm.is_written_off,
         tm.written_off_at,
+        COALESCE(tm.is_equipment, m.is_equipment, false) AS is_equipment,
+        tm.serial_number,
+        tm.installation_location,
         m.category
       FROM task_materials tm
       LEFT JOIN materials m ON tm.material_id = m.id
@@ -506,11 +512,28 @@ router.get('/tasks/:id/materials', authenticateToken, async (req, res) => {
     `, [req.params.id]);
 
     // Если в task_materials пусто, но в task_items есть материалы — авто-синхронизируем!
+    // Исключаем строки работ Заказчика (excel_summary_work или legacy-работы СКС/монтажа/демонтажа без артикула и поставщика)
     if (!rows.length) {
       const { rows: items } = await pool.query(`SELECT * FROM task_items WHERE task_id = $1 ORDER BY id ASC`, [req.params.id]);
-      if (items.length) {
-        for (let idx = 0; idx < items.length; idx++) {
-          const it = items[idx];
+      const isWorkTaskItem = (it) => {
+        const src = String(it.source || '').trim().toLowerCase();
+        if (src === 'excel_summary_work') return true;
+        const hasMaterialMarker = Boolean(
+          it.material_id ||
+          (it.article_plan && String(it.article_plan).trim()) ||
+          (it.article && String(it.article).trim()) ||
+          (it.supplier && String(it.supplier).trim()) ||
+          src === 'items_excel' || src === 'spec_excel' || src === 'typical' || src === 'task_materials'
+        );
+        if (hasMaterialMarker) return false;
+        const wt = String(it.work_type || '').toLowerCase();
+        const looksLikeWork = /(?:^|[^а-яёa-z0-9])(скс|ткш|пнр|вос|волс|лвс)(?:$|[^а-яёa-z0-9])|демонтаж|монтаж|обследован|пусконалад|перемещен|восстановлен|работ|порт/i.test(wt);
+        return Boolean(looksLikeWork && (it.contractor_name || Number(it.price_customer) > 0));
+      };
+      const materialItems = items.filter((it) => !isWorkTaskItem(it));
+      if (materialItems.length) {
+        for (let idx = 0; idx < materialItems.length; idx++) {
+          const it = materialItems[idx];
           const parsedQty = Number(it.quantity);
           if (it.quantity === null || it.quantity === undefined || String(it.quantity).trim() === '' || !Number.isFinite(parsedQty)) continue;
           const qty = parsedQty;
@@ -533,7 +556,9 @@ router.get('/tasks/:id/materials', authenticateToken, async (req, res) => {
             COALESCE(tm.unit, m.unit, 'шт') AS unit, tm.plan_qty, tm.fact_qty,
             COALESCE(tm.price, m.price_default, 0) AS price_default,
             CASE WHEN tm.fact_qty IS NULL THEN NULL ELSE COALESCE(tm.total_price, ROUND(tm.fact_qty * COALESCE(tm.price, m.price_default, 0))) END AS total_price,
-            tm.mass_kg, tm.note, tm.calc_details, tm.source, tm.is_written_off, tm.written_off_at, m.category
+            tm.mass_kg, tm.note, tm.calc_details, tm.source, tm.is_written_off, tm.written_off_at,
+            COALESCE(tm.is_equipment, m.is_equipment, false) AS is_equipment,
+            tm.serial_number, tm.installation_location, m.category
           FROM task_materials tm
           LEFT JOIN materials m ON tm.material_id = m.id
           WHERE tm.task_id = $1
@@ -549,6 +574,9 @@ router.get('/tasks/:id/materials', authenticateToken, async (req, res) => {
 
 // POST /api/tasks/:id/materials/import-excel (Импорт спецификации ТМЦ из Excel)
 router.post('/tasks/:id/materials/import-excel', authenticateToken, uploadAttachment.single('file'), async (req, res) => {
+  if (isWorkerRole(req.user)) {
+    return res.status(403).json({ error: 'Загрузка спецификации ТМЦ недоступна для монтажника' });
+  }
   try {
     const taskId = req.params.id;
     const { rows: taskRows } = await pool.query('SELECT raw_data FROM tasks WHERE id = $1', [taskId]);
@@ -587,24 +615,35 @@ router.post('/tasks/:id/materials/add-item', authenticateToken, async (req, res)
         return res.status(409).json({ error: 'Отчёт по ТМЦ утверждён логистом и заблокирован от изменений' });
       }
     }
-    const { pos_num, name, model, article, supplier, unit, plan_qty, price, note } = req.body;
+    const workerAdding = isWorkerRole(req.user);
+    const { pos_num, name, model, article, supplier, unit, plan_qty, fact_qty, price, note, is_equipment, serial_number, installation_location } = req.body;
     if (!name || !name.trim()) {
       return res.status(400).json({ error: 'Наименование обязательно' });
     }
-    const hasQuantity = plan_qty !== null && plan_qty !== undefined && String(plan_qty).trim() !== '';
-    const qty = hasQuantity ? Number(plan_qty) : NaN;
-    if (!Number.isFinite(qty)) {
-      return res.status(400).json({ error: 'Количество (план) должно быть числом' });
+    const qtyInput = workerAdding && (fact_qty !== undefined && fact_qty !== null && String(fact_qty).trim() !== '') ? fact_qty : plan_qty;
+    const hasQuantity = qtyInput !== null && qtyInput !== undefined && String(qtyInput).trim() !== '';
+    const qty = hasQuantity ? Number(qtyInput) : NaN;
+    if (!Number.isFinite(qty) || qty < 0) {
+      return res.status(400).json({ error: 'Количество должно быть неотрицательным числом' });
     }
     const pr = parseFloat(price) || 0;
     const tot = Math.round(qty * pr);
+    const effectiveSource = workerAdding ? 'installer_purchased' : 'manual';
+    const effectivePlanQty = workerAdding ? 0 : qty;
+    const effectiveFactQty = workerAdding ? qty : null;
+    const effectiveIsEquipment = workerAdding ? false : Boolean(is_equipment);
 
     const { rows } = await pool.query(`
       INSERT INTO task_materials (
-        task_id, pos_num, item_name, model, article, supplier, unit, plan_qty, fact_qty, price, total_price, note, source
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NULL, $9, $10, $11, 'manual')
+        task_id, pos_num, item_name, model, article, supplier, unit, plan_qty, fact_qty, price, total_price, note, source, is_equipment, serial_number, installation_location
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
       RETURNING *
-    `, [taskId, pos_num || null, name.trim(), model || null, article || null, supplier || null, unit || 'шт', qty, pr, tot, note || null]);
+    `, [
+      taskId, pos_num || null, name.trim(), model || null, article || null,
+      supplier || (workerAdding ? 'Докуплено монтажником' : null),
+      unit || 'шт', effectivePlanQty, effectiveFactQty, pr, tot, note || null,
+      effectiveSource, effectiveIsEquipment, serial_number || null, installation_location || null
+    ]);
 
     res.json({ success: true, item: rows[0] });
   } catch (e) {
@@ -625,6 +664,18 @@ router.delete('/tasks/:id/materials/:itemId', authenticateToken, async (req, res
         return res.status(409).json({ error: 'Отчёт по ТМЦ утверждён логистом и заблокирован от изменений' });
       }
     }
+    if (isWorkerRole(req.user)) {
+      const { rows: matRows } = await pool.query(
+        'SELECT source FROM task_materials WHERE id = $1 AND task_id = $2 LIMIT 1',
+        [itemId, taskId]
+      );
+      if (!matRows.length) {
+        return res.status(404).json({ error: 'Позиция спецификации не найдена' });
+      }
+      if (matRows[0].source !== 'installer_purchased') {
+        return res.status(403).json({ error: 'Монтажник не может удалять плановые позиции спецификации' });
+      }
+    }
     await pool.query(`DELETE FROM task_materials WHERE id = $1 AND task_id = $2`, [itemId, taskId]);
     res.json({ success: true });
   } catch (e) {
@@ -634,6 +685,9 @@ router.delete('/tasks/:id/materials/:itemId', authenticateToken, async (req, res
 
 // POST /api/tasks/:id/materials/calculate (также /materials/recalculate)
 router.post(['/tasks/:id/materials/calculate', '/tasks/:id/materials/recalculate'], authenticateToken, async (req, res) => {
+  if (isWorkerRole(req.user)) {
+    return res.status(403).json({ error: 'Расчёт спецификации по типовику недоступен для монтажника' });
+  }
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -732,6 +786,8 @@ router.post('/tasks/:id/materials/save-fact', authenticateToken, async (req, res
       return res.status(409).json({ error: 'Фактический расход доступен после акцепта ТМЦ подрядчиком' });
     }
 
+    const workerSaving = isWorkerRole(req.user);
+
     if (Array.isArray(items)) {
       for (const item of items) {
         const hasQty = Object.prototype.hasOwnProperty.call(item, 'fact_qty') || Object.prototype.hasOwnProperty.call(item, 'quantity');
@@ -742,7 +798,7 @@ router.post('/tasks/:id/materials/save-fact', authenticateToken, async (req, res
         const hasSupplierContractorId = Object.prototype.hasOwnProperty.call(item, 'supplier_contractor_id') || Object.prototype.hasOwnProperty.call(item, 'supplier_id');
         const rawSupplierContractorId = item.supplier_contractor_id !== undefined ? item.supplier_contractor_id : item.supplier_id;
         const supplierContractorId = hasSupplierContractorId && rawSupplierContractorId !== null && rawSupplierContractorId !== '' ? Number(rawSupplierContractorId) : null;
-        if (hasSupplierContractorId && supplierContractorId !== null) {
+        if (!workerSaving && hasSupplierContractorId && supplierContractorId !== null) {
           if (!Number.isInteger(supplierContractorId) || supplierContractorId <= 0) {
             await client.query('ROLLBACK');
             return res.status(400).json({ error: 'Некорректный ID поставщика' });
@@ -757,14 +813,26 @@ router.post('/tasks/:id/materials/save-fact', authenticateToken, async (req, res
           }
           supplier = supplierRows[0].name_short;
         }
-        const price = (item.price !== undefined && item.price !== null && item.price !== '') ? parseFloat(item.price) : null;
-        const totalPrice = (item.total_price !== undefined && item.total_price !== null && item.total_price !== '')
-          ? parseFloat(item.total_price)
-          : (qty !== null && !isNaN(qty) && price !== null && !isNaN(price) ? Math.round(qty * price) : null);
-        const clearTotalPrice = hasQty && qty === null && (item.total_price === undefined || item.total_price === null || item.total_price === '');
         const itemId = item.id ? parseInt(item.id, 10) : null;
         const materialId = item.material_id ? parseInt(item.material_id, 10) : null;
         const itemName = (item.item_name || item.name) ? String(item.item_name || item.name).trim() : null;
+
+        let existingRow = null;
+        if (itemId) {
+          const exMat = await client.query(
+            'SELECT id, source, price FROM task_materials WHERE id = $1 AND task_id = $2 LIMIT 1',
+            [itemId, taskId]
+          );
+          if (exMat.rows.length) existingRow = exMat.rows[0];
+        }
+
+        const canEditPrice = !workerSaving || (existingRow && existingRow.source === 'installer_purchased');
+        const reqPrice = (item.price !== undefined && item.price !== null && item.price !== '') ? parseFloat(item.price) : null;
+        const effectivePrice = canEditPrice ? reqPrice : (existingRow && existingRow.price !== null ? parseFloat(existingRow.price) : null);
+        const totalPrice = (canEditPrice && item.total_price !== undefined && item.total_price !== null && item.total_price !== '')
+          ? parseFloat(item.total_price)
+          : (qty !== null && !isNaN(qty) && effectivePrice !== null && !isNaN(effectivePrice) ? Math.round(qty * effectivePrice) : null);
+        const clearTotalPrice = hasQty && qty === null && (item.total_price === undefined || item.total_price === null || item.total_price === '');
 
         if (itemId) {
           const sets = [];
@@ -772,12 +840,24 @@ router.post('/tasks/:id/materials/save-fact', authenticateToken, async (req, res
           let idx = 1;
 
           if (hasQty && (qty === null || !isNaN(qty))) { sets.push(`fact_qty = $${idx++}`); vals.push(qty); }
-          if (hasSupplierText) { sets.push(`supplier = $${idx++}`); vals.push(supplier); }
-          if (hasSupplierContractorId) { sets.push(`supplier_contractor_id = $${idx++}`); vals.push(supplierContractorId); }
-          if (price !== null && !isNaN(price)) { sets.push(`price = $${idx++}`); vals.push(price); }
+          if (!workerSaving && hasSupplierText) { sets.push(`supplier = $${idx++}`); vals.push(supplier); }
+          if (!workerSaving && hasSupplierContractorId) { sets.push(`supplier_contractor_id = $${idx++}`); vals.push(supplierContractorId); }
+          if (canEditPrice && reqPrice !== null && !isNaN(reqPrice)) { sets.push(`price = $${idx++}`); vals.push(reqPrice); }
           if (clearTotalPrice || (totalPrice !== null && !isNaN(totalPrice))) { sets.push(`total_price = $${idx++}`); vals.push(totalPrice); }
-          if (materialId) { sets.push(`material_id = $${idx++}`); vals.push(materialId); }
-          if (itemName) { sets.push(`item_name = $${idx++}`); vals.push(itemName); }
+          if (!workerSaving && materialId) { sets.push(`material_id = $${idx++}`); vals.push(materialId); }
+          if (!workerSaving && itemName) { sets.push(`item_name = $${idx++}`); vals.push(itemName); }
+          if (!workerSaving && Object.prototype.hasOwnProperty.call(item, 'is_equipment')) {
+            sets.push(`is_equipment = $${idx++}`);
+            vals.push(Boolean(item.is_equipment));
+          }
+          if (Object.prototype.hasOwnProperty.call(item, 'serial_number')) {
+            sets.push(`serial_number = $${idx++}`);
+            vals.push(item.serial_number !== null && item.serial_number !== undefined ? String(item.serial_number).trim() : null);
+          }
+          if (Object.prototype.hasOwnProperty.call(item, 'installation_location')) {
+            sets.push(`installation_location = $${idx++}`);
+            vals.push(item.installation_location !== null && item.installation_location !== undefined ? String(item.installation_location).trim() : null);
+          }
           if (Object.prototype.hasOwnProperty.call(item, 'note')) {
             sets.push(`note = $${idx++}`);
             vals.push(item.note !== null && item.note !== undefined ? String(item.note).trim() : null);
@@ -798,11 +878,23 @@ router.post('/tasks/:id/materials/save-fact', authenticateToken, async (req, res
           let idx = 1;
 
           if (hasQty && (qty === null || !isNaN(qty))) { sets.push(`fact_qty = $${idx++}`); vals.push(qty); }
-          if (hasSupplierText) { sets.push(`supplier = $${idx++}`); vals.push(supplier); }
-          if (hasSupplierContractorId) { sets.push(`supplier_contractor_id = $${idx++}`); vals.push(supplierContractorId); }
-          if (price !== null && !isNaN(price)) { sets.push(`price = $${idx++}`); vals.push(price); }
+          if (!workerSaving && hasSupplierText) { sets.push(`supplier = $${idx++}`); vals.push(supplier); }
+          if (!workerSaving && hasSupplierContractorId) { sets.push(`supplier_contractor_id = $${idx++}`); vals.push(supplierContractorId); }
+          if (!workerSaving && reqPrice !== null && !isNaN(reqPrice)) { sets.push(`price = $${idx++}`); vals.push(reqPrice); }
           if (clearTotalPrice || (totalPrice !== null && !isNaN(totalPrice))) { sets.push(`total_price = $${idx++}`); vals.push(totalPrice); }
-          if (itemName) { sets.push(`item_name = $${idx++}`); vals.push(itemName); }
+          if (!workerSaving && itemName) { sets.push(`item_name = $${idx++}`); vals.push(itemName); }
+          if (!workerSaving && Object.prototype.hasOwnProperty.call(item, 'is_equipment')) {
+            sets.push(`is_equipment = $${idx++}`);
+            vals.push(Boolean(item.is_equipment));
+          }
+          if (Object.prototype.hasOwnProperty.call(item, 'serial_number')) {
+            sets.push(`serial_number = $${idx++}`);
+            vals.push(item.serial_number !== null && item.serial_number !== undefined ? String(item.serial_number).trim() : null);
+          }
+          if (Object.prototype.hasOwnProperty.call(item, 'installation_location')) {
+            sets.push(`installation_location = $${idx++}`);
+            vals.push(item.installation_location !== null && item.installation_location !== undefined ? String(item.installation_location).trim() : null);
+          }
           if (Object.prototype.hasOwnProperty.call(item, 'note')) {
             sets.push(`note = $${idx++}`);
             vals.push(item.note !== null && item.note !== undefined ? String(item.note).trim() : null);
@@ -844,6 +936,35 @@ router.post('/tasks/:id/materials/save-fact', authenticateToken, async (req, res
     res.status(500).json({ error: e.message });
   } finally {
     client.release();
+  }
+});
+
+// PATCH /api/tasks/:id/materials/:itemId/equipment (Отметка позиции спецификации как «Оборудование»)
+router.patch('/tasks/:id/materials/:itemId/equipment', authenticateToken, requireRole('admin', 'director', 'manager', 'logistics', 'to_engineer'), async (req, res) => {
+  try {
+    const taskId = req.params.id;
+    const itemId = parseInt(req.params.itemId, 10);
+    if (!Number.isInteger(itemId) || itemId <= 0) {
+      return res.status(400).json({ error: 'Некорректный ID позиции' });
+    }
+    const { rows: taskRows } = await pool.query('SELECT raw_data FROM tasks WHERE id = $1', [taskId]);
+    if (!taskRows.length) return res.status(404).json({ error: 'Заявка не найдена' });
+    let rawData = taskRows[0].raw_data || {};
+    if (typeof rawData === 'string') {
+      try { rawData = JSON.parse(rawData); } catch { rawData = {}; }
+    }
+    if (rawData.tmcLogistAccepted) {
+      return res.status(409).json({ error: 'Отчёт по ТМЦ утверждён логистом и заблокирован от изменений' });
+    }
+    const isEquipment = Boolean(req.body?.is_equipment ?? req.body?.isEquipment);
+    const { rows } = await pool.query(
+      'UPDATE task_materials SET is_equipment = $1 WHERE id = $2 AND task_id = $3 RETURNING id, is_equipment',
+      [isEquipment, itemId, taskId]
+    );
+    if (!rows.length) return res.status(404).json({ error: 'Позиция спецификации не найдена' });
+    res.json({ success: true, item: rows[0] });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
   }
 });
 
@@ -1301,6 +1422,9 @@ router.post('/tasks/:id/materials/batch', authenticateToken, requireRole('admin'
 
 // POST /api/tasks/:id/materials/write-off
 router.post('/tasks/:id/materials/write-off', authenticateToken, async (req, res) => {
+  if (isWorkerRole(req.user)) {
+    return res.status(403).json({ error: 'Списание ТМЦ со склада недоступно для монтажника' });
+  }
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -2257,7 +2381,11 @@ router.get('/tasks/:id/shipments', authenticateToken, async (req, res) => {
       ORDER BY s.shipment_date DESC, s.id DESC
     `, [taskId]);
 
-    res.json(rows);
+    if (isWorkerRole(req.user)) {
+      res.json(rows.map(s => ({ ...s, items_amount: null, delivery_cost: null })));
+    } else {
+      res.json(rows);
+    }
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
@@ -2301,8 +2429,21 @@ router.get('/tasks/:id/shipments/:shipmentId', authenticateToken, async (req, re
       ORDER BY si.id ASC
     `, [shipmentId]);
 
-    shipment.items = itemRows;
-    shipment.items_amount = itemRows.reduce((acc, it) => acc + ((Number(it.shipped_qty) || 0) * (Number(it.price_snapshot) || 0)), 0);
+    if (isWorkerRole(req.user)) {
+      shipment.delivery_cost = null;
+      shipment.items_amount = null;
+      shipment.items = itemRows.map(it => ({
+        ...it,
+        price_snapshot: null,
+        supplier_snapshot: null,
+        supplier_contractor_id_snapshot: null,
+        supplier_contractor_name_snapshot: null,
+        source_snapshot: null
+      }));
+    } else {
+      shipment.items = itemRows;
+      shipment.items_amount = itemRows.reduce((acc, it) => acc + ((Number(it.shipped_qty) || 0) * (Number(it.price_snapshot) || 0)), 0);
+    }
     res.json(shipment);
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -2929,7 +3070,7 @@ router.get('/tasks/:id/shipments/:shipmentId/export-excel', authenticateToken, a
       return res.status(400).json({ error: 'Некорректный ID отгрузки' });
     }
 
-    const { buffer, shipment } = await generateShipmentExcel(taskId, shipmentId);
+    const { buffer, shipment } = await generateShipmentExcel(taskId, shipmentId, { hideCommercial: isWorkerRole(req.user) });
     const num = (shipment.shipment_number || shipmentId).replace(/[^a-zA-Z0-9а-яА-ЯёЁ_-]/g, '_');
     const safeAscii = `Shipment_${taskId}_${shipmentId}.xlsx`;
     const utf8Filename = `Отгрузка_${num}_${taskId}.xlsx`;

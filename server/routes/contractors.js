@@ -1,7 +1,7 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import { pool } from '../config/db.js';
-import { authenticateToken } from '../middleware/auth.js';
+import { authenticateToken, requireRole } from '../middleware/auth.js';
 import { syncContractorsFromPOA } from '../services/directoriesImporter.js';
 
 const router = express.Router();
@@ -234,12 +234,31 @@ router.post('/contractors/:id/specialists', authenticateToken, async (req, res) 
       if (!rawPass || rawPass.length < 6) {
         return res.status(400).json({ error: 'Пароль должен содержать минимум 6 символов' });
       }
-      const hash = await bcrypt.hash(rawPass, 10);
       const specFinalId = resultRow.id;
 
-      const { rows: existUsers } = await pool.query('SELECT id FROM users WHERE username = $1', [uname]);
+      // Защита от создания дублирующей учётной записи ЛК для того же специалиста
+      const { rows: linkedUsers } = await pool.query(
+        `SELECT u.id, u.username
+         FROM users u
+         LEFT JOIN specialists s ON s.id = $1
+         WHERE u.specialist_id = $1 OR u.id = s.user_id
+         ORDER BY u.id ASC LIMIT 1`,
+        [specFinalId]
+      );
+      if (linkedUsers.length > 0 && linkedUsers[0].username.toLowerCase() !== uname.toLowerCase()) {
+        return res.status(409).json({
+          error: `У специалиста уже есть учётная запись ЛК (логин: ${linkedUsers[0].username}). Используйте настройку существующего ЛК вместо создания дубля.`
+        });
+      }
+
+      const hash = await bcrypt.hash(rawPass, 10);
+
+      const { rows: existUsers } = await pool.query('SELECT id, specialist_id FROM users WHERE LOWER(TRIM(username)) = LOWER($1) LIMIT 1', [uname]);
       let uId;
       if (existUsers.length > 0) {
+        if (existUsers[0].specialist_id && Number(existUsers[0].specialist_id) !== Number(specFinalId)) {
+          return res.status(409).json({ error: `Логин «${uname}» уже привязан к другому специалисту` });
+        }
         uId = existUsers[0].id;
         await pool.query('UPDATE users SET specialist_id = $1, contractor_id = $2, role = \'installer\', password_hash = $3 WHERE id = $4', [specFinalId, contractorId, hash, uId]);
       } else {
@@ -258,6 +277,271 @@ router.post('/contractors/:id/specialists', authenticateToken, async (req, res) 
 
     res.json(resultRow);
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Вспомогательная функция создания/настройки ЛК специалиста (переиспользуется админом и кабинетом подрядчика)
+async function upsertSpecialistAccount(contractorId, specId, { username, password, role = 'installer', forceInstallerOnly = false } = {}) {
+  if (!username || !String(username).trim()) {
+    const err = new Error('Необходимо указать имя пользователя (логин)');
+    err.status = 400;
+    throw err;
+  }
+  const cleanUsername = String(username).trim();
+  const targetRole = forceInstallerOnly ? 'installer' : (role ? String(role).trim().toLowerCase() : 'installer');
+
+  const { rows: spRows } = await pool.query(
+    'SELECT * FROM specialists WHERE id = $1 AND contractor_id = $2',
+    [specId, contractorId]
+  );
+  if (!spRows.length) {
+    const err = new Error('Специалист не найден у данного подрядчика');
+    err.status = 404;
+    throw err;
+  }
+  const specialist = spRows[0];
+
+  let targetUserId = specialist.user_id;
+  if (!targetUserId) {
+    const { rows: uBySpec } = await pool.query(
+      'SELECT id FROM users WHERE specialist_id = $1 LIMIT 1',
+      [specId]
+    );
+    if (uBySpec.length) targetUserId = uBySpec[0].id;
+  }
+
+  if (targetUserId) {
+    if (forceInstallerOnly) {
+      const { rows: roleCheck } = await pool.query('SELECT role FROM users WHERE id = $1 LIMIT 1', [targetUserId]);
+      const curRole = String(roleCheck[0]?.role || '').toLowerCase();
+      if (curRole && !['installer', 'worker'].includes(curRole)) {
+        const err = new Error('Нельзя изменять учётную запись с другой ролью');
+        err.status = 403;
+        throw err;
+      }
+    }
+
+    const { rows: dupRows } = await pool.query(
+      'SELECT id FROM users WHERE LOWER(TRIM(username)) = LOWER($1) AND id <> $2',
+      [cleanUsername, targetUserId]
+    );
+    if (dupRows.length) {
+      const err = new Error('Пользователь с таким логином уже существует');
+      err.status = 409;
+      throw err;
+    }
+
+    let newPasswordHash = null;
+    if (password && String(password).trim() !== '') {
+      const rawPass = String(password).trim();
+      if (rawPass.length < 6) {
+        const err = new Error('Пароль должен содержать минимум 6 символов');
+        err.status = 400;
+        throw err;
+      }
+      newPasswordHash = await bcrypt.hash(rawPass, 10);
+    }
+
+    const { rows: updatedRows } = await pool.query(`
+      UPDATE users SET
+        username = $1,
+        password_hash = COALESCE($2, password_hash),
+        role = COALESCE($3, role),
+        contractor_id = $4,
+        specialist_id = $5,
+        full_name = COALESCE(NULLIF(full_name, ''), $6),
+        phone = COALESCE(NULLIF(phone, ''), $7),
+        passport_series_number = COALESCE(NULLIF(passport_series_number, ''), $8),
+        passport_issued_by = COALESCE(NULLIF(passport_issued_by, ''), $9)
+      WHERE id = $10
+      RETURNING id, username, role, contractor_id, specialist_id
+    `, [
+      cleanUsername,
+      newPasswordHash,
+      targetRole,
+      contractorId,
+      specId,
+      specialist.full_name || null,
+      specialist.phone || null,
+      specialist.passport_series_number || null,
+      specialist.passport_issued_by || null,
+      targetUserId
+    ]);
+
+    await pool.query('UPDATE specialists SET user_id = $1, contractor_id = $2 WHERE id = $3', [targetUserId, contractorId, specId]);
+    return { ok: true, user: updatedRows[0] };
+  }
+
+  const { rows: dupRows } = await pool.query(
+    'SELECT id FROM users WHERE LOWER(TRIM(username)) = LOWER($1)',
+    [cleanUsername]
+  );
+  if (dupRows.length) {
+    const err = new Error('Пользователь с таким логином уже существует');
+    err.status = 409;
+    throw err;
+  }
+
+  const rawPass = String(password || '').trim();
+  if (!rawPass || rawPass.length < 6) {
+    const err = new Error('Пароль обязателен и должен содержать минимум 6 символов');
+    err.status = 400;
+    throw err;
+  }
+  const hash = await bcrypt.hash(rawPass, 10);
+
+  const { rows: newRows } = await pool.query(`
+    INSERT INTO users (
+      username, password_hash, role, full_name, phone, contractor_id, specialist_id,
+      passport_series_number, passport_issued_by
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    RETURNING id, username, role, contractor_id, specialist_id
+  `, [
+    cleanUsername,
+    hash,
+    targetRole,
+    specialist.full_name || null,
+    specialist.phone || null,
+    contractorId,
+    specId,
+    specialist.passport_series_number || null,
+    specialist.passport_issued_by || null
+  ]);
+  const newUser = newRows[0];
+
+  await pool.query('UPDATE specialists SET user_id = $1, contractor_id = $2 WHERE id = $3', [newUser.id, contractorId, specId]);
+  return { ok: true, user: newUser };
+}
+
+// Проверка прав и получение contractor_id текущего руководителя подрядчика строго из БД
+async function resolveContractorAdminScope(req) {
+  const { rows } = await pool.query(`
+    SELECT u.id, u.role, u.contractor_id, c.name_short AS contractor_name, c.inn, c.phone
+    FROM users u
+    LEFT JOIN contractors c ON c.id = u.contractor_id
+    WHERE u.id = $1
+    LIMIT 1
+  `, [req.user?.id]);
+  const row = rows[0];
+  if (!row || String(row.role || '').toLowerCase() !== 'contractor_admin') {
+    const err = new Error('Доступ разрешён только для кабинета организации-подрядчика');
+    err.status = 403;
+    throw err;
+  }
+  if (!row.contractor_id) {
+    const err = new Error('Учётная запись подрядчика не привязана к организации');
+    err.status = 403;
+    throw err;
+  }
+  return {
+    userId: row.id,
+    contractorId: parseInt(row.contractor_id, 10),
+    contractorName: row.contractor_name || '',
+    contractorInn: row.inn || '',
+    contractorPhone: row.phone || ''
+  };
+}
+
+// Управление учетной записью ЛК специалиста подрядчика (создание/сброс пароля/привязка)
+router.post(
+  ['/contractors/:contractorId/specialists/:specId/account', '/api/contractors/:contractorId/specialists/:specId/account'],
+  authenticateToken,
+  requireRole('admin', 'director', 'manager', 'to_engineer'),
+  async (req, res) => {
+    try {
+      const contractorId = parseInt(req.params.contractorId, 10);
+      const specId = parseInt(req.params.specId, 10);
+      const result = await upsertSpecialistAccount(contractorId, specId, req.body || {});
+      return res.json(result);
+    } catch (e) {
+      return res.status(e.status || 500).json({ error: e.message });
+    }
+  }
+);
+
+// Список учётных записей «Кабинет подрядчика» (contractor_admin) для карточки организации
+router.get('/contractors/:id/org-accounts', authenticateToken, requireRole('admin', 'director', 'manager', 'to_engineer'), async (req, res) => {
+  try {
+    const contractorId = parseInt(req.params.id, 10);
+    const { rows } = await pool.query(`
+      SELECT id, username, role, full_name, phone, email, created_at
+      FROM users
+      WHERE contractor_id = $1 AND role = 'contractor_admin'
+      ORDER BY id ASC
+    `, [contractorId]);
+    res.json(rows);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Создание или настройка ЛК «Кабинет подрядчика» (contractor_admin) для организации
+router.post('/contractors/:id/org-account', authenticateToken, requireRole('admin', 'director', 'manager', 'to_engineer'), async (req, res) => {
+  try {
+    const contractorId = parseInt(req.params.id, 10);
+    const { userId, username, password, fullName, phone } = req.body || {};
+    if (!username || !String(username).trim()) {
+      return res.status(400).json({ error: 'Логин обязателен' });
+    }
+    const cleanUsername = String(username).trim();
+
+    const { rows: cRows } = await pool.query('SELECT id, name_short, director, phone FROM contractors WHERE id = $1 LIMIT 1', [contractorId]);
+    if (!cRows.length) return res.status(404).json({ error: 'Организация не найдена' });
+    const cObj = cRows[0];
+
+    if (userId) {
+      const uid = parseInt(userId, 10);
+      const { rows: uRows } = await pool.query(
+        `SELECT id FROM users WHERE id = $1 AND contractor_id = $2 AND role = 'contractor_admin' LIMIT 1`,
+        [uid, contractorId]
+      );
+      if (!uRows.length) return res.status(404).json({ error: 'Учётная запись кабинета организации не найдена' });
+
+      const { rows: dupRows } = await pool.query(
+        'SELECT id FROM users WHERE LOWER(TRIM(username)) = LOWER($1) AND id <> $2 LIMIT 1',
+        [cleanUsername, uid]
+      );
+      if (dupRows.length) return res.status(409).json({ error: `Логин «${cleanUsername}» уже занят` });
+
+      let newHash = null;
+      if (password && String(password).trim() !== '') {
+        const rawPass = String(password).trim();
+        if (rawPass.length < 6) return res.status(400).json({ error: 'Пароль должен содержать минимум 6 символов' });
+        newHash = await bcrypt.hash(rawPass, 10);
+      }
+
+      const { rows: updated } = await pool.query(`
+        UPDATE users SET
+          username = $1,
+          password_hash = COALESCE($2, password_hash),
+          full_name = COALESCE(NULLIF($3, ''), full_name),
+          phone = COALESCE(NULLIF($4, ''), phone)
+        WHERE id = $5
+        RETURNING id, username, role, full_name, phone, contractor_id, specialist_id
+      `, [cleanUsername, newHash, fullName ? String(fullName).trim() : null, phone ? String(phone).trim() : null, uid]);
+      return res.json({ ok: true, user: updated[0] });
+    }
+
+    const { rows: dupRows } = await pool.query('SELECT id FROM users WHERE LOWER(TRIM(username)) = LOWER($1) LIMIT 1', [cleanUsername]);
+    if (dupRows.length) return res.status(409).json({ error: `Логин «${cleanUsername}» уже занят` });
+
+    const rawPass = String(password || '').trim();
+    if (!rawPass || rawPass.length < 6) {
+      return res.status(400).json({ error: 'Пароль обязателен и должен содержать минимум 6 символов' });
+    }
+    const hash = await bcrypt.hash(rawPass, 10);
+    const effName = (fullName && String(fullName).trim()) || cObj.director || cObj.name_short;
+    const effPhone = (phone && String(phone).trim()) || cObj.phone || null;
+
+    const { rows: created } = await pool.query(`
+      INSERT INTO users (username, password_hash, role, full_name, phone, contractor_id, specialist_id)
+      VALUES ($1, $2, 'contractor_admin', $3, $4, $5, NULL)
+      RETURNING id, username, role, full_name, phone, contractor_id, specialist_id
+    `, [cleanUsername, hash, effName, effPhone, contractorId]);
+
+    res.status(201).json({ ok: true, user: created[0] });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
 });
 
 // Получить подробную карточку конкретного контрагента
@@ -520,6 +804,283 @@ router.post('/contractors/sync-from-poa', authenticateToken, async (req, res) =>
   } catch (e) {
     console.error("DaData Sync from POA error:", e.message);
     res.status(500).json({ error: e.message });
+  }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ПОРТАЛ ОРГАНИЗАЦИИ-ПОДРЯДЧИКА (contractor_admin): «Мои монтажники» и назначения
+// ─────────────────────────────────────────────────────────────────────────────
+
+router.get('/contractor-portal/team', authenticateToken, requireRole('contractor_admin'), async (req, res) => {
+  try {
+    const scope = await resolveContractorAdminScope(req);
+    const { rows } = await pool.query(`
+      SELECT s.*,
+        COALESCE(u.id, s.user_id) AS user_id,
+        u.username AS user_username,
+        u.role AS user_role,
+        COALESCE(
+          json_agg(json_build_object(
+            'id', p.id,
+            'number', p.number,
+            'valid_until', p.valid_until,
+            'contractor', p.contractor_name
+          )) FILTER (WHERE p.id IS NOT NULL), '[]'
+        ) AS active_poas
+      FROM specialists s
+      LEFT JOIN LATERAL (
+        SELECT id, username, role
+        FROM users
+        WHERE specialist_id = s.id OR id = s.user_id
+        ORDER BY (specialist_id = s.id) DESC, id ASC
+        LIMIT 1
+      ) u ON true
+      LEFT JOIN powers_of_attorney p ON p.specialist_id = s.id AND (p.valid_until IS NULL OR p.valid_until >= CURRENT_DATE)
+      WHERE s.contractor_id = $1
+      GROUP BY s.id, u.id, u.username, u.role
+      ORDER BY LOWER(TRIM(s.full_name)) ASC, s.id ASC
+    `, [scope.contractorId]);
+
+    res.json({
+      contractor: {
+        id: scope.contractorId,
+        name_short: scope.contractorName,
+        inn: scope.contractorInn,
+        phone: scope.contractorPhone
+      },
+      specialists: rows
+    });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
+});
+
+router.post('/contractor-portal/specialists', authenticateToken, requireRole('contractor_admin'), async (req, res) => {
+  try {
+    const scope = await resolveContractorAdminScope(req);
+    const {
+      fullName,
+      phone,
+      passportRaw,
+      passportSeriesNumber,
+      passportIssuedBy,
+      passportIssueDate,
+      passportCode,
+      position,
+      autoNumber,
+      employmentType,
+      actingBasis,
+      createLogin,
+      username,
+      password
+    } = req.body || {};
+
+    if (!fullName || !String(fullName).trim()) {
+      return res.status(400).json({ error: 'ФИО монтажника обязательно' });
+    }
+    const cleanFullName = String(fullName).trim();
+
+    if (createLogin) {
+      if (!username || !String(username).trim()) {
+        return res.status(400).json({ error: 'Логин обязателен при создании ЛК' });
+      }
+      if (!password || String(password).trim().length < 6) {
+        return res.status(400).json({ error: 'Пароль должен содержать минимум 6 символов' });
+      }
+      const { rows: dupU } = await pool.query('SELECT id FROM users WHERE LOWER(TRIM(username)) = LOWER($1) LIMIT 1', [String(username).trim()]);
+      if (dupU.length) return res.status(409).json({ error: `Логин «${String(username).trim()}» уже занят` });
+    }
+
+    const { rows: existSpecs } = await pool.query(
+      'SELECT id, contractor_id FROM specialists WHERE LOWER(TRIM(full_name)) = LOWER(TRIM($1)) LIMIT 1',
+      [cleanFullName]
+    );
+
+    let specRow;
+    if (existSpecs.length > 0) {
+      const existing = existSpecs[0];
+      if (existing.contractor_id && Number(existing.contractor_id) !== scope.contractorId) {
+        return res.status(403).json({ error: 'Этот специалист закреплён за другой организацией. Обратитесь к администратору.' });
+      }
+      const { rows: upd } = await pool.query(`
+        UPDATE specialists SET
+          contractor_id = $1,
+          organization = COALESCE($2, organization),
+          phone = COALESCE(NULLIF($3, ''), phone),
+          passport_raw = COALESCE(NULLIF($4, ''), passport_raw),
+          passport_series_number = COALESCE(NULLIF($5, ''), passport_series_number),
+          passport_issued_by = COALESCE(NULLIF($6, ''), passport_issued_by),
+          passport_issue_date = COALESCE($7, passport_issue_date),
+          passport_code = COALESCE(NULLIF($8, ''), passport_code),
+          position = COALESCE(NULLIF($9, ''), position),
+          auto_number = COALESCE(NULLIF($10, ''), auto_number),
+          employment_type = COALESCE(NULLIF($11, ''), employment_type),
+          acting_basis = COALESCE(NULLIF($12, ''), acting_basis)
+        WHERE id = $13
+        RETURNING *
+      `, [
+        scope.contractorId, scope.contractorName, phone || null, passportRaw || null, passportSeriesNumber || null,
+        passportIssuedBy || null, passportIssueDate || null, passportCode || null,
+        position || null, autoNumber || null, employmentType || null, actingBasis || null,
+        existing.id
+      ]);
+      specRow = upd[0];
+    } else {
+      const { rows: ins } = await pool.query(`
+        INSERT INTO specialists (
+          full_name, phone, passport_raw, passport_series_number, passport_issued_by,
+          passport_issue_date, passport_code, organization, position, contractor_id,
+          auto_number, employment_type, acting_basis
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+        RETURNING *
+      `, [
+        cleanFullName, phone || null, passportRaw || null, passportSeriesNumber || null, passportIssuedBy || null,
+        passportIssueDate || null, passportCode || null, scope.contractorName, position || 'Монтажник СКС',
+        scope.contractorId, autoNumber || null, employmentType || 'subcontractor_worker', actingBasis || null
+      ]);
+      specRow = ins[0];
+    }
+
+    if (createLogin) {
+      const accRes = await upsertSpecialistAccount(scope.contractorId, specRow.id, {
+        username,
+        password,
+        forceInstallerOnly: true
+      });
+      specRow.user_id = accRes.user.id;
+      specRow.user_username = accRes.user.username;
+      specRow.user_role = accRes.user.role;
+      specRow.created_user = accRes.user;
+    }
+
+    res.status(201).json(specRow);
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
+});
+
+router.post('/contractor-portal/specialists/:specId/account', authenticateToken, requireRole('contractor_admin'), async (req, res) => {
+  try {
+    const scope = await resolveContractorAdminScope(req);
+    const specId = parseInt(req.params.specId, 10);
+    const { rows: spCheck } = await pool.query('SELECT id, contractor_id FROM specialists WHERE id = $1 LIMIT 1', [specId]);
+    if (!spCheck.length) return res.status(404).json({ error: 'Специалист не найден' });
+    if (Number(spCheck[0].contractor_id) !== scope.contractorId) {
+      return res.status(403).json({ error: 'Нельзя управлять доступом специалиста другой организации' });
+    }
+    const result = await upsertSpecialistAccount(scope.contractorId, specId, {
+      username: req.body?.username,
+      password: req.body?.password,
+      forceInstallerOnly: true
+    });
+    res.json(result);
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
+});
+
+router.patch('/contractor-portal/tasks/:taskId/assign-installer', authenticateToken, requireRole('contractor_admin'), async (req, res) => {
+  try {
+    const scope = await resolveContractorAdminScope(req);
+    const { taskId } = req.params;
+    const rawSpecId = req.body ? req.body.specialist_id : null;
+    const specIdNum = (rawSpecId !== null && rawSpecId !== undefined && String(rawSpecId).trim() !== '')
+      ? parseInt(rawSpecId, 10)
+      : null;
+
+    const { rows: tRows } = await pool.query(
+      'SELECT id, contractor, contractor_id, work_type, deadline, in_order, assignment_status FROM tasks WHERE id = $1 LIMIT 1',
+      [taskId]
+    );
+    if (!tRows.length) return res.status(404).json({ error: 'Заявка не найдена' });
+    const task = tRows[0];
+
+    const { rows: activeSubs } = await pool.query(
+      `SELECT id, contractor_id, contractor_name
+       FROM task_subcontracts
+       WHERE task_id = $1 AND COALESCE(status, '') NOT IN ('cancelled', 'replaced')
+       ORDER BY id ASC`,
+      [taskId]
+    );
+
+    const contrNameL = scope.contractorName.trim().toLowerCase();
+    const taskOwnedByOrg =
+      Number(task.contractor_id) === scope.contractorId ||
+      (contrNameL && String(task.contractor || '').trim().toLowerCase().includes(contrNameL)) ||
+      activeSubs.some(s =>
+        Number(s.contractor_id) === scope.contractorId ||
+        (contrNameL && String(s.contractor_name || '').trim().toLowerCase().includes(contrNameL))
+      );
+
+    if (!taskOwnedByOrg) {
+      return res.status(403).json({ error: 'Доступ запрещён: заявка не относится к вашей организации' });
+    }
+
+    let spec = null;
+    if (specIdNum !== null) {
+      const { rows: spRows } = await pool.query(
+        'SELECT * FROM specialists WHERE id = $1 AND contractor_id = $2 LIMIT 1',
+        [specIdNum, scope.contractorId]
+      );
+      if (!spRows.length) {
+        return res.status(403).json({ error: 'Можно назначать только монтажников своей организации' });
+      }
+      spec = spRows[0];
+    }
+
+    const instFio = spec ? (spec.full_name || null) : null;
+    const instPhone = spec ? (spec.phone || null) : null;
+    const instPass = spec ? (spec.passport_raw || spec.passport_series_number || null) : null;
+    const instAuto = spec ? (spec.auto_number || null) : null;
+
+    const matchingSub = activeSubs.find(s =>
+      Number(s.contractor_id) === scope.contractorId ||
+      (contrNameL && String(s.contractor_name || '').trim().toLowerCase().includes(contrNameL))
+    );
+
+    let savedSub;
+    if (matchingSub) {
+      const { rows: updSub } = await pool.query(`
+        UPDATE task_subcontracts
+        SET contractor_id = COALESCE(contractor_id, $1),
+            contractor_name = COALESCE(NULLIF(contractor_name, ''), $2),
+            specialist_id = $3,
+            installer_fio = $4,
+            installer_phone = $5,
+            installer_passport = $6,
+            auto_number = $7,
+            updated_at = NOW()
+        WHERE id = $8
+        RETURNING *
+      `, [scope.contractorId, scope.contractorName, specIdNum, instFio, instPhone, instPass, instAuto, matchingSub.id]);
+      savedSub = updSub[0];
+    } else {
+      const { rows: insSub } = await pool.query(`
+        INSERT INTO task_subcontracts (
+          task_id, contractor_id, contractor_name, work_type, status, deadline, ports_count,
+          specialist_id, installer_fio, installer_phone, installer_passport, auto_number
+        ) VALUES ($1, $2, $3, $4, 'assigned', $5, $6, $7, $8, $9, $10, $11)
+        RETURNING *
+      `, [
+        taskId, scope.contractorId, scope.contractorName,
+        task.work_type || 'Монтаж СКС', task.deadline || null,
+        parseInt(task.in_order, 10) || 0,
+        specIdNum, instFio, instPhone, instPass, instAuto
+      ]);
+      savedSub = insSub[0];
+    }
+
+    await pool.query(
+      `UPDATE tasks
+       SET assignment_status = CASE WHEN assignment_status = 'pending' OR assignment_status IS NULL THEN 'accepted' ELSE assignment_status END,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [taskId]
+    );
+
+    res.json({ success: true, subcontract: savedSub });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
   }
 });
 

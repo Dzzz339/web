@@ -1225,11 +1225,13 @@ function viewContractorDetails(contractorId) {
   Promise.all([
     api('/contractors/' + contractorId + '/specialists').catch(() => []),
     api('/powers-of-attorney?contractorId=' + contractorId).catch(() => []),
-    api('/contractors/' + contractorId + '/contracts').catch(() => [])
+    api('/contractors/' + contractorId + '/contracts').catch(() => []),
+    api('/contractors/' + contractorId + '/org-accounts').catch(() => [])
   ]).then(function(results) {
     var specs = results[0] || [];
     var poas = results[1] || [];
     var contracts = results[2] || [];
+    var orgAccounts = Array.isArray(results[3]) ? results[3] : [];
 
     var existing = document.getElementById('_contractor_details_modal');
     if (existing) existing.remove();
@@ -1240,8 +1242,9 @@ function viewContractorDetails(contractorId) {
 
     var specsHtml = specs.length ? specs.map(function(s) {
       var passSnippet = s.passport_raw ? `<div style="font-size:.72rem;color:var(--text-3)">Паспорт: ${escHtml(s.passport_raw.slice(0, 40))}...</div>` : '';
+      var lkBtnLabel = s.user_username ? '🔑 Настроить / сбросить ЛК' : '🔑 Создать ЛК';
       return `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid var(--border);font-size:.85rem">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid var(--border);font-size:.85rem;gap:8px">
           <div>
             <b>${escHtml(s.full_name)}</b> <span class="t3" style="font-size:.75rem">(${escHtml(s.position || 'Монтажник')})</span>
             ${s.user_username
@@ -1249,8 +1252,9 @@ function viewContractorDetails(contractorId) {
               : '<span class="badge b-gray" style="font-size:.7rem;margin-left:6px" title="Нет учетной записи">⚪ Нет учётной записи ЛК</span>'}
             ${passSnippet}
           </div>
-          <div style="text-align:right">
+          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
             <div style="font-size:.8rem;color:var(--text-2)">${s.phone ? '📞 ' + escHtml(s.phone) : '—'}</div>
+            <button type="button" class="btn btn-sm btn-ghost js-spec-lk-btn" data-spec-id="${Number(s.id)}">${lkBtnLabel}</button>
           </div>
         </div>
       `;
@@ -1279,10 +1283,12 @@ function viewContractorDetails(contractorId) {
     var poasHtml = poas.length ? poas.map(function(p) {
       var dStr = p.valid_until ? new Date(p.valid_until).toLocaleDateString('ru') : 'Бессрочно';
       var st = p.computed_status === 'expired' ? '<span class="badge b-red">Просрочена</span>' : '<span class="badge b-green">Действует</span>';
+      var supplierName = p.contractor_name || p.supplier_contractor_name || '';
+      var supplierPart = supplierName ? ` (Поставщик: ${escHtml(supplierName)})` : '';
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid var(--border);font-size:.85rem">
           <div>
-            <b style="font-family:monospace">№ ${escHtml(p.number)}</b> &bull; ${escHtml(p.person_name)}
+            <b style="font-family:monospace">№ ${escHtml(p.number)}</b> &bull; ${escHtml(p.person_name)}${supplierPart}
           </div>
           <div style="display:flex;align-items:center;gap:6px">
             <span style="font-size:.75rem;color:var(--text-3)">до ${dStr}</span>
@@ -1291,6 +1297,19 @@ function viewContractorDetails(contractorId) {
         </div>
       `;
     }).join('') : '<div style="color:var(--text-3);padding:1rem;text-align:center;font-size:.85rem">Нет связанных доверенностей</div>';
+
+    var orgAccountsHtml = orgAccounts.length ? orgAccounts.map(function(acc) {
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid var(--border);font-size:.85rem;gap:8px">
+          <div>
+            <b>${escHtml(acc.full_name || acc.username)}</b>
+            <span class="badge b-orange" style="font-size:.7rem;margin-left:6px">🏢 Логин: ${escHtml(acc.username)}</span>
+            ${acc.phone ? '<div style="font-size:.72rem;color:var(--text-3)">📞 ' + escHtml(acc.phone) + '</div>' : ''}
+          </div>
+          <button type="button" class="btn btn-sm btn-ghost js-org-account-edit-btn" data-user-id="${Number(acc.id)}">🔑 Настроить / сбросить</button>
+        </div>
+      `;
+    }).join('') : '<div style="color:var(--text-3);padding:.85rem;text-align:center;font-size:.83rem">Кабинет руководителя организации пока не создан</div>';
 
     modal.innerHTML = `
       <div style="background:#fff;border-radius:14px;padding:1.5rem;width:100%;max-width:700px;box-shadow:0 12px 48px rgba(0,0,0,.25);max-height:90vh;display:flex;flex-direction:column">
@@ -1305,6 +1324,17 @@ function viewContractorDetails(contractorId) {
         </div>
 
         <div style="overflow-y:auto;flex:1;padding-right:4px">
+          <!-- КАБИНЕТ ОРГАНИЗАЦИИ (ПОДРЯДЧИК) -->
+          <div style="margin-bottom:1.25rem">
+            <div style="font-weight:700;font-size:.9rem;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
+              <span>🏢 Кабинет организации (руководитель подрядчика)</span>
+              <button type="button" class="btn btn-sm btn-primary js-org-account-add-btn">+ Создать кабинет организации</button>
+            </div>
+            <div style="background:var(--bg);border-radius:8px;border:1px solid var(--border);max-height:150px;overflow-y:auto">
+              ${orgAccountsHtml}
+            </div>
+          </div>
+
           <!-- РАМОЧНЫЕ ДОГОВОРЫ И ПРАЙС-ЛИСТЫ СУБПОДРЯДА -->
           <div style="margin-bottom:1.5rem">
             <div style="font-weight:700;font-size:.9rem;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
@@ -1347,6 +1377,109 @@ function viewContractorDetails(contractorId) {
 
     document.body.appendChild(modal);
     modal.addEventListener('click', function(e){ if (e.target === modal) closeContractorDetailsModal(); });
+    modal.querySelectorAll('.js-spec-lk-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var sId = Number(btn.getAttribute('data-spec-id'));
+        var specObj = specs.find(function(x){ return Number(x.id) === sId; });
+        if (specObj) openSpecialistAccountModal(contractorId, specObj);
+      });
+    });
+    var addOrgBtn = modal.querySelector('.js-org-account-add-btn');
+    if (addOrgBtn) {
+      addOrgBtn.addEventListener('click', function() {
+        openOrgAccountModal(contractorId, c.name_short, null);
+      });
+    }
+    modal.querySelectorAll('.js-org-account-edit-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var uId = Number(btn.getAttribute('data-user-id'));
+        var accObj = orgAccounts.find(function(x){ return Number(x.id) === uId; }) || null;
+        openOrgAccountModal(contractorId, c.name_short, accObj);
+      });
+    });
+  });
+}
+
+function openOrgAccountModal(contractorId, contractorName, existingAcc) {
+  var isEdit = Boolean(existingAcc);
+  var title = isEdit
+    ? ('🏢 Настроить кабинет «' + escHtml(contractorName) + '»')
+    : ('🏢 Создать кабинет организации «' + escHtml(contractorName) + '»');
+
+  showModal(title, [
+    { key: 'username', label: 'Логин для входа в кабинет организации', value: isEdit ? (existingAcc.username || '') : '', placeholder: 'например: chaika_org', required: true },
+    {
+      key: 'password',
+      label: isEdit ? 'Новый пароль (оставьте пустым, чтобы не менять)' : 'Пароль для входа',
+      type: 'password',
+      value: '',
+      placeholder: 'минимум 6 символов',
+      required: !isEdit
+    },
+    { key: 'fullName', label: 'ФИО ответственного руководителя', value: isEdit ? (existingAcc.full_name || '') : '', placeholder: 'Иванов Иван Иванович' },
+    { key: 'phone', label: 'Контактный телефон', value: isEdit ? (existingAcc.phone || '') : '', placeholder: '+7 (999) 000-00-00' }
+  ], function(d) {
+    var payload = {
+      userId: isEdit ? existingAcc.id : undefined,
+      username: (d.username || '').trim(),
+      fullName: (d.fullName || '').trim(),
+      phone: (d.phone || '').trim()
+    };
+    if (d.password && d.password.trim() !== '') {
+      payload.password = d.password.trim();
+    }
+    api('/contractors/' + contractorId + '/org-account', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function(res) {
+      if (res && res.error) return alert(res.error);
+      if (typeof showToast === 'function') showToast('✅ Кабинет организации сохранён: ' + (res.user?.username || payload.username), 'success');
+      viewContractorDetails(contractorId);
+      if (S.users) api('/users').then(function(list){ S.users = list; });
+    }).catch(function(err) {
+      alert('Ошибка сохранения кабинета: ' + (err.message || err));
+    });
+  });
+}
+
+function openSpecialistAccountModal(contractorId, spec) {
+  var hasAccount = Boolean(spec.user_username);
+  var title = hasAccount
+    ? ('🔑 Настроить / сбросить ЛК: ' + escHtml(spec.full_name))
+    : ('🔑 Создать ЛК: ' + escHtml(spec.full_name));
+
+  showModal(title, [
+    { key: 'username', label: 'Логин для входа в ЛК', value: spec.user_username || '', placeholder: 'например: MoiseenkoA', required: true },
+    {
+      key: 'password',
+      label: hasAccount ? 'Новый пароль (оставьте пустым, чтобы не менять)' : 'Пароль для входа в ЛК',
+      type: 'password',
+      value: '',
+      placeholder: 'минимум 6 символов',
+      required: !hasAccount
+    }
+  ], function(d) {
+    var payload = {
+      username: (d.username || '').trim(),
+      role: spec.user_role || 'installer'
+    };
+    if (d.password && d.password.trim() !== '') {
+      payload.password = d.password.trim();
+    }
+    api('/contractors/' + contractorId + '/specialists/' + spec.id + '/account', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function(res) {
+      if (res && res.error) return alert(res.error);
+      if (typeof showToast === 'function') showToast('✅ Доступ в ЛК сохранён: ' + (res.user?.username || payload.username), 'success');
+      viewContractorDetails(contractorId);
+      if (S.users) api('/users').then(function(list){ S.users = list; });
+      if (S.specialists) api('/specialists').then(function(list){ S.specialists = list; });
+    }).catch(function(err) {
+      alert('Ошибка настройки ЛК: ' + (err.message || err));
+    });
   });
 }
 
@@ -1499,13 +1632,26 @@ function openAddInstallerModal(contractorId, contractorName) {
         getValue: function(s) { return s.full_name; },
         badgeText: function(s) {
           var cName = s.contractor_name || s.organization || 'не указана';
+          var alreadyInStaff = (Number(s.contractor_id) === Number(contractorId));
           var accBadge = s.user_username
-            ? '<span class="badge b-green" style="font-size:.72rem;margin-left:6px">🔑 Есть доступ в ЛК (логин: ' + escHtml(s.user_username) + ')</span>'
+            ? '<span class="badge b-green" style="font-size:.72rem;margin-left:6px">🔑 Есть доступ в ЛК (логин: ' + escHtml(s.user_username) + ' — повторно не создаётся)</span>'
             : '<span class="badge b-gray" style="font-size:.72rem;margin-left:6px">⚪ Нет учётной записи ЛК</span>';
-          return '✓ Найден в базе (#' + s.id + '): <b>' + escHtml(s.full_name) + '</b> ' + accBadge + ' · Будет прикреплен к «' + escHtml(contractorName) + '» (ранее: ' + escHtml(cName) + ')';
+          var poaCnt = Number(s.active_poa_count || 0);
+          var poaNums = Array.isArray(s.active_poas) ? s.active_poas.map(function(p){ return p && p.number ? ('№' + p.number) : ''; }).filter(Boolean).join(', ') : '';
+          var poaBadge = poaCnt > 0
+            ? '<span class="badge b-blue" style="font-size:.72rem;margin-left:6px" title="' + escHtml(poaNums || 'Действующие доверенности') + '">📜 Доверенностей: ' + poaCnt + '</span>'
+            : '<span class="badge b-gray" style="font-size:.72rem;margin-left:6px">📜 Доверенностей нет</span>';
+          var actionText = alreadyInStaff
+            ? ('Уже в штате «' + escHtml(contractorName) + '» · данные и ЛК будут обновлены (дубль не создастся)')
+            : (s.contractor_id
+                ? ('Будет переведён в «' + escHtml(contractorName) + '» (ранее: ' + escHtml(cName) + ')')
+                : ('Будет прикреплён к «' + escHtml(contractorName) + '»'));
+          return '✓ Найден в базе (#' + s.id + '): <b>' + escHtml(s.full_name) + '</b> ' + accBadge + ' ' + poaBadge + ' · ' + actionText;
         },
         onSelect: function(s, inputs, modal) {
           modal._extraData.specialistId = s.id;
+          modal._extraData.alreadyInStaff = (Number(s.contractor_id) === Number(contractorId));
+          modal._extraData.hadLogin = Boolean(s.user_username);
           if (inputs.phone && s.phone) inputs.phone.value = s.phone;
           if (inputs.position && s.position) inputs.position.value = s.position;
           if (inputs.employmentType && s.employment_type) inputs.employmentType.value = s.employment_type;
@@ -1520,6 +1666,8 @@ function openAddInstallerModal(contractorId, contractorName) {
         },
         onClear: function(inputs, modal) {
           delete modal._extraData.specialistId;
+          delete modal._extraData.alreadyInStaff;
+          delete modal._extraData.hadLogin;
         }
       }
     },
@@ -1568,11 +1716,15 @@ function openAddInstallerModal(contractorId, contractorName) {
       })
     }).then(function(res) {
       if (res && res.error) return alert(res.error);
-      var msg = d.specialistId ?
-        ('✅ Монтажник успешно прикреплен к подрядчику «' + contractorName + '»!') :
-        ('✅ Монтажник создан и прикреплен к «' + contractorName + '»!');
+      var msg = d.specialistId
+        ? (d.alreadyInStaff
+            ? ('✅ Данные монтажника в штате «' + contractorName + '» обновлены!')
+            : ('✅ Существующий монтажник прикреплён к подрядчику «' + contractorName + '»!'))
+        : ('✅ Новый монтажник создан и добавлен в штат «' + contractorName + '»!');
       if (res && res.created_user) {
         msg += '\n🔑 Создана учётная запись ЛК: ' + res.created_user.username;
+      } else if (d.hadLogin && d.username) {
+        msg += '\n🔑 Используется существующий ЛК: ' + d.username;
       }
       alert(msg);
       viewContractorDetails(contractorId);
@@ -1788,4 +1940,202 @@ document.addEventListener('click', function(e) {
   if (box && !box.contains(e.target)) {
     box.style.display = 'none';
   }
+  var portalAddBtn = e.target.closest('#btn_portal_add_spec');
+  if (portalAddBtn) {
+    openPortalAddSpecialistModal();
+    return;
+  }
+  var portalRefBtn = e.target.closest('#btn_portal_refresh_team');
+  if (portalRefBtn) {
+    S._myTeamLoaded = false;
+    S._myTeamLoading = false;
+    renderApp();
+    return;
+  }
+  var portalLkBtn = e.target.closest('.js-portal-spec-lk-btn');
+  if (portalLkBtn) {
+    var specId = Number(portalLkBtn.getAttribute('data-spec-id'));
+    var sp = (S._myTeamSpecialists || []).find(function(x){ return Number(x.id) === specId; });
+    if (sp) openPortalSpecialistAccountModal(sp);
+  }
 });
+
+function loadMyTeamData(force) {
+  if (!force && (S._myTeamLoaded || S._myTeamLoading)) return;
+  S._myTeamLoading = true;
+  api('/contractor-portal/team').then(function(res) {
+    S._myTeamLoading = false;
+    S._myTeamLoaded = true;
+    if (res && !res.error) {
+      S._myTeamContractor = res.contractor || null;
+      S._myTeamSpecialists = Array.isArray(res.specialists) ? res.specialists : [];
+    }
+    if (S.page === 'my_team') renderApp();
+  }).catch(function() {
+    S._myTeamLoading = false;
+    S._myTeamLoaded = true;
+    if (S.page === 'my_team') renderApp();
+  });
+}
+
+function openPortalAddSpecialistModal() {
+  var orgName = (S._myTeamContractor && S._myTeamContractor.name_short) || 'Организация';
+  showModal('👷 Новый монтажник в штат «' + escHtml(orgName) + '»', [
+    { key: 'fullName', label: 'ФИО монтажника (полностью)', required: true, placeholder: 'Иванов Иван Иванович' },
+    { key: 'position', label: 'Должность', value: 'Монтажник СКС' },
+    { key: 'phone', label: 'Телефон', placeholder: '+7 (999) 000-00-00' },
+    { key: 'autoNumber', label: 'Автомобиль (марка, госномер)', placeholder: 'Газель А123ВС77' },
+    { key: 'passportSeriesNumber', label: 'Серия и номер паспорта', placeholder: '5014 123456' },
+    { key: 'passportRaw', label: 'Паспортные данные (для допуска)', type: 'textarea', placeholder: 'Кем и когда выдан, код подразделения' },
+    {
+      key: 'accountAction',
+      label: 'Личный кабинет монтажника (ЛК)',
+      type: 'select',
+      value: 'create',
+      options: [
+        { value: 'create', label: '🔑 Сразу создать логин для входа монтажника' },
+        { value: 'none', label: '⚪ Без создания ЛК (только карточка в штате)' }
+      ]
+    },
+    { key: 'username', label: 'Логин для входа', placeholder: 'например: ivanov_ii' },
+    { key: 'password', label: 'Пароль (минимум 6 символов)', type: 'password', placeholder: 'минимум 6 символов' }
+  ], function(d) {
+    api('/contractor-portal/specialists', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: d.fullName,
+        position: d.position,
+        phone: d.phone,
+        autoNumber: d.autoNumber,
+        passportSeriesNumber: d.passportSeriesNumber,
+        passportRaw: d.passportRaw,
+        createLogin: d.accountAction === 'create',
+        username: d.username,
+        password: d.password
+      })
+    }).then(function(res) {
+      if (res && res.error) return alert(res.error);
+      if (typeof showToast === 'function') showToast('✅ Монтажник добавлен в штат', 'success');
+      S._myTeamLoaded = false;
+      renderApp();
+    }).catch(function(err) {
+      alert('Ошибка добавления монтажника: ' + (err.message || err));
+    });
+  });
+}
+
+function openPortalSpecialistAccountModal(spec) {
+  var hasAccount = Boolean(spec.user_username);
+  var title = hasAccount
+    ? ('🔑 Настроить / сбросить ЛК: ' + escHtml(spec.full_name))
+    : ('🔑 Создать ЛК монтажника: ' + escHtml(spec.full_name));
+
+  showModal(title, [
+    { key: 'username', label: 'Логин монтажника', value: spec.user_username || '', placeholder: 'например: ivanov_ii', required: true },
+    {
+      key: 'password',
+      label: hasAccount ? 'Новый пароль (оставьте пустым, чтобы не менять)' : 'Пароль для входа',
+      type: 'password',
+      value: '',
+      placeholder: 'минимум 6 символов',
+      required: !hasAccount
+    }
+  ], function(d) {
+    var payload = { username: (d.username || '').trim() };
+    if (d.password && d.password.trim() !== '') payload.password = d.password.trim();
+    api('/contractor-portal/specialists/' + spec.id + '/account', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function(res) {
+      if (res && res.error) return alert(res.error);
+      if (typeof showToast === 'function') showToast('✅ Доступ в ЛК сохранён: ' + (res.user?.username || payload.username), 'success');
+      S._myTeamLoaded = false;
+      renderApp();
+    }).catch(function(err) {
+      alert('Ошибка настройки ЛК: ' + (err.message || err));
+    });
+  });
+}
+
+function pageMyTeam() {
+  loadMyTeamData(false);
+  var org = S._myTeamContractor || {};
+  var specs = S._myTeamSpecialists || [];
+  var withLkCount = specs.filter(function(s){ return Boolean(s.user_username); }).length;
+
+  var rowsHtml = specs.length ? specs.map(function(s) {
+    var lkBadge = s.user_username
+      ? '<span class="badge b-green" style="font-size:.74rem">🔑 ЛК: ' + escHtml(s.user_username) + '</span>'
+      : '<span class="badge b-gray" style="font-size:.74rem">⚪ Нет ЛК</span>';
+    var poas = Array.isArray(s.active_poas) ? s.active_poas : [];
+    var poaBadge = poas.length
+      ? '<span class="badge b-blue" style="font-size:.72rem" title="' + escHtml(poas.map(function(p){ return '№' + p.number; }).join(', ')) + '">📜 Доверенностей: ' + poas.length + '</span>'
+      : '<span class="t3" style="font-size:.74rem">Нет доверенностей</span>';
+    var btnLabel = s.user_username ? '🔑 Настроить / сбросить ЛК' : '🔑 Выдать доступ в ЛК';
+
+    return `
+      <tr style="border-bottom:1px solid var(--border)">
+        <td style="padding:10px 12px">
+          <div style="font-weight:700;font-size:.9rem;color:var(--text)">${escHtml(s.full_name)}</div>
+          <div style="font-size:.76rem;color:var(--text-3)">${escHtml(s.position || 'Монтажник СКС')}</div>
+        </td>
+        <td style="padding:10px 12px;font-size:.82rem">
+          <div>${s.phone ? '📞 ' + escHtml(s.phone) : '<span class="t3">Телефон не указан</span>'}</div>
+          ${s.auto_number ? '<div style="font-size:.74rem;color:var(--text-3)">🚗 ' + escHtml(s.auto_number) + '</div>' : ''}
+        </td>
+        <td style="padding:10px 12px">${lkBadge}</td>
+        <td style="padding:10px 12px">${poaBadge}</td>
+        <td style="padding:10px 12px;text-align:right">
+          <button type="button" class="btn btn-sm btn-ghost js-portal-spec-lk-btn" data-spec-id="${Number(s.id)}">${btnLabel}</button>
+        </td>
+      </tr>
+    `;
+  }).join('') : (
+    '<tr><td colspan="5" style="padding:2rem;text-align:center;color:var(--text-3)">' +
+      (S._myTeamLoading ? 'Загрузка штата организации…' : 'В штате вашей организации пока нет добавленных монтажников.') +
+    '</td></tr>'
+  );
+
+  return `
+    <div id="my_team_root">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:1.25rem">
+        <div>
+          <h1 class="page-title" style="margin:0">👷 Мои монтажники</h1>
+          <div style="font-size:.85rem;color:var(--text-3);margin-top:4px">
+            Организация: <b>${escHtml(org.name_short || (S.user && (S.user.contractorName || S.user.fullName)) || '—')}</b>
+            ${org.inn ? ' · ИНН: <b>' + escHtml(org.inn) + '</b>' : ''}
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button type="button" id="btn_portal_refresh_team" class="btn btn-sm btn-ghost">🔄 Обновить</button>
+          <button type="button" id="btn_portal_add_spec" class="btn btn-sm btn-primary">+ Добавить монтажника</button>
+        </div>
+      </div>
+
+      <div class="card p" style="margin-bottom:1rem;display:flex;gap:16px;flex-wrap:wrap;align-items:center;background:#f8fafc">
+        <div>Всего в штате: <b>${specs.length}</b></div>
+        <div>С доступом в ЛК: <b style="color:var(--green)">${withLkCount}</b></div>
+        <div class="t3" style="font-size:.8rem">Назначить монтажника на конкретную заявку можно внутри карточки заявки на вкладке «Исполнение / СМР».</div>
+      </div>
+
+      <div class="card tbl-wrap">
+        <table style="width:100%;border-collapse:collapse;text-align:left">
+          <thead>
+            <tr style="background:var(--bg);border-bottom:1.5px solid var(--border);font-size:.76rem;color:var(--text-3)">
+              <th style="padding:10px 12px">ФИО / Должность</th>
+              <th style="padding:10px 12px">Контакты и авто</th>
+              <th style="padding:10px 12px">Учётная запись ЛК</th>
+              <th style="padding:10px 12px">Доверенности</th>
+              <th style="padding:10px 12px;text-align:right">Доступ</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+window.pageMyTeam = pageMyTeam;
+window.loadMyTeamData = loadMyTeamData;

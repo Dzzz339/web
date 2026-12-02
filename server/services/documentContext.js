@@ -332,6 +332,7 @@ export async function collectDocumentContext({ pool, taskId, contractId, subcont
              COALESCE(tm.article, m.code) AS code,
              COALESCE(tm.unit, m.unit) AS unit,
              COALESCE(tm.price, m.price_default) AS price,
+             COALESCE(tm.is_equipment, m.is_equipment, false) AS is_equipment,
              m.price_default
       FROM task_materials tm
       LEFT JOIN materials m ON tm.material_id = m.id
@@ -468,20 +469,61 @@ export async function collectDocumentContext({ pool, taskId, contractId, subcont
   let specialists = [];
   if (customData.specialists && Array.isArray(customData.specialists) && customData.specialists.length > 0) {
     specialists = customData.specialists;
-  } else if (subcontract && subcontract.installer_fio) {
-    specialists.push({
-      num: 1,
-      full_name: subcontract.installer_fio,
-      passport: subcontract.installer_passport || '',
-      phone: subcontract.installer_phone || '',
-      auto: subcontract.auto_number || '',
-      role: subcontract.installer_role || ''
-    });
+  } else {
+    let dbSpecs = [];
+    if (subcontract && subcontract.specialist_id) {
+      const sRes = await pool.query('SELECT * FROM specialists WHERE id = $1', [subcontract.specialist_id]);
+      if (sRes.rows.length) dbSpecs = sRes.rows;
+    }
+    if (!dbSpecs.length && (contractorId || task?.contractor_id)) {
+      const targetCId = contractorId || task?.contractor_id;
+      const sRes = await pool.query('SELECT * FROM specialists WHERE contractor_id = $1 ORDER BY id ASC', [targetCId]);
+      if (sRes.rows.length) dbSpecs = sRes.rows;
+    }
+
+    const formatPass = (sp) => {
+      if (!sp) return '';
+      if (sp.passport_raw && String(sp.passport_raw).trim()) return String(sp.passport_raw).trim();
+      const parts = [
+        sp.passport_series_number,
+        sp.passport_issued_by ? `выдан ${sp.passport_issued_by}` : '',
+        sp.passport_issue_date ? `от ${formatDateRu(sp.passport_issue_date)}` : '',
+        sp.passport_code ? `код ${sp.passport_code}` : ''
+      ].filter(Boolean);
+      return parts.join(', ');
+    };
+
+    if (subcontract && subcontract.installer_fio && String(subcontract.installer_fio).trim()) {
+      const matched = dbSpecs.find(s => s.full_name && s.full_name.trim().toLowerCase() === subcontract.installer_fio.trim().toLowerCase()) || dbSpecs[0];
+      const pass = subcontract.installer_passport || formatPass(matched);
+      const phone = subcontract.installer_phone || (matched ? matched.phone : '') || '';
+      const auto = subcontract.auto_number || (matched ? matched.auto_number : '') || '';
+      const role = subcontract.installer_role || (matched ? matched.position : '') || 'Специалист СМР';
+      specialists.push({
+        num: 1,
+        full_name: subcontract.installer_fio.trim(),
+        passport: pass,
+        phone: phone,
+        auto: auto,
+        role: role
+      });
+    } else if (dbSpecs.length > 0) {
+      dbSpecs.forEach((sp, idx) => {
+        specialists.push({
+          num: idx + 1,
+          full_name: sp.full_name || '',
+          passport: formatPass(sp),
+          phone: sp.phone || '',
+          auto: sp.auto_number || '',
+          role: sp.position || 'Специалист СМР'
+        });
+      });
+    }
   }
 
   const now = new Date();
   const docNumber = customData.doc_number || poa?.number || subcontractContract?.contract_number || subcontract?.subcontract_number || '';
-  const docDate = customData.doc_date || poa?.issue_date || subcontractContract?.contract_date || '';
+  const docDate = customData.doc_date || poa?.issue_date || subcontractContract?.contract_date || now;
 
   // Паспортные данные для доверенностей и пропусков
   const specObj = poaSpecialist || poa;
@@ -731,8 +773,8 @@ export async function collectDocumentContext({ pool, taskId, contractId, subcont
   // Создаем плоские русскоязычные псевдонимы (для удобства составления шаблонов в UI)
   ctx.плоские_переменные = {
     номер_документа: ctx.doc_number,
-    дата_документа: ctx.doc_date,
-    дата_документа_прописью: ctx.doc_date_words,
+    дата_документа: ctx.doc_date || ctx.current_date,
+    дата_документа_прописью: ctx.doc_date_words || formatDateRuWords(now),
     текущая_дата: ctx.current_date,
     текущий_год: ctx.current_year,
     город: ctx.city,
@@ -781,16 +823,16 @@ export async function collectDocumentContext({ pool, taskId, contractId, subcont
     статус_договора: statusMapRu[subcontractContract?.status] || '',
 
     номер_заявки: ctx.task.id,
-    номер_всп: ctx.task.vsp,
+    номер_всп: ctx.task.vsp || 'б/н',
     адрес_объекта: ctx.task.address,
-    тип_объекта: ctx.task.tip_obj,
+    тип_объекта: ctx.task.tip_obj || 'Объект',
     вид_работ: ctx.task.work_type,
-    срок_выполнения: ctx.task.deadline,
+    срок_выполнения: ctx.task.deadline || (subcontract?.deadline ? formatDateRu(subcontract.deadline) : '') || (task?.data_vyhoda ? formatDateRu(task.data_vyhoda) : '') || (task?.deadline ? formatDateRu(task.deadline) : '') || formatDateRu(new Date(Date.now() + 5 * 86400000)),
     срок_выполнения_прописью: ctx.task.deadline_words,
     дата_заявки: ctx.task.order_date,
 
-    номер_контракта: ctx.contract.number,
-    дата_контракта: ctx.contract.date,
+    номер_контракта: ctx.contract.number || linkedContractorContract.contract_number || contractor.contract_number || 'б/н',
+    дата_контракта: ctx.contract.date || (linkedContractorContract.contract_date ? formatDateRu(linkedContractorContract.contract_date) : '') || (contractor.contract_date ? formatDateRu(contractor.contract_date) : '') || 'б/д',
     закон_контракта: ctx.contract.law_type,
     идентификатор_закупки: ctx.task.purchase_id,
 
@@ -1250,8 +1292,9 @@ function renderAosrMaterialsText(materials = []) {
 }
 
 function renderEquipmentAcceptanceTableHtml(materials = []) {
+  const eqItems = (Array.isArray(materials) ? materials : []).filter(m => m.is_equipment === true);
   let rowsHtml = '';
-  materials.forEach((m, idx) => {
+  eqItems.forEach((m, idx) => {
     const qty = numberOrNull(m.fact_qty ?? m.quantity);
     rowsHtml += `
       <tr>

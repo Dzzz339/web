@@ -6,6 +6,12 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { pool } from '../config/db.js';
+import {
+  initCustomerTariffsTable,
+  importSberTariffsFromXlsx
+} from '../services/sberTariffsService.js';
+
+export { initCustomerTariffsTable };
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -32,33 +38,6 @@ function parseCsv(text) {
     rows.push(row);
   }
   return rows;
-}
-
-export async function initCustomerTariffsTable() {
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS customer_tariffs (
-      id SERIAL PRIMARY KEY,
-      customer_tag TEXT DEFAULT 'ПАО Сбербанк',
-      contract_agreement_number TEXT,
-      contract_title TEXT DEFAULT 'Контракт Сбербанк 2026 (3 категория)',
-      region TEXT NOT NULL,
-      work_category TEXT NOT NULL,
-      work_name TEXT NOT NULL,
-      tier_range TEXT,
-      unit TEXT DEFAULT 'порт',
-      price NUMERIC NOT NULL,
-      min_qty NUMERIC DEFAULT 0,
-      max_qty NUMERIC DEFAULT 999999,
-      location_name TEXT,
-      is_remote_location BOOLEAN DEFAULT false,
-      recommended_subcontract_price NUMERIC,
-      created_at TIMESTAMPTZ DEFAULT NOW()
-    );
-    CREATE INDEX IF NOT EXISTS idx_customer_tariffs_region ON customer_tariffs(region);
-    CREATE INDEX IF NOT EXISTS idx_customer_tariffs_category ON customer_tariffs(work_category);
-    CREATE INDEX IF NOT EXISTS idx_customer_tariffs_work_name ON customer_tariffs(work_name);
-    CREATE INDEX IF NOT EXISTS idx_customer_tariffs_remote ON customer_tariffs(is_remote_location);
-  `);
 }
 
 function detectWorkCategory(workName) {
@@ -162,20 +141,35 @@ function resolveRemoteRegion(workName, currentSectionRegion, allRegions) {
   return currentSectionRegion || 'Чита';
 }
 
-export async function seedSberTariffs() {
+export async function seedSberTariffs(filePathArg = null) {
   console.log('[SeedSberTariffs] Starting customer tariffs database population...');
   await initCustomerTariffsTable();
 
-  // Ищем файл данных в нескольких возможных путях
+  const xlsxCandidates = [
+    filePathArg,
+    path.join(__dirname, '../../scratch/33_Kontrakt_Sber_3_kat_2026(1).xlsx'),
+    path.join(process.cwd(), 'scratch/33_Kontrakt_Sber_3_kat_2026(1).xlsx')
+  ].filter(Boolean);
+
+  const xlsxPath = xlsxCandidates.find(p => p.toLowerCase().endsWith('.xlsx') || p.toLowerCase().endsWith('.xls')) &&
+    xlsxCandidates.find(p => (p.toLowerCase().endsWith('.xlsx') || p.toLowerCase().endsWith('.xls')) && fs.existsSync(p));
+
+  if (xlsxPath) {
+    const res = await importSberTariffsFromXlsx(pool, xlsxPath);
+    console.log(`[SeedSberTariffs] Imported XLSX "${xlsxPath}":`, res);
+    return res;
+  }
+
+  // Legacy CSV fallback, если передан .csv
   const candidates = [
+    filePathArg,
     path.join(__dirname, '../../scratch/sber_2026_data.csv'),
-    'C:/Users/n.chajka/.gemini/antigravity/brain/85cf2232-7289-47c4-933d-97a58bbfedb9/scratch/sber_2026_data.csv',
     path.join(process.cwd(), 'scratch/sber_2026_data.csv')
-  ];
+  ].filter(Boolean);
 
   let csvPath = candidates.find(p => fs.existsSync(p));
   if (!csvPath) {
-    console.warn('[SeedSberTariffs] CSV file sber_2026_data.csv not found in candidate paths.');
+    console.warn('[SeedSberTariffs] Tariff source file (.xlsx or .csv) not found in candidate paths.');
     return;
   }
 
@@ -469,7 +463,8 @@ async function seedSubcontractBasePriceLists() {
 
 // Запуск напрямую через node
 if (process.argv[1] && process.argv[1].endsWith('seedSberTariffs.js')) {
-  seedSberTariffs()
+  const argPath = process.argv[2] || null;
+  seedSberTariffs(argPath)
     .then(() => {
       console.log('[SeedSberTariffs] Done!');
       process.exit(0);

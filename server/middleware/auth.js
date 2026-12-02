@@ -59,12 +59,13 @@ export function requireRole(...allowedRoles) {
     // Администратор всегда имеет полный доступ
     if (userRole === 'admin') return next();
     
-    // Поддержка алиасов исполнителей: worker / contractor -> installer
-    const isWorkerRole = ['worker', 'contractor', 'installer'].includes(userRole);
-    const normalizedRole = isWorkerRole ? 'installer' : userRole;
+    // Поддержка алиасов полевых исполнителей: worker / contractor -> installer
+    // contractor_admin сохраняет самостоятельную роль, но допускается на полевые маршруты, где разрешён installer
+    const isFieldAlias = ['worker', 'contractor', 'installer'].includes(userRole);
+    const normalizedRole = isFieldAlias ? 'installer' : userRole;
     const normalizedAllowed = allowedRoles.map(r => ['worker', 'contractor', 'installer'].includes(String(r).toLowerCase()) ? 'installer' : String(r).toLowerCase());
 
-    if (normalizedAllowed.includes(normalizedRole)) {
+    if (normalizedAllowed.includes(normalizedRole) || (userRole === 'contractor_admin' && normalizedAllowed.includes('installer'))) {
       return next();
     }
     return res.status(403).json({ error: 'Недостаточно прав доступа для роли «' + (req.user.role || 'нет роли') + '»' });

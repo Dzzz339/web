@@ -374,8 +374,8 @@ router.post('/excel/import-rows', authenticateToken, requireRole('admin', 'direc
               `INSERT INTO task_items (
                 task_id, work_type, quantity, unit,
                 price_customer, amount_customer,
-                contractor_name, distance_km, status
-              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending')`,
+                contractor_name, distance_km, status, source
+              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', 'excel_summary_work')`,
               [
                 t.id, item.workType || 'Работа', q, item.unit || 'шт.',
                 priceCust, amountCust, contractor, Number(item.distanceKm) || 0

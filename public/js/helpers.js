@@ -354,7 +354,7 @@ function canUserEditField(user, key) {
 
   // 2. Полевые монтажники и подрядчики
   // Могут менять факт выполнения, дату завершения/выхода, статус СМР и доступы/обследование
-  if (r === 'installer' || r === 'worker' || r === 'contractor') {
+  if (r === 'installer' || r === 'worker' || r === 'contractor' || r === 'contractor_admin') {
     return ['fact', 'dataVyhoda', 'smrActualEndDate', 'statusSmr', 'obsledovanie', 'dostup', 'priemka'].includes(key);
   }
 
@@ -385,7 +385,7 @@ function canUserEditField(user, key) {
 function isWorkerRole(role) {
   if (!role) return false;
   var r = String(role).trim().toLowerCase();
-  return r === 'worker' || r === 'installer' || r === 'contractor';
+  return r === 'worker' || r === 'installer' || r === 'contractor' || r === 'contractor_admin';
 }
 
 function hasUserRole(user) {

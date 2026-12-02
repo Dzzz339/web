@@ -52,6 +52,15 @@ router.post('/', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'Логин и пароль обязательны' });
     }
 
+    const cleanUsername = String(username).trim();
+    const { rows: dupLogin } = await pool.query(
+      'SELECT id FROM users WHERE LOWER(TRIM(username)) = LOWER($1) LIMIT 1',
+      [cleanUsername]
+    );
+    if (dupLogin.length > 0) {
+      return res.status(409).json({ error: `Логин «${cleanUsername}» уже занят` });
+    }
+
     const effectiveRole = normalizeRole(role);
 
     let targetSpecialistId = (specialistId || req.body.specialist_id) ? parseInt(specialistId || req.body.specialist_id) : null;
@@ -62,6 +71,22 @@ router.post('/', authenticateToken, async (req, res) => {
       );
       if (existSpecs.length > 0) {
         targetSpecialistId = existSpecs[0].id;
+      }
+    }
+
+    if (targetSpecialistId) {
+      const { rows: existingLinkedUsers } = await pool.query(
+        `SELECT u.id, u.username
+         FROM users u
+         LEFT JOIN specialists s ON s.id = $1
+         WHERE u.specialist_id = $1 OR u.id = s.user_id
+         ORDER BY u.id ASC LIMIT 1`,
+        [targetSpecialistId]
+      );
+      if (existingLinkedUsers.length > 0) {
+        return res.status(409).json({
+          error: `У данного специалиста уже есть учётная запись ЛК (логин: ${existingLinkedUsers[0].username}). Отредактируйте существующую запись или сбросьте пароль.`
+        });
       }
     }
 
@@ -149,9 +174,16 @@ router.put('/:id', authenticateToken, async (req, res) => {
       }
     }
 
-    const effectiveContractorId = (contractorId !== undefined)
+    let effectiveContractorId = (contractorId !== undefined)
       ? (contractorId ? parseInt(contractorId) : null)
       : (req.body.contractor_id !== undefined ? (req.body.contractor_id ? parseInt(req.body.contractor_id) : null) : undefined);
+
+    if ((effectiveContractorId === undefined || effectiveContractorId === null) && targetSpecialistId) {
+      const { rows: spRows } = await pool.query('SELECT contractor_id FROM specialists WHERE id = $1', [targetSpecialistId]);
+      if (spRows.length && spRows[0].contractor_id) {
+        effectiveContractorId = spRows[0].contractor_id;
+      }
+    }
 
     let query = `
       UPDATE users SET

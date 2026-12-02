@@ -2,13 +2,29 @@
 // Маршруты для работы со справочниками «Собственные юрлица», договорами субподряда, прайс-листами и калькулятором СМР
 
 import express from 'express';
+import fs from 'fs';
+import path from 'path';
 import { pool } from '../config/db.js';
 import { authenticateToken } from '../middleware/auth.js';
 import { calculateSubcontractAmount } from '../services/subcontractDmsService.js';
 import { uploadAttachment } from '../middleware/upload.js';
 import { generateSubcontractAgreementDocx } from '../services/docxGenerator.js';
+import { resolveSubcontractConflict } from '../scripts/sync_task_subcontracts.js';
+import {
+  extractAgreementId,
+  importSberTariffsFromXlsx,
+  parseWorkLinesFromTask,
+  matchWorkLinesAgainstTariffs
+} from '../services/sberTariffsService.js';
 
 const router = express.Router();
+
+const ADMIN_TARIFF_ROLES = new Set(['admin', 'director', 'manager', 'to_engineer', 'accountant']);
+
+const WORKER_ROLES = new Set(['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin']);
+function isWorkerRole(user) {
+  return Boolean(user && WORKER_ROLES.has(String(user.role || '').toLowerCase()));
+}
 
 // 1. Получить список всех собственных юридических лиц группы («Собственные»)
 router.get('/own-companies', authenticateToken, async (req, res) => {
@@ -917,7 +933,9 @@ router.post('/tasks/:taskId/subcontract-wizard', authenticateToken, async (req, 
       ports_count,
       distance_km,
       comment,
-      order_locked
+      order_locked,
+      conflict_mode,
+      split_adjustments
     } = req.body;
 
     if (!contractor_id && !contractor_name) {
@@ -932,28 +950,178 @@ router.post('/tasks/:taskId/subcontract-wizard', authenticateToken, async (req, 
       if (cRes.rows.length) cName = cRes.rows[0].name_short;
     }
 
+    const workerMode = isWorkerRole(req.user);
+
     // Проверяем, есть ли уже субподряд для этой задачи и этого подрядчика
     let existingSub = null;
     if (req.body.subcontract_id) {
-      existingSub = await pool.query('SELECT id FROM task_subcontracts WHERE id = $1', [req.body.subcontract_id]);
+      existingSub = await pool.query(
+        `SELECT id, task_id, contractor_id, contractor_name, own_company_id, contractor_contract_id, price_list_id,
+                work_type, price_agreed, deadline, calculation_details, ports_count, distance_km, comment,
+                specialist_id, installer_fio, installer_phone, installer_passport, auto_number, order_locked, status
+         FROM task_subcontracts WHERE id = $1 AND task_id = $2`,
+        [req.body.subcontract_id, taskId]
+      );
     }
     if (!existingSub || !existingSub.rows.length) {
       existingSub = await pool.query(`
-        SELECT id FROM task_subcontracts
-        WHERE task_id = $1 AND (contractor_id = $2 OR contractor_name = $3)
-        LIMIT 1
+        SELECT id, task_id, contractor_id, contractor_name, own_company_id, contractor_contract_id, price_list_id,
+               work_type, price_agreed, deadline, calculation_details, ports_count, distance_km, comment,
+               specialist_id, installer_fio, installer_phone, installer_passport, auto_number, order_locked, status
+        FROM task_subcontracts
+        WHERE task_id = $1
+          AND COALESCE(status, '') NOT IN ('cancelled', 'replaced', 'closed')
+          AND (contractor_id = $2 OR contractor_name = $3)
+        ORDER BY id DESC LIMIT 1
       `, [taskId, cId, cName]);
     }
 
+    let existingRow = existingSub.rows.length ? existingSub.rows[0] : null;
+    if (!workerMode && !existingRow) {
+      const conflictRes = await resolveSubcontractConflict(pool, {
+        taskId,
+        cId,
+        cName,
+        conflictMode: conflict_mode,
+        splitAdjustments: split_adjustments
+      });
+      if (conflictRes.conflict) {
+        return res.status(409).json({
+          error: 'На заявке уже назначен активный подрядчик. Выберите режим: replace (заменить) или split (разделить объём).',
+          code: 'ACTIVE_SUBCONTRACT_EXISTS',
+          active_subcontracts: conflictRes.activeOtherSubs
+        });
+      }
+    }
+    if (workerMode) {
+      if (!existingRow) {
+        return res.status(403).json({ error: 'Монтажник не может создавать новые поручения или назначать подрядчика' });
+      }
+      const { rows: uRows } = await pool.query(
+        `SELECT COALESCE(u.contractor_id, sp.contractor_id) AS eff_cid, u.specialist_id, u.full_name
+         FROM users u
+         LEFT JOIN specialists sp ON sp.id = u.specialist_id OR sp.user_id = u.id
+         WHERE u.id = $1 LIMIT 1`,
+        [req.user.id]
+      );
+      const wIdent = uRows[0] || {};
+      const wCid = wIdent.eff_cid || req.user.contractorId || null;
+      const wSpecId = wIdent.specialist_id || req.user.specialistId || null;
+      const wName = String(wIdent.full_name || req.user.fullName || '').trim().toLowerCase();
+      const ownsSub =
+        (wCid && existingRow.contractor_id && Number(existingRow.contractor_id) === Number(wCid)) ||
+        (wSpecId && existingRow.specialist_id && Number(existingRow.specialist_id) === Number(wSpecId)) ||
+        (wName && existingRow.installer_fio && existingRow.installer_fio.toLowerCase().includes(wName));
+      if (!ownsSub) {
+        return res.status(403).json({ error: 'Нет доступа к редактированию чужого поручения субподряда' });
+      }
+      const { rows: tStatusRows } = await pool.query('SELECT status FROM tasks WHERE id = $1', [taskId]);
+      const tStatus = String(tStatusRows[0]?.status || '').toLowerCase();
+      if (existingRow.order_locked || existingRow.status === 'in_progress' || ['progress', 'in_progress'].includes(tStatus)) {
+        return res.status(403).json({ error: 'Заказ уже принят в работу. Корректировка сметы заблокирована.' });
+      }
+    }
+
+    let existingCalc = null;
+    if (existingRow && existingRow.calculation_details) {
+      existingCalc = typeof existingRow.calculation_details === 'string'
+        ? (function(){ try { return JSON.parse(existingRow.calculation_details); } catch(e){ return null; } })()
+        : existingRow.calculation_details;
+    }
+
     let calcObj = calculation_details !== undefined ? calculation_details : null;
-    if (req.body.order_params) {
+    if (workerMode && existingCalc) {
+      calcObj = calcObj || {};
+      if (existingCalc.tax_details) calcObj.tax_details = existingCalc.tax_details;
+      if (existingCalc.order_params) calcObj.order_params = existingCalc.order_params;
+    } else if (req.body.order_params) {
       calcObj = calcObj || {};
       calcObj.order_params = req.body.order_params;
     }
 
+    const incomingHasLines = calcObj && Array.isArray(calcObj.lines) && calcObj.lines.length > 0;
+    const existingHasLines = existingCalc && Array.isArray(existingCalc.lines) && existingCalc.lines.length > 0;
+    const existingHasTp = existingCalc && Array.isArray(existingCalc.third_party_lines) && existingCalc.third_party_lines.length > 0;
+
+    let finalPriceAgreed = price_agreed || 0;
+    let finalPortsCount = (ports_count !== undefined && ports_count !== null) ? (Number(ports_count) || 0) : 0;
+
+    // Защита сохраненной детальной сметы и допрасходов при вызове из краткого Конструктора поручения
+    if (!incomingHasLines && (existingHasLines || existingHasTp)) {
+      calcObj = calcObj || {};
+      if (existingHasLines) calcObj.lines = existingCalc.lines;
+      if (existingHasTp) calcObj.third_party_lines = existingCalc.third_party_lines;
+      if (existingCalc.tax_details && !calcObj.tax_details) calcObj.tax_details = existingCalc.tax_details;
+      if (existingCalc.order_params) {
+        calcObj.order_params = Object.assign({}, existingCalc.order_params, calcObj.order_params || {});
+      }
+
+      // Сохраняем полную сумму сметы (с учетом допрасходов 30 000 ₽)
+      if (Number(existingRow.price_agreed) > 0) {
+        finalPriceAgreed = Number(existingRow.price_agreed);
+      }
+
+      // Защищаем объем портов, вычисленный по строкам сметы (> 0)
+      let existingPortsFromLines = 0;
+      (existingCalc.lines || []).forEach(l => {
+        if (l.name && String(l.name).toLowerCase().includes('порт')) {
+          existingPortsFromLines += (Number(l.qty) || 0);
+        }
+      });
+      if (existingPortsFromLines > 0) {
+        finalPortsCount = existingPortsFromLines;
+      }
+    }
+
+    if (finalPortsCount <= 0 && conflict_mode !== 'split') {
+      const tInOrderRes = await pool.query('SELECT in_order FROM tasks WHERE id = $1 LIMIT 1', [taskId]);
+      finalPortsCount = parseInt(tInOrderRes.rows[0]?.in_order, 10) || 0;
+    }
+
+    // Автоподстановка единственного специалиста подрядчика, если данные монтажника не указаны
+    let finalSpecId = specialist_id || (existingRow ? existingRow.specialist_id : null) || null;
+    let finalInstallerFio = installer_fio || (existingRow ? existingRow.installer_fio : '') || '';
+    let finalInstallerPhone = installer_phone || (existingRow ? existingRow.installer_phone : '') || '';
+    let finalInstallerPass = installer_passport || (existingRow ? existingRow.installer_passport : '') || '';
+    let finalAutoNumber = auto_number || (existingRow ? existingRow.auto_number : '') || '';
+
+    if ((!finalSpecId || !finalInstallerFio) && cId) {
+      const { rows: singleSpecs } = await pool.query(
+        'SELECT * FROM specialists WHERE contractor_id = $1',
+        [cId]
+      );
+      if (singleSpecs.length === 1) {
+        const sp = singleSpecs[0];
+        if (!finalSpecId) finalSpecId = sp.id;
+        if (!finalInstallerFio) finalInstallerFio = sp.full_name || '';
+        if (!finalInstallerPhone) finalInstallerPhone = sp.phone || '';
+        if (!finalInstallerPass) {
+          finalInstallerPass = sp.passport_raw || [
+            sp.passport_series_number,
+            sp.passport_issued_by ? `выдан ${sp.passport_issued_by}` : '',
+            sp.passport_issue_date ? `от ${new Date(sp.passport_issue_date).toLocaleDateString('ru-RU')}` : '',
+            sp.passport_code ? `код ${sp.passport_code}` : ''
+          ].filter(Boolean).join(', ');
+        }
+        if (!finalAutoNumber) finalAutoNumber = sp.auto_number || '';
+      }
+    }
+
     let subcontractId;
-    if (existingSub.rows.length) {
-      subcontractId = existingSub.rows[0].id;
+    if (existingRow) {
+      subcontractId = existingRow.id;
+      const updCid = workerMode ? existingRow.contractor_id : cId;
+      const updCname = workerMode ? existingRow.contractor_name : cName;
+      const updOwnId = workerMode ? existingRow.own_company_id : (own_company_id || null);
+      const updContractId = workerMode ? existingRow.contractor_contract_id : (contractor_contract_id || null);
+      const updPriceListId = workerMode ? existingRow.price_list_id : (price_list_id || null);
+      const updDeadline = workerMode ? existingRow.deadline : (deadline || null);
+      const updSpecId = workerMode ? existingRow.specialist_id : finalSpecId;
+      const updFio = workerMode ? (existingRow.installer_fio || '') : (finalInstallerFio || '');
+      const updPhone = workerMode ? (existingRow.installer_phone || '') : (finalInstallerPhone || '');
+      const updPass = workerMode ? (existingRow.installer_passport || '') : (finalInstallerPass || '');
+      const updAuto = workerMode ? (existingRow.auto_number || '') : (finalAutoNumber || '');
+      const updOrderLocked = workerMode ? null : (order_locked !== undefined ? !!order_locked : null);
       await pool.query(`
         UPDATE task_subcontracts SET
           contractor_id = $1,
@@ -977,12 +1145,12 @@ router.post('/tasks/:taskId/subcontract-wizard', authenticateToken, async (req, 
           updated_at = NOW()
         WHERE id = $19
       `, [
-        cId, cName, own_company_id || null, contractor_contract_id || null, price_list_id || null,
-        work_type, price_agreed || 0, deadline || null, specialist_id || null,
-        installer_fio || '', installer_phone || '', installer_passport || '', auto_number || '',
+        updCid, updCname, updOwnId, updContractId, updPriceListId,
+        work_type, finalPriceAgreed || 0, updDeadline, updSpecId,
+        updFio, updPhone, updPass, updAuto,
         calcObj !== null ? JSON.stringify(calcObj) : null,
-        ports_count || 0, distance_km || 0, comment || '',
-        order_locked !== undefined ? !!order_locked : null,
+        finalPortsCount || 0, distance_km || 0, comment || '',
+        updOrderLocked,
         subcontractId
       ]);
     } else {
@@ -996,10 +1164,10 @@ router.post('/tasks/:taskId/subcontract-wizard', authenticateToken, async (req, 
         RETURNING id
       `, [
         taskId, cId, cName, own_company_id || null, contractor_contract_id || null, price_list_id || null,
-        work_type || 'Монтаж СКС', price_agreed || 0, deadline || null, specialist_id || null,
-        installer_fio || '', installer_phone || '', installer_passport || '', auto_number || '',
+        work_type || 'Монтаж СКС', finalPriceAgreed || 0, deadline || null, finalSpecId,
+        finalInstallerFio || '', finalInstallerPhone || '', finalInstallerPass || '', finalAutoNumber || '',
         calcObj ? JSON.stringify(calcObj) : '{}',
-        ports_count || 0, distance_km || 0, comment || '',
+        finalPortsCount || 0, distance_km || 0, comment || '',
         order_locked !== undefined ? !!order_locked : false
       ]);
       subcontractId = insRes.rows[0].id;
@@ -1023,7 +1191,7 @@ router.post('/tasks/:taskId/subcontract-wizard', authenticateToken, async (req, 
       author: authorName,
       field: 'Смета СМР и поручение подрядчику',
       old: curTaskRes.rows[0] && curTaskRes.rows[0].contractor ? curTaskRes.rows[0].contractor : '—',
-      new: `${cName} (Согласовано по смете: ${Math.round(price_agreed || 0).toLocaleString('ru-RU')} ₽)`
+      new: `${cName} (Согласовано по смете: ${Math.round(finalPriceAgreed || 0).toLocaleString('ru-RU')} ₽)`
     });
 
     let updatedRawData = curTaskRes.rows[0]?.raw_data || {};
@@ -1037,18 +1205,19 @@ router.post('/tasks/:taskId/subcontract-wizard', authenticateToken, async (req, 
 
     await pool.query(`
       UPDATE tasks SET
-        contractor = $1,
-        contractor_id = COALESCE($6, contractor_id),
+        contractor = CASE WHEN $8::boolean THEN COALESCE(NULLIF(contractor, ''), $1) ELSE $1 END,
+        contractor_id = CASE WHEN $8::boolean THEN COALESCE(contractor_id, $6) ELSE COALESCE($6, contractor_id) END,
         own_company_id = COALESCE($2, own_company_id),
         amount = CASE WHEN (amount IS NULL OR amount = 0) THEN $3 ELSE amount END,
         status = CASE WHEN status IN ('pending', 'new', 'cancelled') THEN 'progress' ELSE status END,
+        assignment_status = CASE WHEN assignment_status = 'pending' OR assignment_status IS NULL THEN 'accepted' ELSE assignment_status END,
         macro_status = CASE WHEN (macro_status IS NULL OR macro_status = 'new') THEN 'assigned' ELSE macro_status END,
         stage_num = CASE WHEN (stage_num IS NULL OR stage_num = 0) THEN 1 ELSE stage_num END,
         raw_data = $7::jsonb,
         history = $5::jsonb,
         updated_at = NOW()
       WHERE id = $4
-    `, [cName, own_company_id || null, price_agreed || 0, taskId, JSON.stringify(tHist.slice(-500)), cId || null, JSON.stringify(updatedRawData)]);
+    `, [cName, own_company_id || null, price_agreed || 0, taskId, JSON.stringify(tHist.slice(-500)), cId || null, JSON.stringify(updatedRawData), conflict_mode === 'split']);
 
     // Возвращаем полный объект субподряда
     const fullRes = await pool.query(`
@@ -1120,104 +1289,246 @@ export function normalizeSberRegion(rawRegion, rawAddress) {
   return null;
 }
 
-export async function performTariffAudit({ taskId, region, address, workType, portsCount, amount, distanceKm }) {
-  const sberRegion = normalizeSberRegion(region, address);
+function escapeRegexChars(str) {
+  return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function findBestRemoteLocation(address, remoteRows, sberRegion) {
+  if (!address || !Array.isArray(remoteRows) || !remoteRows.length) return null;
+  const addrLower = String(address).toLowerCase().replace(/ё/g, 'е');
+  const regStopWords = new Set(
+    String(sberRegion || '')
+      .toLowerCase()
+      .replace(/ё/g, 'е')
+      .split(/[\s,.-]+/)
+      .filter(Boolean)
+  );
+  const stopWords = new Set([
+    'россия', 'республика', 'респ', 'область', 'обл', 'край', 'округ', 'район', 'р-н',
+    'поселок', 'посёлок', 'деревня', 'город', 'село', 'пгт', 'ул', 'улица', 'пр', 'пр-кт',
+    'проспект', 'коми', 'югра', 'хмао', 'янао', 'архангельская', 'вологодская', 'забайкальский',
+    'красноярский', 'томская', 'мурманская', 'новгородская', 'псковская', 'карелия', 'бурятия', 'чукотка'
+  ]);
+
+  let bestRow = null;
+  let bestLen = 0;
+
+  for (const r of remoteRows) {
+    const loc = String(r.location_name || '').toLowerCase().replace(/ё/g, 'е');
+    if (!loc) continue;
+    const keywords = loc
+      .split(/[,.\s/()]+/)
+      .map(w => w.trim())
+      .filter(w => w.length >= 4 && !stopWords.has(w) && !regStopWords.has(w));
+    for (const k of keywords) {
+      const rx = new RegExp(`(?:^|[^а-яёa-z0-9])${escapeRegexChars(k)}(?:$|[^а-яёa-z0-9])`, 'i');
+      if (rx.test(addrLower) && k.length > bestLen) {
+        bestLen = k.length;
+        bestRow = r;
+      }
+    }
+  }
+  return bestRow;
+}
+
+export async function performTariffAudit({
+  taskId,
+  region,
+  address,
+  workType,
+  portsCount,
+  amount,
+  distanceKm,
+  rawData = null,
+  contractAgreementNumber = null,
+  taskItems = null,
+  lines = null
+}) {
+  const agreementSourceText = contractAgreementNumber || (rawData && rawData['Регион']) || region || '';
+  const extractedAgreementId = extractAgreementId(agreementSourceText);
+  const fallbackRegion = normalizeSberRegion(region, address);
+
   const actualAmount = Number(amount || 0);
   const ports = Number(portsCount || 1) > 0 ? Number(portsCount || 1) : 1;
   const dist = Number(distanceKm || 0);
 
-  if (!sberRegion) {
+  let sberRegion = null;
+  let resolvedBy = null;
+  let regionTariffs = [];
+
+  try {
+    if (extractedAgreementId) {
+      const agRes = await pool.query(
+        'SELECT DISTINCT region FROM customer_tariffs WHERE agreement_id_norm = $1 LIMIT 1',
+        [extractedAgreementId]
+      );
+      if (agRes.rows.length) {
+        sberRegion = agRes.rows[0].region;
+        resolvedBy = 'agreement_id';
+      }
+    }
+
+    if (!sberRegion && fallbackRegion) {
+      sberRegion = fallbackRegion;
+      resolvedBy = 'region_name';
+    }
+
+    if (sberRegion) {
+      const tarRes = await pool.query(
+        'SELECT * FROM customer_tariffs WHERE region = $1 ORDER BY is_remote_location ASC, id ASC',
+        [sberRegion]
+      );
+      regionTariffs = tarRes.rows;
+    }
+  } catch (dbErr) {
+    if (dbErr.code !== '42P01') throw dbErr;
+  }
+
+  if (!sberRegion || !regionTariffs.length) {
     return {
       status: 'unknown_region',
       badge_class: 'bg-secondary text-white',
       label: 'ℹ️ Индивидуально',
       region: region || 'Не указан',
-      sber_region: null,
+      sber_region: sberRegion || null,
+      agreement_id_norm: extractedAgreementId || null,
+      resolved_by: null,
       contract: null,
+      contract_agreement_number: null,
       expected_total: actualAmount,
       actual_amount: actualAmount,
       diff: 0,
       diff_percent: 0,
-      message: 'Регион не входит в утвержденную сетку Сбербанка на 2026 год либо расценка договорная.'
+      line_items: [],
+      unmatched_lines: [],
+      smr: { category: 'СКС', tier: 'до 48', ports, unit_price: 0, expected: 0, work_name: workType || 'Не сопоставлено' },
+      road: { type: 'none', price: 0 },
+      message: regionTariffs.length === 0 && sberRegion
+        ? 'Тарифная сетка Заказчика не загружена в базу данных.'
+        : 'Регион не входит в утвержденную сетку Сбербанка на 2026 год либо расценка договорная.'
     };
   }
 
-  // Получаем номер контракта Сбера
-  const regMeta = await pool.query(
-    'SELECT contract_agreement_number, contract_title FROM customer_tariffs WHERE region = $1 LIMIT 1',
-    [sberRegion]
-  );
-  const contractNumber = regMeta.rows[0]?.contract_agreement_number || 'ГК-СБЕР-2026';
+  const regMetaRow = regionTariffs.find(t => t.contract_agreement_number) || regionTariffs[0];
+  const contractNumber = regMetaRow?.contract_agreement_number || 'ГК-СБЕР-2026';
+  const agreementIdNorm = regMetaRow?.agreement_id_norm || extractedAgreementId || null;
 
-  // 1. Проверяем удаленный населенный пункт
-  let remoteItem = null;
-  if (address) {
-    const remTariffs = await pool.query(
-      'SELECT * FROM customer_tariffs WHERE region = $1 AND is_remote_location = true',
-      [sberRegion]
-    );
-    const addrLower = address.toLowerCase();
-    for (const r of remTariffs.rows) {
-      const loc = (r.location_name || '').toLowerCase();
-      const keywords = loc.split(/[,.\s]+/).filter(w => w.length > 3 && !['россия', 'район', 'область', 'край', 'поселок', 'деревня', 'город', 'пгт'].includes(w));
-      if (keywords.length > 0 && keywords.some(k => addrLower.includes(k))) {
-        remoteItem = r;
-        break;
-      }
-    }
-  }
+  // 1. Построчный разбор и сопоставление работ (по work_code и нормализованному имени)
+  const parsedLines = parseWorkLinesFromTask({ work_type: workType, in_order: ports }, taskItems || [], lines);
+  const lineMatch = matchWorkLinesAgainstTariffs(parsedLines, regionTariffs, { totalPortsHint: ports });
+  let lineItems = lineMatch.line_items;
+  let unmatchedLines = lineMatch.unmatched_lines;
+  const matchedLineCount = lineItems.filter(l => l.matched).length;
 
-  // 2. СМР тариф
   let tier = 'до 48';
-  if (ports >= 49 && ports <= 96) tier = '49-96';
-  else if (ports >= 97 && ports <= 144) tier = '97-144';
-  else if (ports > 144) tier = '145+';
+  const effectivePorts = lineMatch.effective_ports > 0 ? lineMatch.effective_ports : ports;
+  if (effectivePorts >= 49 && effectivePorts <= 96) tier = '49-96';
+  else if (effectivePorts >= 97 && effectivePorts <= 144) tier = '97-144';
+  else if (effectivePorts > 144) tier = '145+';
 
   let category = 'СКС';
   const wtLower = (workType || '').toLowerCase();
   if (wtLower.includes('оптик') || wtLower.includes('волокн') || wtLower.includes('os2') || wtLower.includes('om3')) category = 'Оптика';
   else if (wtLower.includes('шкаф') || wtLower.includes('стойк')) category = 'Шкафы';
 
-  const smrTariffRes = await pool.query(`
-    SELECT * FROM customer_tariffs
-    WHERE region = $1 AND work_category = $2 AND tier_range = $3
-    LIMIT 1
-  `, [sberRegion, category, tier]);
+  let smrExpected = lineMatch.smr_total;
+  let smrUnitPrice = 0;
+  let smrWorkName = 'Базовая стоимость работ СКС';
 
-  const smrTariff = smrTariffRes.rows[0];
-  const smrUnitPrice = smrTariff ? Number(smrTariff.price) : 0;
-  const smrExpected = smrUnitPrice * ports;
+  if (matchedLineCount > 0) {
+    const firstMatched = lineItems.find(l => l.matched);
+    category = firstMatched.work_category || category;
+    if (matchedLineCount === 1) {
+      smrUnitPrice = firstMatched.unit_price;
+      smrWorkName = firstMatched.tariff_work_name || firstMatched.raw_title;
+    } else {
+      smrUnitPrice = effectivePorts > 0 ? Math.round((smrExpected / effectivePorts) * 100) / 100 : smrExpected;
+      smrWorkName = `${matchedLineCount} поз. по тарифу контракта`;
+    }
+  } else {
+    // Fallback на базовую категорию, если work_type не распарсился построчно
+    const smrTariff = regionTariffs.find(
+      t => !t.is_remote_location && t.work_category === category && t.tier_range === tier
+    ) || regionTariffs.find(t => !t.is_remote_location && t.work_code === 'SKS_5E_LE48');
+    smrUnitPrice = smrTariff ? Number(smrTariff.price) : 0;
+    smrExpected = Math.round(smrUnitPrice * ports * 100) / 100;
+    smrWorkName = smrTariff?.work_name || smrWorkName;
+  }
 
-  // 3. Логистика / Дорога
+  // 2. Логистика: удаленный НП (с учетом точной суммы в поле «Удаленность» или по адресу) либо пояс км
+  const remoteRows = regionTariffs.filter(t => t.is_remote_location);
+  const distanceRows = regionTariffs.filter(t => !t.is_remote_location && t.work_category === 'Логистика (расстояние)');
+  const remoteItem = findBestRemoteLocation(address, remoteRows, sberRegion);
+
   let roadExpected = 0;
   let roadDetails = null;
 
-  if (remoteItem) {
+  if (dist > 2000) {
+    // В выгрузке Сбера в поле «Удаленность» обычно передана уже денежная ставка логистики в рублях
+    const exactRemote = remoteItem && Math.abs(Number(remoteItem.price) - dist) <= 100 ? remoteItem : null;
+    const exactLogTariff = exactRemote ||
+      distanceRows.find(t => Math.abs(Number(t.price) - dist) <= 50) ||
+      remoteRows.find(t => Math.abs(Number(t.price) - dist) <= 50);
+
+    if (exactLogTariff) {
+      roadExpected = Number(exactLogTariff.price);
+      roadDetails = exactLogTariff.is_remote_location
+        ? {
+            type: 'remote_fixed',
+            location: exactLogTariff.location_name,
+            work_code: exactLogTariff.work_code,
+            price: roadExpected,
+            work_name: exactLogTariff.work_name
+          }
+        : {
+            type: 'distance_tier',
+            tier: exactLogTariff.tier_range,
+            work_code: exactLogTariff.work_code,
+            km: dist,
+            price: roadExpected
+          };
+    } else if (remoteItem) {
+      roadExpected = Number(remoteItem.price);
+      roadDetails = {
+        type: 'remote_fixed',
+        location: remoteItem.location_name,
+        work_code: remoteItem.work_code,
+        price: roadExpected,
+        work_name: remoteItem.work_name
+      };
+    } else {
+      roadExpected = dist;
+      roadDetails = {
+        type: 'declared_logistics',
+        tier: 'Удаленность по заявке',
+        price: roadExpected
+      };
+    }
+  } else if (remoteItem) {
     roadExpected = Number(remoteItem.price);
     roadDetails = {
       type: 'remote_fixed',
       location: remoteItem.location_name,
+      work_code: remoteItem.work_code,
       price: roadExpected,
       work_name: remoteItem.work_name
     };
   } else if (dist > 0) {
     let distTier = '0-50 км';
     if (dist > 50 && dist <= 100) distTier = '50-100 км';
-    else if (dist > 100 && dist <= 200) distTier = '100-200 км';
-    else if (dist > 200 && dist <= 300) distTier = '200-300 км';
-    else if (dist > 300) distTier = 'более 300 км';
+    else if (dist > 100 && dist <= 200) distTier = '101-200 км';
+    else if (dist > 200 && dist <= 300) distTier = '201-300 км';
+    else if (dist > 300 && dist <= 500) distTier = '301-500 км';
+    else if (dist > 500 && dist <= 700) distTier = '501-700 км';
+    else if (dist > 700) distTier = 'свыше 700 км';
 
-    const distTariffRes = await pool.query(`
-      SELECT * FROM customer_tariffs
-      WHERE region = $1 AND work_category = 'Логистика (расстояние)' AND tier_range = $2
-      LIMIT 1
-    `, [sberRegion, distTier]);
-
-    if (distTariffRes.rows[0]) {
-      roadExpected = Number(distTariffRes.rows[0].price);
+    const distTariff = distanceRows.find(t => t.tier_range === distTier);
+    if (distTariff) {
+      roadExpected = Number(distTariff.price);
       roadDetails = {
         type: 'distance_tier',
         tier: distTier,
+        work_code: distTariff.work_code,
         km: dist,
         price: roadExpected
       };
@@ -1232,13 +1543,13 @@ export async function performTariffAudit({ taskId, region, address, workType, po
     }
   }
 
-  const expectedTotal = smrExpected + roadExpected;
-  const diff = actualAmount - expectedTotal;
+  const expectedTotal = Math.round((smrExpected + roadExpected) * 100) / 100;
+  const diff = Math.round((actualAmount - expectedTotal) * 100) / 100;
   const diffPercent = expectedTotal > 0 ? Math.round((diff / expectedTotal) * 100) : 0;
 
   const isDirectMatch = Math.abs(diff) <= 100;
   const isSmrOnlyMatch = Math.abs(actualAmount - smrExpected) <= 100;
-  const isUnitMatch = Math.abs(actualAmount - smrUnitPrice) <= 100;
+  const isUnitMatch = smrUnitPrice > 0 && Math.abs(actualAmount - smrUnitPrice) <= 100;
 
   let status = 'match';
   let badgeClass = 'bg-success text-white';
@@ -1273,27 +1584,64 @@ export async function performTariffAudit({ taskId, region, address, workType, po
     label,
     message,
     sber_region: sberRegion,
+    agreement_id_norm: agreementIdNorm,
+    resolved_by: resolvedBy,
     contract_agreement_number: contractNumber,
     actual_amount: actualAmount,
     expected_total: expectedTotal,
     diff,
     diff_percent: diffPercent,
+    line_items: lineItems,
+    unmatched_lines: unmatchedLines,
     smr: {
       category,
       tier,
-      ports,
+      ports: effectivePorts,
       unit_price: smrUnitPrice,
       expected: smrExpected,
-      work_name: smrTariff?.work_name || 'Базовая стоимость работ СКС'
+      work_name: smrWorkName
     },
     road: roadDetails || { type: 'none', price: 0 }
   };
 }
 
+// 0. Загрузить и распарсить Excel-шахматку тарифов Заказчика (.xlsx -> плоская таблица customer_tariffs)
+router.post('/customer-tariffs/import-xlsx', authenticateToken, (req, res, next) => {
+  const role = String(req.user?.role || '').toLowerCase();
+  if (!ADMIN_TARIFF_ROLES.has(role)) {
+    return res.status(403).json({ error: 'Загрузка тарифной сетки Заказчика доступна только офисным ролям' });
+  }
+  next();
+}, uploadAttachment.single('file'), async (req, res) => {
+  const tmpPath = req.file?.path;
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'Выберите Excel-файл (.xlsx / .xls) с тарифной сеткой Заказчика' });
+    }
+    const ext = path.extname(req.file.originalname || '').toLowerCase();
+    if (ext !== '.xlsx' && ext !== '.xls') {
+      return res.status(400).json({ error: `Неподдерживаемый формат «${ext || 'без расширения'}». Загрузите файл .xlsx` });
+    }
+
+    const result = await importSberTariffsFromXlsx(pool, tmpPath, {
+      customerTag: req.body?.customerTag || 'ПАО Сбербанк',
+      contractTitle: req.body?.contractTitle || req.file.originalname || 'Контракт Сбербанк 2026 (3 категория)'
+    });
+    res.json(result);
+  } catch (err) {
+    console.error('Error importing customer tariffs xlsx:', err);
+    res.status(400).json({ error: 'Ошибка импорта прайса Заказчика: ' + err.message });
+  } finally {
+    if (tmpPath) {
+      fs.promises.unlink(tmpPath).catch(() => {});
+    }
+  }
+});
+
 // 1. Получить реестр тарифов Сбербанка 2026 (с фильтрацией и пагинацией)
 router.get('/customer-tariffs', authenticateToken, async (req, res) => {
   try {
-    const { region, category, search, limit = 100, offset = 0 } = req.query;
+    const { region, category, search, agreement, work_code, limit = 100, offset = 0 } = req.query;
     let sql = 'SELECT * FROM customer_tariffs WHERE 1=1';
     const params = [];
 
@@ -1301,13 +1649,22 @@ router.get('/customer-tariffs', authenticateToken, async (req, res) => {
       params.push(region);
       sql += ` AND region = $${params.length}`;
     }
+    if (agreement && agreement !== 'all') {
+      const agId = extractAgreementId(agreement) || String(agreement).trim();
+      params.push(agId);
+      sql += ` AND agreement_id_norm = $${params.length}`;
+    }
+    if (work_code && work_code !== 'all') {
+      params.push(String(work_code).trim());
+      sql += ` AND work_code = $${params.length}`;
+    }
     if (category && category !== 'all') {
       params.push(category);
       sql += ` AND work_category = $${params.length}`;
     }
     if (search) {
       params.push(`%${search.trim()}%`);
-      sql += ` AND (work_name ILIKE $${params.length} OR location_name ILIKE $${params.length} OR contract_agreement_number ILIKE $${params.length})`;
+      sql += ` AND (work_name ILIKE $${params.length} OR work_name_norm ILIKE $${params.length} OR work_code ILIKE $${params.length} OR location_name ILIKE $${params.length} OR contract_agreement_number ILIKE $${params.length} OR agreement_id_norm ILIKE $${params.length})`;
     }
 
     const countRes = await pool.query(sql.replace('SELECT *', 'SELECT COUNT(*)'), params);
@@ -1321,6 +1678,9 @@ router.get('/customer-tariffs', authenticateToken, async (req, res) => {
     const { rows } = await pool.query(sql, params);
     res.json({ total, rows });
   } catch (err) {
+    if (err.code === '42P01') {
+      return res.json({ total: 0, rows: [] });
+    }
     console.error('Error fetching customer tariffs:', err);
     res.status(500).json({ error: 'Ошибка получения тарифов: ' + err.message });
   }
@@ -1333,6 +1693,7 @@ router.get('/customer-tariffs/regions', authenticateToken, async (req, res) => {
       SELECT
         region,
         min(contract_agreement_number) AS contract_agreement_number,
+        min(agreement_id_norm) AS agreement_id_norm,
         min(contract_title) AS contract_title,
         count(*) AS total_items,
         count(*) FILTER (WHERE is_remote_location = true) AS remote_locations_count,
@@ -1354,12 +1715,43 @@ router.get('/customer-tariffs/regions', authenticateToken, async (req, res) => {
 // 3. Выполнить аудит сметы заявки по тарифной сетке Сбербанка
 router.post('/customer-tariffs/audit', authenticateToken, async (req, res) => {
   try {
-    const { taskId, region, address, workType, portsCount, amount, distanceKm } = req.body;
-    const auditResult = await performTariffAudit({ taskId, region, address, workType, portsCount, amount, distanceKm });
+    const { taskId, region, address, workType, portsCount, amount, distanceKm, lines, contractAgreementNumber } = req.body;
+    const auditResult = await performTariffAudit({
+      taskId,
+      region,
+      address,
+      workType,
+      portsCount,
+      amount,
+      distanceKm,
+      lines,
+      contractAgreementNumber
+    });
     res.json(auditResult);
   } catch (err) {
     console.error('Error auditing tariff:', err);
     res.status(500).json({ error: 'Ошибка аудита тарифа: ' + err.message });
+  }
+});
+
+// 3б. Построчное сопоставление и расчёт сметы по номеру приложения или региону
+router.post('/customer-tariffs/match-lines', authenticateToken, async (req, res) => {
+  try {
+    const { agreementNumber, region, address, lines, workType, portsCount, distanceKm, amount } = req.body || {};
+    const auditResult = await performTariffAudit({
+      region,
+      address,
+      workType,
+      portsCount,
+      amount,
+      distanceKm,
+      contractAgreementNumber: agreementNumber,
+      lines
+    });
+    res.json(auditResult);
+  } catch (err) {
+    console.error('Error matching tariff lines:', err);
+    res.status(500).json({ error: 'Ошибка сопоставления строк: ' + err.message });
   }
 });
 
@@ -1369,6 +1761,15 @@ router.get('/customer-tariffs/audit-task/:id', authenticateToken, async (req, re
     const taskRes = await pool.query('SELECT * FROM tasks WHERE id = $1', [req.params.id]);
     if (!taskRes.rows.length) return res.status(404).json({ error: 'Заявка не найдена' });
     const t = taskRes.rows[0];
+
+    let taskItems = [];
+    try {
+      const itemsRes = await pool.query('SELECT * FROM task_items WHERE task_id = $1 ORDER BY id ASC', [t.id]);
+      taskItems = itemsRes.rows;
+    } catch (e) {
+      if (e.code !== '42P01') throw e;
+    }
+
     const auditResult = await performTariffAudit({
       taskId: t.id,
       region: t.region,
@@ -1376,9 +1777,19 @@ router.get('/customer-tariffs/audit-task/:id', authenticateToken, async (req, re
       workType: t.work_type,
       portsCount: t.in_order,
       amount: t.amount,
-      distanceKm: t.distance_km
+      distanceKm: t.distance_km,
+      rawData: t.raw_data,
+      taskItems
     });
-    res.json(auditResult);
+
+    const rawContractAmt = t.raw_data && t.raw_data['Сумма договора'] !== undefined
+      ? Number(String(t.raw_data['Сумма договора']).replace(/\s+/g, '').replace(',', '.'))
+      : null;
+
+    res.json({
+      ...auditResult,
+      raw_contract_amount: Number.isFinite(rawContractAmt) ? rawContractAmt : null
+    });
   } catch (err) {
     console.error('Error auditing task tariff:', err);
     res.status(500).json({ error: 'Ошибка аудита: ' + err.message });
@@ -1429,11 +1840,13 @@ router.post('/customer-tariffs/generate-subcontract-price', authenticateToken, a
       let pTier2 = Math.round((pTier1 * 0.9) / 50) * 50;
       let isVar = t.work_category && t.work_category.includes('Логистика');
 
-      let workCode = 'WORK_' + sortOrder;
-      if (t.work_category === 'СКС') workCode = 'PORT_5E_' + (t.tier_range || '1');
-      else if (t.work_category === 'Оптика') workCode = 'PORT_OPT_' + (t.tier_range || '1');
-      else if (t.work_category === 'Шкафы') workCode = 'CAB_INSTALL_' + sortOrder;
-      else if (t.work_category.includes('Логистика')) workCode = 'ROAD_KM_' + sortOrder;
+      let workCode = t.work_code || ('WORK_' + sortOrder);
+      if (!t.work_code) {
+        if (t.work_category === 'СКС') workCode = 'PORT_5E_' + (t.tier_range || '1');
+        else if (t.work_category === 'Оптика') workCode = 'PORT_OPT_' + (t.tier_range || '1');
+        else if (t.work_category === 'Шкафы') workCode = 'CAB_INSTALL_' + sortOrder;
+        else if (t.work_category && t.work_category.includes('Логистика')) workCode = 'ROAD_KM_' + sortOrder;
+      }
 
       await pool.query(`
         INSERT INTO price_list_items (

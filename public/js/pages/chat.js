@@ -3,6 +3,7 @@ function pageChat() {
   initChatSocket();
 
   if (!S.chatSidebarTab) S.chatSidebarTab = 'direct';
+  var isWorker = S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
 
   // Запрашиваем списки чатов с сервера
   api('/chats').then(function(res) {
@@ -35,7 +36,7 @@ function pageChat() {
     }).join('');
 
     var sidebar = document.getElementById('chat-sidebar-users');
-    if (sidebar) sidebar.innerHTML = usersHtml || '<div class="p t3">Нет других пользователей</div>';
+    if (sidebar) sidebar.innerHTML = usersHtml || '<div class="p t3">Нет доступных собеседников</div>';
 
     if (window.renderTaskChatsList) {
       window.renderTaskChatsList(res.taskChats);
@@ -74,6 +75,7 @@ function pageChat() {
 
         <!-- Секция: Личные и Общий чат -->
         <div id="chat-section-direct" style="overflow-y:auto; flex:1; display:${!isTasksTab ? 'block' : 'none'}">
+          ${!isWorker ? `
           <!-- Общий чат -->
           <div onclick="openGeneralChat()" 
                style="padding:12px 14px; border-bottom:1px solid var(--border); cursor:pointer; display:flex; align-items:center; gap:10px; background:${!S.aiActive && S.activeRoomId && !S.activeTaskChatId ? 'var(--orange-bg)' : '#fff'}"
@@ -84,6 +86,7 @@ function pageChat() {
               <div style="font-size:.72rem; color:var(--text-3)">Все сотрудники</div>
             </div>
           </div>
+          ` : ''}
           <div style="padding:8px 14px; font-size:.7rem; font-weight:700; color:var(--text-3); text-transform:uppercase; margin-top:8px">Личные сообщения</div>
           <div id="chat-sidebar-users">Загрузка...</div>
         </div>
@@ -418,6 +421,8 @@ function initChatSocket() {
 }
 
 function openGeneralChat() {
+  var isWorker = S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
+  if (isWorker) return;
   if (!S.chatList || !S.chatList.generalChat) return;
   S.activeTaskChatId = null;
   openChatRoom(S.chatList.generalChat.id, '📢 Общий чат компании');
@@ -433,6 +438,8 @@ function openDirectChat(targetUserId, targetName) {
     if (res && res.roomId) {
       openChatRoom(res.roomId, '💬 ' + targetName);
     }
+  }).catch(function(err) {
+    alert((err && err.message) || 'Не удалось открыть диалог');
   });
 }
 
@@ -979,15 +986,17 @@ function renderChatMembersModalDOM(roomId, taskId, members) {
       (membersListHtml || '<div class="p t3" style="text-align:center">Нет участников</div>') +
     '</div>' +
 
-    '<div style="background:#f8fafc;padding:12px;border-radius:8px;border:1px solid var(--border)">' +
-      '<div style="font-size:.78rem;font-weight:700;color:var(--text-2);margin-bottom:6px">➕ Добавить сотрудника в чат</div>' +
-      '<div style="display:flex;gap:6px">' +
-        '<select id="_add_chat_member_select" class="input" style="flex:1;font-size:.82rem">' +
-          candidateOptions +
-        '</select>' +
-        '<button type="button" class="btn btn-sm btn-primary" onclick="addChatMember(' + roomId + ', \'' + taskId + '\')" style="white-space:nowrap">Добавить</button>' +
-      '</div>' +
-    '</div>' +
+    (canManage ? (
+      '<div style="background:#f8fafc;padding:12px;border-radius:8px;border:1px solid var(--border)">' +
+        '<div style="font-size:.78rem;font-weight:700;color:var(--text-2);margin-bottom:6px">➕ Добавить сотрудника в чат</div>' +
+        '<div style="display:flex;gap:6px">' +
+          '<select id="_add_chat_member_select" class="input" style="flex:1;font-size:.82rem">' +
+            candidateOptions +
+          '</select>' +
+          '<button type="button" class="btn btn-sm btn-primary" onclick="addChatMember(' + roomId + ', \'' + taskId + '\')" style="white-space:nowrap">Добавить</button>' +
+        '</div>' +
+      '</div>'
+    ) : '') +
   '</div>';
 
   document.body.appendChild(modal);

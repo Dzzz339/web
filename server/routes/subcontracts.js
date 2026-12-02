@@ -1,7 +1,7 @@
 import express from 'express';
 import { pool } from '../config/db.js';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
-import { syncSingleTaskSubcontract } from '../scripts/sync_task_subcontracts.js';
+import { syncSingleTaskSubcontract, resolveSubcontractConflict } from '../scripts/sync_task_subcontracts.js';
 
 const router = express.Router();
 
@@ -89,7 +89,9 @@ router.post('/tasks/:taskId/subcontracts', authenticateToken, requireRole('admin
       price_list_id,
       ports_count,
       distance_km,
-      calculation_details
+      calculation_details,
+      conflict_mode,
+      split_adjustments
     } = req.body;
 
     price_agreed = price_agreed !== undefined && price_agreed !== null ? Math.max(0, Number(price_agreed) || 0) : null;
@@ -141,6 +143,28 @@ router.post('/tasks/:taskId/subcontracts', authenticateToken, requireRole('admin
       }
     }
 
+    // Проверка конфликта 2 подрядчиков (явный режим replace или split)
+    const conflictRes = await resolveSubcontractConflict(pool, {
+      taskId,
+      cId: contractor_id || null,
+      cName: contractor_name || '',
+      conflictMode: conflict_mode,
+      splitAdjustments: split_adjustments
+    });
+    if (conflictRes.conflict) {
+      return res.status(409).json({
+        error: 'На заявке уже назначен активный подрядчик. Выберите режим: replace (заменить) или split (разделить объём).',
+        code: 'ACTIVE_SUBCONTRACT_EXISTS',
+        active_subcontracts: conflictRes.activeOtherSubs
+      });
+    }
+
+    let finalPortsCount = (ports_count !== undefined && ports_count !== null) ? Number(ports_count) : null;
+    if ((finalPortsCount === null || !Number.isFinite(finalPortsCount)) && conflict_mode !== 'split') {
+      const tPortsRes = await pool.query('SELECT in_order FROM tasks WHERE id = $1 LIMIT 1', [taskId]);
+      finalPortsCount = parseInt(tPortsRes.rows[0]?.in_order, 10) || 0;
+    }
+
     const result = await pool.query(`
       INSERT INTO task_subcontracts (
         task_id, contractor_id, contractor_name, work_type, price_agreed, deadline,
@@ -166,14 +190,39 @@ router.post('/tasks/:taskId/subcontracts', authenticateToken, requireRole('admin
       own_company_id || null,
       contractor_contract_id || null,
       price_list_id || null,
-      ports_count !== undefined && ports_count !== null ? Number(ports_count) : 0,
+      Number.isFinite(finalPortsCount) ? Math.max(0, Math.round(finalPortsCount)) : 0,
       distance_km !== undefined && distance_km !== null ? Number(distance_km) : 0,
       calculation_details ? JSON.stringify(calculation_details) : '{}'
     ]);
 
-    // Синхронизируем поле contractor и contractor_id в самой задаче
+    // Синхронизируем подрядчика и входной статус в самой задаче
     if (contractor_name || contractor_id) {
-      await pool.query('UPDATE tasks SET contractor = COALESCE($1, contractor), contractor_id = COALESCE($2, contractor_id) WHERE id = $3', [contractor_name || null, contractor_id || null, taskId]);
+      if (conflict_mode === 'split') {
+        await pool.query(
+          `UPDATE tasks
+           SET contractor = COALESCE(NULLIF(contractor, ''), $1),
+               contractor_id = COALESCE(contractor_id, $2),
+               assignment_status = CASE WHEN assignment_status = 'pending' OR assignment_status IS NULL THEN 'accepted' ELSE assignment_status END
+           WHERE id = $3`,
+          [contractor_name || null, contractor_id || null, taskId]
+        );
+      } else {
+        await pool.query(
+          `UPDATE tasks
+           SET contractor = COALESCE($1, contractor),
+               contractor_id = COALESCE($2, contractor_id),
+               assignment_status = CASE WHEN assignment_status = 'pending' OR assignment_status IS NULL THEN 'accepted' ELSE assignment_status END
+           WHERE id = $3`,
+          [contractor_name || null, contractor_id || null, taskId]
+        );
+      }
+    } else {
+      await pool.query(
+        `UPDATE tasks
+         SET assignment_status = CASE WHEN assignment_status = 'pending' OR assignment_status IS NULL THEN 'accepted' ELSE assignment_status END
+         WHERE id = $1`,
+        [taskId]
+      );
     }
 
     if (contractor_contract_id) {

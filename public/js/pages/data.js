@@ -324,6 +324,8 @@ function parseDate(v) {
 
       // Разворачиваем вертикальные объединения ячеек, чтобы дочерние строки работ не теряли ID и реквизиты
       var merges = ws['!merges'] || [];
+      var mergedBlockMasterKeys = new Set();
+      var mergedContinuationKeys = new Set();
       for (var mi = 0; mi < merges.length; mi++) {
         var m = merges[mi];
         if (m.e.r > m.s.r) {
@@ -332,10 +334,15 @@ function parseDate(v) {
           if (topCell && topCell.v !== undefined && topCell.v !== '') {
             for (var mr = m.s.r; mr <= m.e.r; mr++) {
               for (var mc = m.s.c; mc <= m.e.c; mc++) {
-                if (mr === m.s.r && mc === m.s.c) continue;
+                var cellKey = mr + ':' + mc;
+                if (mr === m.s.r && mc === m.s.c) {
+                  mergedBlockMasterKeys.add(cellKey);
+                  continue;
+                }
                 var subKey = XLSX.utils.encode_cell({ r: mr, c: mc });
                 if (!ws[subKey] || ws[subKey].v === undefined || ws[subKey].v === '') {
                   ws[subKey] = Object.assign({}, topCell);
+                  mergedContinuationKeys.add(cellKey);
                 }
               }
             }
@@ -349,9 +356,14 @@ function parseDate(v) {
       // --- ШАГ 1: ОПРЕДЕЛЯЕМ КОЛОНКИ (ОДИН РАЗ НА ЛИСТ) ---
       var range = XLSX.utils.decode_range(ws['!ref']);
       var keys = [];
+      var colIndexByHeader = {};
       for(var C = range.s.c; C <= range.e.c; ++C) {
         var cell = ws[XLSX.utils.encode_cell({r:range.s.r, c:C})];
-        if(cell) keys.push(String(cell.v));
+        if(cell) {
+          var hTitle = String(cell.v);
+          keys.push(hTitle);
+          if (colIndexByHeader[hTitle] === undefined) colIndexByHeader[hTitle] = C;
+        }
       }
       
       // Создаем карту соответствия: наше имя -> реальное имя в Excel
@@ -434,28 +446,46 @@ function parseDate(v) {
       // --- ШАГ 2: ПАРСИНГ СТРОК И ГРУППИРОВКА ПОЗИЦИЙ ПО ЗАЯВКЕ ---
       var sheetTasks = {};
       var sheetTaskOrder = [];
+      var amountColIdx = colMap['Сумма договора'] ? colIndexByHeader[colMap['Сумма договора']] : undefined;
+      var inOrderColIdx = colMap['В заказе'] ? colIndexByHeader[colMap['В заказе']] : undefined;
+      var factColIdx = colMap['Факт'] ? colIndexByHeader[colMap['Факт']] : undefined;
+      var distColIdx = colMap['Удаленность'] ? colIndexByHeader[colMap['Удаленность']] : undefined;
 
       for (var ri = 0; ri < rows.length; ri++) {
         var row = rows[ri];
         var num = strVal(row[colMap['Номер']]).trim();
         if (!num) continue;
 
+        var excelRowIdx = (typeof row.__rowNum__ === 'number') ? row.__rowNum__ : (range.s.r + 1 + ri);
+        var isAmountMergedCont = Boolean(amountColIdx !== undefined && mergedContinuationKeys.has(excelRowIdx + ':' + amountColIdx));
+        var isAmountMergedBlock = Boolean(amountColIdx !== undefined && (isAmountMergedCont || mergedBlockMasterKeys.has(excelRowIdx + ':' + amountColIdx)));
+        var isInOrderMergedCont = Boolean(inOrderColIdx !== undefined && mergedContinuationKeys.has(excelRowIdx + ':' + inOrderColIdx));
+        var isFactMergedCont = Boolean(factColIdx !== undefined && mergedContinuationKeys.has(excelRowIdx + ':' + factColIdx));
+        var isDistMergedCont = Boolean(distColIdx !== undefined && mergedContinuationKeys.has(excelRowIdx + ':' + distColIdx));
+
         var work = strVal(row[colMap['ТИП РАБОТ']]);
-        var inOrder = parseNum(row[colMap['В заказе']]);
+        var inOrder = isInOrderMergedCont ? 0 : parseNum(row[colMap['В заказе']]);
         var rawFact = row[colMap['Факт']];
-        var hasFact = rawFact !== null && rawFact !== undefined && String(rawFact).trim() !== '';
+        var hasFact = !isFactMergedCont && rawFact !== null && rawFact !== undefined && String(rawFact).trim() !== '';
         var fact = hasFact ? parseNum(rawFact) : null;
         var priceUnit = parseNum(row[colMap['Стоимость за ед.']]);
         var rowAmount = parseNum(row[colMap['Сумма договора']]);
         var contractor = strVal(row[colMap['Подрядчик']]);
-        var distKm = parseNum(row[colMap['Удаленность']]);
+        var distKm = isDistMergedCont ? 0 : parseNum(row[colMap['Удаленность']]);
+
+        var lineAmount = (inOrder > 0 && priceUnit > 0) ? Math.round(inOrder * priceUnit) : 0;
+        var itemAmount = isAmountMergedBlock
+          ? (lineAmount > 0 ? lineAmount : (isAmountMergedCont ? 0 : rowAmount))
+          : (rowAmount || lineAmount || 0);
+        var itemPrice = priceUnit || (inOrder > 0 && itemAmount > 0 ? Math.round(itemAmount / inOrder) : 0);
+        var effectiveRowAmountForTask = isAmountMergedCont ? 0 : rowAmount;
 
         var itemObj = {
           workType: work || 'Монтажные работы',
           quantity: inOrder,
           unit: 'шт.',
-          priceCustomer: priceUnit || (inOrder > 0 && rowAmount > 0 ? Math.round(rowAmount / inOrder) : 0),
-          amountCustomer: rowAmount || (inOrder * priceUnit) || 0,
+          priceCustomer: itemPrice,
+          amountCustomer: itemAmount,
           contractor: contractor || null,
           distanceKm: distKm || 0
         };
@@ -465,7 +495,7 @@ function parseDate(v) {
           existing.items.push(itemObj);
           existing.inOrder = (existing.inOrder || 0) + inOrder;
           if (hasFact) existing.fact = (existing.fact === null ? 0 : (Number(existing.fact) || 0)) + fact;
-          if (rowAmount > 0) existing.amount = (existing.amount || 0) + rowAmount;
+          if (effectiveRowAmountForTask > 0) existing.amount = (existing.amount || 0) + effectiveRowAmountForTask;
           if (!existing.workType && work) existing.workType = work;
           else if (work && !existing.workType.includes(work)) {
             existing.workType += '; ' + work;

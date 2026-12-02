@@ -63,7 +63,7 @@ function init() {
       renderApp();
     }
 
-    var isWorkerRole = S.user && (S.user.role === 'worker' || S.user.role === 'installer' || S.user.role === 'contractor');
+    var isWorkerRole = S.user && (S.user.role === 'worker' || S.user.role === 'installer' || S.user.role === 'contractor' || S.user.role === 'contractor_admin');
     var requests = [
       api('/stats').catch(function(){ return {}; }),
       api('/tasks').catch(function(){ return []; }),
@@ -173,7 +173,7 @@ function init() {
 
 function getDefaultPageForRole(role) {
   var r = String(role || '').toLowerCase();
-  if (r === 'worker' || r === 'installer' || r === 'contractor') return 'tasks';
+  if (r === 'worker' || r === 'installer' || r === 'contractor' || r === 'contractor_admin') return 'tasks';
   if (r === 'to_engineer' || r === 'designer') return 'tasks';
   if (r === 'logistics') return 'supply';
   return 'dashboard';
@@ -184,6 +184,9 @@ function isPageAllowedForRole(page, role) {
   if (r === 'admin') return true;
   if (!page || page === 'profile') return true;
 
+  if (r === 'contractor_admin') {
+    return ['tasks', 'card', 'my_team', 'chat', 'help'].includes(page);
+  }
   if (r === 'worker' || r === 'installer' || r === 'contractor') {
     return ['tasks', 'card', 'chat', 'help'].includes(page);
   }
@@ -383,6 +386,10 @@ function renderNav() {
         var role = String(S.user.role || '').toLowerCase();
         if (role === 'admin') return true; // Администратор видит всё
 
+        // Кабинет организации-подрядчика
+        if (role === 'contractor_admin') {
+          return item.id === 'tasks' || item.id === 'my_team' || item.id === 'chat' || item.id === 'help';
+        }
         // Монтажник (полевой) и подрядчик
         if (role === 'worker' || role === 'installer' || role === 'contractor') {
           return item.id === 'tasks' || item.id === 'chat' || item.id === 'help';
@@ -582,6 +589,7 @@ function renderApp() {
     else if (S.page === 'customer_tariffs') setApp(pageCustomerTariffs());
     else if (S.page === 'templates') renderTemplatesPage();
     else if (S.page === 'contractors') setApp(pageContractors());
+    else if (S.page === 'my_team')     setApp(pageMyTeam());
     else if (S.page === 'supply')    setApp(pageSupply());
     else if (S.page === 'kanban')    setApp(pageKanban());
     else if (S.page === 'tasks')     setApp(pageTasks());
@@ -929,6 +937,12 @@ function bindEvents() {
       var fieldName = el.name || el.dataset.key || el.getAttribute('data-field');
       if (!fieldName) return;
       var newVal = (el.type === 'checkbox') ? el.checked : el.value;
+      if (fieldName === 'smrActualEndDate') {
+        delete S.cardDraft[fieldName];
+        updateCardSaveBar();
+        window.updateField(S.cardId, fieldName, newVal);
+        return;
+      }
       var t = (S.tasks || []).find(function(x){ return String(x.id) === String(S.cardId); });
       if (!t) return;
       var origVal = t[fieldName];
@@ -972,7 +986,7 @@ function bindEvents() {
     cardForm.addEventListener('input', function(e) {
       var el = e.target;
       if (el.closest && (el.closest('#portsBlock') || el.closest('#taskMaterialsBlock'))) return;
-      if (el.type === 'checkbox' || el.type === 'radio') return;
+      if (el.type === 'checkbox' || el.type === 'radio' || el.id === 'cardSmrActualEndDate') return;
       var fieldName = el.name || el.dataset.key || el.getAttribute('data-field');
       if (!fieldName) return;
       var t = (S.tasks || []).find(function(x){ return String(x.id) === String(S.cardId); });

@@ -29,6 +29,10 @@ const router = express.Router();
 const DOCS_DIR = path.join(UPLOADS_DIR, 'documents');
 if (!fs.existsSync(DOCS_DIR)) fs.mkdirSync(DOCS_DIR, { recursive: true });
 
+const WORKER_ROLES = ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'];
+const WORKER_WRITABLE_DOC_TYPES = ['completion_act', 'invoice', 'tmc_act', 'equipment_acceptance_act'];
+const isWorkerRole = (u) => WORKER_ROLES.includes(String(u?.role || '').toLowerCase());
+
 // 1. Получить список документов по задаче
 router.get('/tasks/:taskId/documents', authenticateToken, async (req, res) => {
   try {
@@ -491,6 +495,9 @@ router.post('/tasks/:taskId/documents/generate', authenticateToken, requireRole(
 
 // 2.1. Загрузка / ручной учет входящего счета или акта от контрагента
 router.post('/tasks/:taskId/documents/upload', authenticateToken, uploadAttachment.single('file'), async (req, res) => {
+  if (isWorkerRole(req.user)) {
+    return res.status(403).json({ error: 'Учёт входящих документов контрагента недоступен для монтажника' });
+  }
   try {
     const { taskId } = req.params;
     const {
@@ -736,6 +743,9 @@ router.post('/documents/:id/upload-scan', authenticateToken, uploadAttachment.si
 
 // 4. Прямой просмотр / скачивание альбома ИД в .PDF
 router.get('/tasks/:taskId/id-album.pdf', authenticateToken, async (req, res) => {
+  if (isWorkerRole(req.user)) {
+    return res.status(403).json({ error: 'Альбом ИД недоступен для монтажника' });
+  }
   try {
     const { taskId } = req.params;
     // Ищем существующий альбом в task_documents
@@ -770,6 +780,9 @@ router.get('/tasks/:taskId/id-album.pdf', authenticateToken, async (req, res) =>
 
 // 4.1. Скачивание альбома ИД в формате Excel (.xlsx по эталону ГОСТ)
 router.get('/tasks/:taskId/id-album.xlsx', authenticateToken, async (req, res) => {
+  if (isWorkerRole(req.user)) {
+    return res.status(403).json({ error: 'Альбом ИД недоступен для монтажника' });
+  }
   try {
     const { taskId } = req.params;
     const excelBuffer = await generateIdExcelAlbum(taskId);
@@ -804,6 +817,9 @@ router.get('/tasks/:taskId/cable-journal.xlsx', authenticateToken, async (req, r
 // 4.3. Скачивание Протокола измерений Fluke в формате Excel
 router.get('/tasks/:taskId/fluke-protocol.xlsx', authenticateToken, async (req, res) => {
   try {
+    if (isWorkerRole(req.user)) {
+      return res.status(403).json({ error: 'Протокол Fluke недоступен для роли монтажника' });
+    }
     const { taskId } = req.params;
     const excelBuffer = await generateFlukeProtocolExcel(taskId);
     const safeAscii = 'Fluke_' + encodeURIComponent(taskId).replace(/%/g, '_') + '.xlsx';
@@ -1029,6 +1045,9 @@ function getModerationAvailability(docKey, documents, attachments) {
 
 // 6. Получить состояние модерации комплекта ИД по задаче
 router.get('/tasks/:taskId/id-moderation', authenticateToken, async (req, res) => {
+  if (isWorkerRole(req.user)) {
+    return res.status(403).json({ error: 'Модерация ИД недоступна для монтажника' });
+  }
   try {
     const { taskId } = req.params;
     const taskRes = await pool.query('SELECT * FROM tasks WHERE id = $1', [taskId]);
@@ -1667,6 +1686,11 @@ router.post('/documents/render', authenticateToken, async (req, res) => {
     }
     const finalHtml = (existingDoc && existingDoc.content_html && !force_fresh) ? existingDoc.content_html : renderedHtml;
 
+    if (isWorkerRole(req.user) && !WORKER_WRITABLE_DOC_TYPES.includes(template.code)) {
+      isLocked = true;
+      lockReason = 'Документ доступен только для просмотра';
+    }
+
     res.json({
       template: {
         id: template.id,
@@ -1713,6 +1737,15 @@ router.post('/documents/save', authenticateToken, async (req, res) => {
     if (!title) return res.status(400).json({ error: 'Заголовок документа обязателен' });
 
     const userRole = req.user?.role || 'user';
+    const workerSaving = isWorkerRole(req.user);
+
+    if (workerSaving && !WORKER_WRITABLE_DOC_TYPES.includes(doc_type)) {
+      return res.status(403).json({ error: 'Монтажник не может создавать или редактировать данный тип документа' });
+    }
+
+    const effectiveStatus = workerSaving
+      ? (['created', 'draft', 'generated'].includes(status) ? status : 'draft')
+      : status;
 
     // Защита от дублирования при повторной генерации документов
     let effectiveDocId = id;
@@ -1734,8 +1767,11 @@ router.post('/documents/save', authenticateToken, async (req, res) => {
     // Защита от редактирования в статусах отправки / подписания (по замечаниям руководства)
     let exRes = null;
     if (effectiveDocId) {
-      exRes = await pool.query('SELECT status, content_html, file_url FROM task_documents WHERE id = $1', [effectiveDocId]);
+      exRes = await pool.query('SELECT status, content_html, file_url, doc_type, task_id FROM task_documents WHERE id = $1', [effectiveDocId]);
       if (exRes.rows.length) {
+        if (workerSaving && !WORKER_WRITABLE_DOC_TYPES.includes(exRes.rows[0].doc_type)) {
+          return res.status(403).json({ error: 'Монтажник не может редактировать данный документ' });
+        }
         const curStatus = exRes.rows[0].status;
         if (['agreed', 'sent', 'signed', 'terminated', 'cancelled'].includes(curStatus) && userRole !== 'admin') {
           if (content_html && content_html !== exRes.rows[0].content_html) {
@@ -1799,10 +1835,10 @@ router.post('/documents/save', authenticateToken, async (req, res) => {
     }
 
     // Синхронизируем статус с договором субподряда, если передан subcontract_contract_id И статус не rejected
-    if (subcontract_contract_id && status && status !== 'rejected') {
+    if (!workerSaving && subcontract_contract_id && effectiveStatus && effectiveStatus !== 'rejected') {
       await pool.query(
         'UPDATE contractor_contracts SET status = $1, updated_at = NOW() WHERE id = $2 AND status != $1',
-        [status, subcontract_contract_id]
+        [effectiveStatus, subcontract_contract_id]
       );
     }
 
@@ -1829,7 +1865,7 @@ router.post('/documents/save', authenticateToken, async (req, res) => {
         doc_date || null,
         content_html || null,
         content_json ? JSON.stringify(content_json) : null,
-        status,
+        effectiveStatus,
         JSON.stringify(meta),
         fileUrl,
         subcontract_contract_id || null,
@@ -1869,7 +1905,7 @@ router.post('/documents/save', authenticateToken, async (req, res) => {
       fileUrl,
       ext,
       JSON.stringify(meta),
-      status,
+      effectiveStatus,
       req.user?.id || null
     ]);
 

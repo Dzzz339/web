@@ -1142,7 +1142,7 @@ function pageTasks() {
     return S.taskSort.endsWith('_asc') ? ' ▲' : ' ▼';
   }
   var q=S.taskQ, st=S.taskSt, pr=S.taskPr, reg=S.taskReg, mgr=S.taskMgr, pm=S.taskPm, yr=S.taskYear, ovd=S.taskOverdue, cust=S.taskCustomer, contr=S.taskContractor, distFilter=S.taskDistanceFilter;
-  var isWorker = S.user && (S.user.role === 'worker' || S.user.role === 'installer' || S.user.role === 'contractor');
+  var isWorker = S.user && (S.user.role === 'worker' || S.user.role === 'installer' || S.user.role === 'contractor' || S.user.role === 'contractor_admin');
   var defaultModeForRole = (function() {
     if (isWorker) return 'subcontract';
     var r = S.user ? String(S.user.role || '').toLowerCase() : '';
@@ -1267,7 +1267,11 @@ function pageTasks() {
     if (S.taskView === 'remarks' && !(Number(t.openRemarksCount) > 0)) return false;
     if (S.taskView === 'payment' && (t.stageNum !== 7 && t.stageNum !== 8)) return false;
     if (S.taskView === 'done' && t.stageNum !== 9) return false;
-    if (S.user && (S.user.role === 'worker' || S.user.role === 'installer') && t.assignmentStatus === 'pending') return false;
+    if (isWorker && (t.assignmentStatus === 'pending' || t.assignment_status === 'pending')) {
+      var _wSubs = t.subcontractsSummary || t.subcontracts_summary;
+      var _hasAssignedContr = Boolean((t.contractor && String(t.contractor).trim()) || t.contractorId || t.contractor_id || (Array.isArray(_wSubs) && _wSubs.length > 0));
+      if (!_hasAssignedContr) return false;
+    }
 
     return true;
   });
@@ -2002,7 +2006,7 @@ function pageTasks() {
   filtered.slice(0, 300).forEach(function(t) {
     var tid = (t.id || '').replace(/'/g, "\\'");
     var isChecked = S.selectedTasks && S.selectedTasks.has(String(t.id));
-    var colChk = '<td style="vertical-align:top;text-align:center;width:36px"><input type="checkbox" class="task-list-chk" data-task-id="' + tid + '"' + (isChecked ? ' checked' : '') + '></td>';
+    var colChk = isWorker ? '' : ('<td style="vertical-align:top;text-align:center;width:36px"><input type="checkbox" class="task-list-chk" data-task-id="' + tid + '"' + (isChecked ? ' checked' : '') + '></td>');
 
     if (appMode === 'subcontract') {
       var subs = Array.isArray(t.subcontractsSummary || t.subcontracts_summary) ? (t.subcontractsSummary || t.subcontracts_summary) : [];
@@ -2012,13 +2016,15 @@ function pageTasks() {
       // 1. Чекбокс уже в colChk
       // 2. № заявки / статус
       var stCls = (function(st) {
-        if (st === 'done') return 'b-green';
-        if (st === 'in_progress' || st === 'assigned') return 'b-blue';
+        if (st === 'done' || st === 'paid') return 'b-green';
+        if (st === 'progress' || st === 'in_progress' || st === 'assigned') return 'b-blue';
         if (st === 'cancelled') return 'b-red';
         return 'b-gray';
       })(t.status);
       var stLabel = (function(st) {
         if (st === 'done') return 'Выполнена';
+        if (st === 'paid') return 'Оплачена';
+        if (st === 'progress') return 'В работе';
         if (st === 'in_progress') return 'В процессе';
         if (st === 'assigned') return 'Назначена';
         if (st === 'cancelled') return 'Отменена';
@@ -2085,7 +2091,9 @@ function pageTasks() {
         '</td>';
       } else {
         colContractor = '<td style="vertical-align:top;max-width:210px">' +
-          '<button type="button" class="btn btn-xs btn-ghost" style="color:var(--orange);border:1px dashed var(--orange);font-size:.74rem;padding:2px 8px;font-weight:600" onclick="openContractorPicker(\'' + tid + '\')" title="Назначить подрядчика СМР">+ Назначить</button>' +
+          (isWorker
+            ? '<span class="t3">—</span>'
+            : '<button type="button" class="btn btn-xs btn-ghost" style="color:var(--orange);border:1px dashed var(--orange);font-size:.74rem;padding:2px 8px;font-weight:600" onclick="openContractorPicker(\'' + tid + '\')" title="Назначить подрядчика СМР">+ Назначить</button>') +
         '</td>';
       }
 
@@ -2152,7 +2160,7 @@ function pageTasks() {
         '<div>' + smrBadge + '</div>' +
         '<div style="display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-top:4px">' +
           '<button type="button" class="btn btn-xs btn-primary" data-sub-action="open-smr" data-task-id="' + tid + '" style="font-size:.74rem;padding:3px 8px" title="Открыть карточку на вкладке СМР / Спецификация">👷 СМР</button>' +
-          '<button type="button" class="btn btn-xs btn-ghost" data-sub-action="open-wizard" data-task-id="' + tid + '" style="font-size:.74rem;padding:3px 7px;border:1px solid #f97316;color:#c2410c;font-weight:600" title="Открыть Мастер субподряда">🪄 Мастер</button>' +
+          (!isWorker ? '<button type="button" class="btn btn-xs btn-ghost" data-sub-action="open-wizard" data-task-id="' + tid + '" style="font-size:.74rem;padding:3px 7px;border:1px solid #f97316;color:#c2410c;font-weight:600" title="Открыть Мастер субподряда">🪄 Мастер</button>' : '') +
         '</div>' +
       '</td>';
 
@@ -2507,10 +2515,10 @@ function pageTasks() {
     filtersPanelHtml +
     chipsHtml +
     totals +
-    batchActionBarHtml +
+    (isWorker ? '' : batchActionBarHtml) +
     '<div class="card tbl-wrap">' +
       '<table class="tasks-table"><thead><tr>' +
-        '<th style="width:36px;text-align:center"><input type="checkbox" id="selectAllTasksListChk" title="Выбрать все (по текущему отбору фильтра)"></th>' +
+        (isWorker ? '' : '<th style="width:36px;text-align:center"><input type="checkbox" id="selectAllTasksListChk" title="Выбрать все (по текущему отбору фильтра)"></th>') +
         (function() {
           if (appMode === 'subcontract') {
             return '<th style="width:130px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'id\')" title="Сортировать по номеру заявки">№ Заявки / Статус' + taskSortIndicator('id') + '</th>' +

@@ -12,6 +12,7 @@
     subcontractContractId: null,
     templateCode: null,
     format: 'word',
+    readOnly: false,
     context: {},
     availableVariables: [],
     templatesList: [],
@@ -32,6 +33,7 @@
     _editorState.poaId = opts.poaId || null;
     _editorState.templateCode = opts.templateCode || null;
     _editorState.format = opts.format || 'word';
+    _editorState.readOnly = Boolean(opts.readOnly);
     _editorState.onSaved = opts.onSaved || null;
     _editorState.context = {};
 
@@ -278,52 +280,72 @@
     cont.innerHTML = html;
   }
 
-  function _updateEditorLockState(isLocked, reasonText, statusVal) {
+  function _isWorkerEditorUser() {
+    return typeof S !== 'undefined' && S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
+  }
+
+  function _updateEditorLockState(isLocked, reasonText, statusVal, isReadOnly) {
     var sheetEl = document.getElementById('_doc_sheet');
     var bannerEl = document.getElementById('_doc_locked_banner');
     var reasonEl = document.getElementById('_doc_locked_status_text');
     var titleEl = document.getElementById('_doc_edit_title');
     var selEl = document.getElementById('_doc_edit_template_sel');
+    var statusEl = document.getElementById('_doc_edit_status');
     var saveBtn = document.getElementById('_doc_save_btn');
     var refreshBtn = document.getElementById('_doc_btn_refresh');
     var toolbarEl = document.getElementById('_doc_toolbar');
     var scanBtn = document.getElementById('_doc_upload_scan_btn');
     var bannerScanBtn = document.getElementById('_doc_banner_scan_btn');
+    var workerMode = _isWorkerEditorUser();
+    var readOnlyMode = Boolean(isReadOnly || _editorState.readOnly);
 
-    _editorState.isLocked = Boolean(isLocked);
+    _editorState.isLocked = Boolean(isLocked || readOnlyMode);
 
     if (sheetEl) {
-      sheetEl.setAttribute('contenteditable', isLocked ? 'false' : 'true');
-      sheetEl.style.cursor = isLocked ? 'default' : 'text';
+      sheetEl.setAttribute('contenteditable', _editorState.isLocked ? 'false' : 'true');
+      sheetEl.style.cursor = _editorState.isLocked ? 'default' : 'text';
       sheetEl.style.userSelect = 'text';
     }
 
     if (bannerEl) {
-      bannerEl.style.display = isLocked ? 'flex' : 'none';
+      bannerEl.style.display = _editorState.isLocked ? 'flex' : 'none';
       if (reasonEl && reasonText) reasonEl.textContent = reasonText;
     }
 
-    if (titleEl) titleEl.readOnly = Boolean(isLocked);
-    if (selEl) selEl.disabled = Boolean(isLocked);
-    if (saveBtn) {
-      saveBtn.disabled = Boolean(isLocked);
-      saveBtn.style.opacity = isLocked ? '0.5' : '1';
-      saveBtn.title = isLocked ? 'Редактирование закрыто' : 'Сохранить документ в систему';
+    if (titleEl) titleEl.readOnly = Boolean(_editorState.isLocked);
+    if (selEl) {
+      selEl.disabled = Boolean(_editorState.isLocked || workerMode);
+      if (selEl.parentElement) selEl.parentElement.style.display = readOnlyMode ? 'none' : 'flex';
     }
-    if (refreshBtn) refreshBtn.disabled = Boolean(isLocked);
+    if (statusEl) {
+      statusEl.disabled = Boolean(readOnlyMode || workerMode);
+      var statusLabel = statusEl.closest('label');
+      if (statusLabel) {
+        statusLabel.style.display = (readOnlyMode || workerMode) ? 'none' : 'inline-flex';
+      }
+    }
+    if (saveBtn) {
+      saveBtn.disabled = Boolean(_editorState.isLocked);
+      saveBtn.style.display = readOnlyMode ? 'none' : 'inline-flex';
+      saveBtn.style.opacity = _editorState.isLocked ? '0.5' : '1';
+      saveBtn.title = _editorState.isLocked ? 'Редактирование закрыто' : 'Сохранить документ в систему';
+    }
+    if (refreshBtn) refreshBtn.disabled = Boolean(_editorState.isLocked);
 
     // Блокировка тулбара форматирования
     if (toolbarEl) {
+      toolbarEl.style.display = readOnlyMode ? 'none' : 'flex';
       var formatBtns = toolbarEl.querySelectorAll('button:not(#_doc_btn_refresh):not([onclick*="_setDocZoom"])');
       formatBtns.forEach(function(b) {
-        b.disabled = Boolean(isLocked);
-        b.style.opacity = isLocked ? '0.35' : '1';
+        b.disabled = Boolean(_editorState.isLocked);
+        b.style.opacity = _editorState.isLocked ? '0.35' : '1';
       });
     }
 
     // Состояние кнопки прикрепления скана
     var isSigned = (statusVal === 'signed');
     if (scanBtn) {
+      scanBtn.style.display = readOnlyMode ? 'none' : 'inline-flex';
       if (isSigned) {
         scanBtn.innerHTML = '<span>✅</span> Подписан';
         scanBtn.style.background = '#dcfce7';
@@ -337,7 +359,7 @@
       }
     }
     if (bannerScanBtn) {
-      bannerScanBtn.style.display = isSigned ? 'none' : 'inline-flex';
+      bannerScanBtn.style.display = (isSigned || readOnlyMode) ? 'none' : 'inline-flex';
     }
   }
 
@@ -388,7 +410,9 @@
       if (sel && res.template?.code) sel.value = res.template.code;
 
       // Обновляем режим блокировки
-      _updateEditorLockState(res.is_locked, res.lock_reason, res.status);
+      var effectiveReadOnly = Boolean(_editorState.readOnly || (_isWorkerEditorUser() && !['completion_act', 'invoice', 'tmc_act', 'equipment_acceptance_act'].includes(res.template?.code)));
+      var effectiveLocked = Boolean(res.is_locked || effectiveReadOnly);
+      _updateEditorLockState(effectiveLocked, effectiveReadOnly ? 'документ открыт только для просмотра' : res.lock_reason, res.status, effectiveReadOnly);
     })
     .catch(function(err) {
       if (sheetEl) {
@@ -438,6 +462,8 @@
         }
 
         var isLocked = ['agreed', 'sent', 'signed', 'terminated', 'cancelled', 'paid'].includes(doc.status);
+        var workerReadOnly = _isWorkerEditorUser() && !['completion_act', 'invoice', 'tmc_act', 'equipment_acceptance_act'].includes(doc.doc_type);
+        var effectiveReadOnly = Boolean(_editorState.readOnly || workerReadOnly);
         var statusLabels = {
           agreed: 'Согласован',
           sent: 'Передан на подпись',
@@ -446,8 +472,10 @@
           cancelled: 'Аннулирован',
           paid: 'Оплачен'
         };
-        var lockReason = isLocked ? ('Документ находится в статусе «' + (statusLabels[doc.status] || doc.status) + '». Редактирование закрыто.') : '';
-        _updateEditorLockState(isLocked, lockReason, doc.status);
+        var lockReason = effectiveReadOnly
+          ? 'документ открыт только для просмотра'
+          : (isLocked ? ('Документ находится в статусе «' + (statusLabels[doc.status] || doc.status) + '». Редактирование закрыто.') : '');
+        _updateEditorLockState(Boolean(isLocked || effectiveReadOnly), lockReason, doc.status, effectiveReadOnly);
       })
       .catch(function(err) {
         if (sheetEl) {

@@ -64,6 +64,14 @@ export const ROLES = {
     badgeClass: 'b-gray',
     color: '#71717A',
     description: 'Полевые работы, чек-листы, наряды, фотоотчеты, списание материалов по факту'
+  },
+  contractor_admin: {
+    code: 'contractor_admin',
+    name: 'Кабинет подрядчика',
+    icon: '🏢',
+    badgeClass: 'b-orange',
+    color: '#C2410C',
+    description: 'Заявки организации-подрядчика, управление штатом и доступами монтажников'
   }
 };
 

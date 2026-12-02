@@ -213,12 +213,17 @@ function renderSpecialistRowHtml(s) {
     ? `<div style="font-size:.7rem; color:var(--text-3); margin-top:2px">Осн: ${escHtml(s.acting_basis)}</div>`
     : '';
 
+  var lkBadge = s.user_username
+    ? `<span class="badge b-green" style="font-size:.68rem" title="Есть учётная запись ЛК">🔑 ЛК: ${escHtml(s.user_username)}</span>`
+    : '<span class="badge b-gray" style="font-size:.68rem" title="Нет учётной записи ЛК">⚪ Нет ЛК</span>';
+
   return `
     <tr id="spec_row_${s.id}" data-spec-id="${s.id}" style="border-bottom: 1px solid var(--border); transition: background .2s">
       <td style="padding: 10px 12px; font-weight:600">
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
           <span>${escHtml(s.full_name)}</span>
           ${empBadge}
+          ${lkBadge}
         </div>
         <div style="font-size:.73rem; color:var(--text-3); font-weight:normal; margin-top:2px">
           ${escHtml(s.position || 'Монтажник СКС')}
@@ -227,8 +232,8 @@ function renderSpecialistRowHtml(s) {
         ${autoDisplay}
       </td>
       <td style="padding: 10px 12px">
-        <div style="font-weight:600; font-size:.82rem">${escHtml(s.organization || 'ООО "Ультима"')}</div>
-        ${s.contractor_name ? '<div style="font-size:.72rem; color:var(--text-3)">' + escHtml(s.contractor_name) + '</div>' : ''}
+        <div style="font-weight:600; font-size:.82rem">${escHtml(s.contractor_name || s.organization || 'Не привязан к организации')}</div>
+        ${s.contractor_name && s.organization && s.organization !== s.contractor_name ? '<div style="font-size:.72rem; color:var(--text-3)">' + escHtml(s.organization) + '</div>' : ''}
       </td>
       <td style="padding: 10px 12px; white-space:nowrap; font-size:.85rem">
         ${s.phone ? `<a href="tel:${escHtml(s.phone)}" style="color:var(--text); text-decoration:none">📞 ${escHtml(s.phone)}</a>` : '<span style="color:var(--text-3)">—</span>'}

@@ -1828,81 +1828,23 @@
   };
 
   // ─── 5. СТРАНИЦА: «ПРАЙСЫ ЗАКАЗЧИКОВ — СБЕРБАНК 2026 (ВХОД)» ────────────────
-  window.pageCustomerTariffs = function() {
-    var regions = S.customerTariffRegions || [];
-    var curRegion = S.selectedTariffRegion || (regions[0] ? regions[0].region : 'Чита');
-    var curCategory = S.selectedTariffCategory || 'all';
-    var q = String(S.tariffSearch || '').trim().toLowerCase();
-
-    // Ленивая загрузка регионов, если еще не в кэше
-    if (!S.customerTariffRegions || !S.customerTariffRegions.length) {
-      api('/customer-tariffs/regions').then(function(res) {
-        if (Array.isArray(res)) {
-          S.customerTariffRegions = res;
-          renderApp();
-        }
-      });
-    }
-
-    // Ленивая загрузка тарифов для текущего региона
-    if (!S.customerTariffData || S.customerTariffDataRegion !== curRegion) {
-      api('/customer-tariffs?region=' + encodeURIComponent(curRegion) + '&limit=500').then(function(res) {
-        if (res && res.rows) {
-          S.customerTariffData = res.rows;
-          S.customerTariffDataRegion = curRegion;
-          renderApp();
-        }
-      });
-    }
-
-    var tariffs = S.customerTariffData || [];
-    var filtered = tariffs.filter(function(t) {
+  function renderCustomerTariffsRowsHtml(tariffs, curRegion, curCategory, q) {
+    var filtered = (tariffs || []).filter(function(t) {
       if (curCategory !== 'all' && t.work_category !== curCategory) return false;
       if (q) {
         var match = (t.work_name && t.work_name.toLowerCase().includes(q)) ||
+                    (t.work_name_norm && t.work_name_norm.toLowerCase().includes(q)) ||
+                    (t.work_code && t.work_code.toLowerCase().includes(q)) ||
                     (t.location_name && t.location_name.toLowerCase().includes(q)) ||
                     (t.work_category && t.work_category.toLowerCase().includes(q)) ||
-                    (t.contract_agreement_number && t.contract_agreement_number.toLowerCase().includes(q));
+                    (t.contract_agreement_number && t.contract_agreement_number.toLowerCase().includes(q)) ||
+                    (t.agreement_id_norm && t.agreement_id_norm.toLowerCase().includes(q));
         if (!match) return false;
       }
       return true;
     });
 
-    // Метаданные текущего региона
-    var regInfo = regions.find(function(r){ return r.region === curRegion; }) || {};
-    var contractNum = regInfo.contract_agreement_number || 'ГК-СБЕР-2026';
-    var totalRegionItems = tariffs.length;
-    var remoteCount = tariffs.filter(function(t){ return t.is_remote_location; }).length;
-    var basePortItem = tariffs.find(function(t){ return t.work_category === 'СКС' && t.tier_range === 'до 48'; });
-    var basePortPrice = basePortItem ? Number(basePortItem.price) : 0;
-
-    // Категории для фильтра
-    var categories = [
-      { id: 'all', label: 'Все позиции' },
-      { id: 'СКС', label: 'СКС (порты 5е)' },
-      { id: 'Оптика', label: 'Оптика (OS2/OM3)' },
-      { id: 'Шкафы', label: 'Шкафы 42U/32U' },
-      { id: 'Логистика (расстояние)', label: 'Логистика (км)' },
-      { id: 'Логистика (удаленные НП)', label: 'Удаленные НП (фикс)' },
-      { id: 'Монтаж из давальческих ТМЦ', label: 'Давальческие ТМЦ' }
-    ];
-
-    var regOptions = regions.map(function(r) {
-      return '<option value="' + escHtml(r.region) + '" ' + (curRegion === r.region ? 'selected' : '') + '>' +
-        escHtml(r.region) + ' (' + escHtml(r.contract_agreement_number || '') + ')' +
-      '</option>';
-    }).join('');
-
-    var catButtons = categories.map(function(c) {
-      var active = (curCategory === c.id);
-      var st = active
-        ? 'background:var(--primary,#1a73e8);color:#fff;font-weight:700'
-        : 'background:#f1f3f4;color:var(--text);font-weight:600';
-      return '<button type="button" class="btn btn-xs" style="border-radius:8px;padding:6px 12px;border:none;' + st + '" onclick="S.selectedTariffCategory=\'' + c.id + '\';renderApp()">' + escHtml(c.label) + '</button>';
-    }).join('');
-
-    // Строки таблицы тарифов
-    var tableRows = filtered.map(function(t, idx) {
+    var rowsHtml = filtered.map(function(t, idx) {
       var p = Number(t.price || 0);
       var recSub = Number(t.recommended_subcontract_price || (p * 0.38));
       var margin = p > 0 ? Math.round(((p - recSub) / p) * 100) : 60;
@@ -1914,13 +1856,16 @@
       }
 
       var tierBadge = '<span class="badge" style="background:#f1f3f4;color:var(--text);font-size:.7rem;padding:2px 6px;border-radius:4px">' + escHtml(t.tier_range || '—') + '</span>';
+      var codeBadge = t.work_code
+        ? '<span class="badge" style="background:#eef2ff;color:#3730a3;font-family:monospace;font-size:.69rem;padding:2px 6px;border-radius:4px">' + escHtml(t.work_code) + '</span>'
+        : '';
 
       return '<tr style="border-bottom:1px solid var(--border);transition:background .1s" onmouseover="this.style.background=\'#f8f9fa\'" onmouseout="this.style.background=\'transparent\'">' +
         '<td style="padding:10px 12px;font-size:.82rem;color:var(--text-3);text-align:center">' + (idx + 1) + '</td>' +
         '<td style="padding:10px 12px">' +
           '<div style="font-weight:700;font-size:.88rem;color:var(--text)">' + escHtml(t.work_name) + '</div>' +
           (t.location_name ? '<div style="font-size:.76rem;color:var(--text-3);margin-top:2px">📍 ' + escHtml(t.location_name) + '</div>' : '') +
-          '<div style="display:flex;gap:6px;margin-top:4px">' + badgeCat + ' ' + tierBadge + '</div>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">' + badgeCat + ' ' + tierBadge + ' ' + codeBadge + '</div>' +
         '</td>' +
         '<td style="padding:10px 12px;text-align:center;font-size:.84rem;font-weight:600">' + escHtml(t.unit || 'порт') + '</td>' +
         '<td style="padding:10px 12px;text-align:right">' +
@@ -1937,11 +1882,179 @@
       '</tr>';
     }).join('');
 
-    if (!tableRows) {
-      tableRows = '<tr><td colspan="6" style="padding:40px;text-align:center;color:var(--text-3)">Позиций по заданному фильтру не найдено</td></tr>';
+    if (!rowsHtml) {
+      if (S._customerTariffRegionsLoaded && (!S.customerTariffRegions || !S.customerTariffRegions.length)) {
+        return '<tr><td colspan="6" style="padding:40px;text-align:center;color:var(--text-3)">Тарифная сетка Заказчика ещё не загружена в систему.</td></tr>';
+      }
+      if (S._customerTariffDataLoadingFor === curRegion || S._customerTariffRegionsLoading) {
+        return '<tr><td colspan="6" style="padding:40px;text-align:center;color:var(--text-3)">Загрузка тарифов…</td></tr>';
+      }
+      return '<tr><td colspan="6" style="padding:40px;text-align:center;color:var(--text-3)">Позиций по заданному фильтру не найдено</td></tr>';
+    }
+    return rowsHtml;
+  }
+
+  var _tariffSearchTimer = null;
+  window._filterCustomerTariffsTable = function(val) {
+    S.tariffSearch = val || '';
+    clearTimeout(_tariffSearchTimer);
+    _tariffSearchTimer = setTimeout(function() {
+      var tbody = document.getElementById('_customer_tariffs_tbody');
+      if (!tbody) return;
+      var regions = S.customerTariffRegions || [];
+      var curRegion = S.selectedTariffRegion || (regions[0] ? regions[0].region : '');
+      var curCategory = S.selectedTariffCategory || 'all';
+      var q = String(S.tariffSearch || '').trim().toLowerCase();
+      tbody.innerHTML = renderCustomerTariffsRowsHtml(S.customerTariffData || [], curRegion, curCategory, q);
+    }, 120);
+  };
+
+  if (!window._customerTariffsUploadBound) {
+    window._customerTariffsUploadBound = true;
+    document.addEventListener('click', function(ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('#_btn_upload_customer_tariffs_xlsx') : null;
+      if (!btn) return;
+      var inp = document.getElementById('_input_upload_customer_tariffs_xlsx');
+      if (inp) {
+        inp.value = '';
+        inp.click();
+      }
+    });
+    document.addEventListener('change', function(ev) {
+      var inp = ev.target;
+      if (!inp || inp.id !== '_input_upload_customer_tariffs_xlsx') return;
+      var file = inp.files && inp.files[0];
+      if (!file) return;
+      var btn = document.getElementById('_btn_upload_customer_tariffs_xlsx');
+      var origText = btn ? btn.textContent : '📥 Загрузить прайс (.xlsx)';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ Загрузка прайса...';
+      }
+      var fd = new FormData();
+      fd.append('file', file);
+      api('/customer-tariffs/import-xlsx', { method: 'POST', body: fd })
+        .then(function(res) {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = origText;
+          }
+          if (res && res.error) {
+            if (typeof showToast === 'function') showToast('Ошибка: ' + res.error, 'error');
+            else alert('Ошибка: ' + res.error);
+            return;
+          }
+          S._customerTariffRegionsLoaded = false;
+          S._customerTariffRegionsLoading = false;
+          S._customerTariffDataLoadedFor = null;
+          S._customerTariffDataLoadingFor = null;
+          S.customerTariffRegions = [];
+          S.customerTariffData = [];
+          S.selectedTariffRegion = '';
+          var msg = 'Загружена сетка: ' + (res.regionsCount || 0) + ' рег., ' + (res.totalInserted || 0) + ' позиций';
+          if (typeof showToast === 'function') showToast(msg, 'success');
+          else alert(msg);
+          renderApp();
+        })
+        .catch(function(err) {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = origText;
+          }
+          var errMsg = (err && err.message) ? err.message : 'Ошибка загрузки файла';
+          if (typeof showToast === 'function') showToast(errMsg, 'error');
+          else alert(errMsg);
+        });
+    });
+  }
+
+  window.pageCustomerTariffs = function() {
+    var regions = S.customerTariffRegions || [];
+    var curRegion = S.selectedTariffRegion || (regions[0] ? regions[0].region : '');
+    var curCategory = S.selectedTariffCategory || 'all';
+    var q = String(S.tariffSearch || '').trim().toLowerCase();
+
+    // Ленивая загрузка регионов: строго один раз (без цикла при пустом [])
+    if (!S._customerTariffRegionsLoaded && !S._customerTariffRegionsLoading) {
+      S._customerTariffRegionsLoading = true;
+      api('/customer-tariffs/regions').then(function(res) {
+        S._customerTariffRegionsLoading = false;
+        S._customerTariffRegionsLoaded = true;
+        if (Array.isArray(res)) {
+          S.customerTariffRegions = res;
+          if (res.length > 0 && !S.selectedTariffRegion) {
+            S.selectedTariffRegion = res[0].region;
+          }
+        }
+        renderApp();
+      }).catch(function() {
+        S._customerTariffRegionsLoading = false;
+        S._customerTariffRegionsLoaded = true;
+        renderApp();
+      });
     }
 
-    return '<div style="animation:fadeIn 0.15s ease; padding:0 0 2rem 0; margin-bottom:1.25rem">' +
+    // Ленивая загрузка тарифов для текущего региона (только когда регионы действительно есть)
+    if (regions.length > 0 && curRegion && S._customerTariffDataLoadedFor !== curRegion && S._customerTariffDataLoadingFor !== curRegion) {
+      S._customerTariffDataLoadingFor = curRegion;
+      api('/customer-tariffs?region=' + encodeURIComponent(curRegion) + '&limit=500').then(function(res) {
+        S._customerTariffDataLoadingFor = null;
+        S._customerTariffDataLoadedFor = curRegion;
+        S.customerTariffData = (res && Array.isArray(res.rows)) ? res.rows : [];
+        S.customerTariffDataRegion = curRegion;
+        renderApp();
+      }).catch(function() {
+        S._customerTariffDataLoadingFor = null;
+        S._customerTariffDataLoadedFor = curRegion;
+        S.customerTariffData = [];
+        S.customerTariffDataRegion = curRegion;
+        renderApp();
+      });
+    }
+
+    var tariffs = (curRegion && S.customerTariffDataRegion === curRegion && S.customerTariffData) ? S.customerTariffData : [];
+
+    // Метаданные текущего региона
+    var regInfo = regions.find(function(r){ return r.region === curRegion; }) || {};
+    var contractNum = regInfo.contract_agreement_number || (regions.length ? 'ГК-СБЕР-2026' : '—');
+    var totalRegionItems = tariffs.length;
+    var remoteCount = tariffs.filter(function(t){ return t.is_remote_location; }).length;
+    var basePortItem = tariffs.find(function(t){ return t.work_category === 'СКС' && t.tier_range === 'до 48'; });
+    var basePortPrice = basePortItem ? Number(basePortItem.price) : 0;
+    var totalAllRegions = regions.reduce(function(acc, r) { return acc + (Number(r.total_items) || 0); }, 0);
+
+    // Категории для фильтра
+    var categories = [
+      { id: 'all', label: 'Все позиции' },
+      { id: 'СКС', label: 'СКС (порты 5е)' },
+      { id: 'Оптика', label: 'Оптика (OS2/OM3)' },
+      { id: 'Шкафы', label: 'Шкафы 42U/32U' },
+      { id: 'Патч-панели и аксессуары', label: 'Патч-панели и органайзеры' },
+      { id: 'Демонтаж и реконструкция', label: 'Демонтаж и перенос' },
+      { id: 'Логистика (расстояние)', label: 'Логистика (км)' },
+      { id: 'Логистика (удаленные НП)', label: 'Удаленные НП (фикс)' },
+      { id: 'Монтаж из давальческих ТМЦ', label: 'Давальческие ТМЦ' }
+    ];
+
+    var regOptions = regions.length
+      ? regions.map(function(r) {
+          return '<option value="' + escHtml(r.region) + '" ' + (curRegion === r.region ? 'selected' : '') + '>' +
+            escHtml(r.region) + (r.contract_agreement_number ? ' (' + escHtml(r.contract_agreement_number) + ')' : '') +
+          '</option>';
+        }).join('')
+      : '<option value="">Нет загруженных регионов</option>';
+
+    var catButtons = categories.map(function(c) {
+      var active = (curCategory === c.id);
+      var st = active
+        ? 'background:var(--primary,#1a73e8);color:#fff;font-weight:700'
+        : 'background:#f1f3f4;color:var(--text);font-weight:600';
+      return '<button type="button" class="btn btn-xs" style="border-radius:8px;padding:6px 12px;border:none;' + st + '" onclick="S.selectedTariffCategory=\'' + c.id + '\';renderApp()">' + escHtml(c.label) + '</button>';
+    }).join('');
+
+    var tableRows = renderCustomerTariffsRowsHtml(tariffs, curRegion, curCategory, q);
+
+    return '<div style="padding:0 0 2rem 0; margin-bottom:1.25rem">' +
       // Навигационные вкладки
       window.renderSubcontractWorkspaceNav('customer_tariffs') +
 
@@ -1952,10 +2065,14 @@
             '<span>🏛️ Прайсы Заказчиков: Генеральная тарифная сетка</span>' +
           '</h1>' +
           '<div style="font-size:.84rem;color:var(--text-3);margin-top:4px">' +
-            'Утвержденная сетка тарифов по 37 регионам РФ: эталон входного аудита смет, исключающий занижение расценок заказчиком' +
+            'Утвержденная сетка тарифов по регионам РФ (' + regions.length + '): эталон входного аудита смет, исключающий занижение расценок заказчиком' +
           '</div>' +
         '</div>' +
         '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
+          (!isWorkerRole(S.user && S.user.role)
+            ? '<input type="file" id="_input_upload_customer_tariffs_xlsx" accept=".xlsx,.xls" style="display:none">' +
+              '<button type="button" id="_btn_upload_customer_tariffs_xlsx" class="btn btn-sm btn-ghost" style="border:1.5px solid var(--border);padding:8px 14px;border-radius:8px;font-weight:700">📥 Загрузить прайс (.xlsx)</button>'
+            : '') +
           '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid var(--border);padding:8px 14px;border-radius:8px;font-weight:600" onclick="openQuickAuditModal()">🔍 Экспресс-аудит цены</button>' +
           '<button type="button" class="btn btn-sm btn-primary" style="padding:8px 18px;font-weight:700;border-radius:8px" onclick="openGenerateSubPriceFromSberModal(\'' + escHtml(curRegion) + '\')">✨ Сформировать прайс субподряда</button>' +
         '</div>' +
@@ -1965,7 +2082,7 @@
       '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(210px, 1fr));gap:14px;margin-bottom:1.5rem">' +
         '<div class="card" style="padding:16px 20px;border-radius:12px;border:1.5px solid var(--border);background:#fff;box-shadow:0 2px 8px rgba(0,0,0,0.03)">' +
           '<div style="font-size:.74rem;color:var(--text-3);font-weight:700;text-transform:uppercase">Текущий регион</div>' +
-          '<div style="font-size:1.4rem;font-weight:800;color:var(--text);margin-top:6px">' + escHtml(curRegion) + '</div>' +
+          '<div style="font-size:1.4rem;font-weight:800;color:var(--text);margin-top:6px">' + escHtml(curRegion || '—') + '</div>' +
           '<div style="font-size:.75rem;color:var(--text-3);margin-top:4px">Контракт: <b>' + escHtml(contractNum) + '</b></div>' +
         '</div>' +
 
@@ -1984,7 +2101,7 @@
         '<div class="card" style="padding:16px 20px;border-radius:12px;border:1.5px solid var(--border);background:#fff;box-shadow:0 2px 8px rgba(0,0,0,0.03)">' +
           '<div style="font-size:.74rem;color:var(--text-3);font-weight:700;text-transform:uppercase">Всего позиций в сетке</div>' +
           '<div style="font-size:1.4rem;font-weight:800;color:var(--text);margin-top:6px">' + totalRegionItems + ' позиций</div>' +
-          '<div style="font-size:.75rem;color:var(--text-3);margin-top:4px">Всего по РФ: <b>2 837</b> (37 регионов)</div>' +
+          '<div style="font-size:.75rem;color:var(--text-3);margin-top:4px">Всего по РФ: <b>' + totalAllRegions.toLocaleString('ru-RU') + '</b> (' + regions.length + ' рег.)</div>' +
         '</div>' +
       '</div>' +
 
@@ -1992,14 +2109,14 @@
       '<div class="card" style="padding:16px 20px;border-radius:12px;border:1.5px solid var(--border);background:#fff;margin-bottom:1.5rem">' +
         '<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">' +
           '<div style="min-width:260px">' +
-            '<label style="display:block;font-size:.76rem;font-weight:700;color:var(--text-3);margin-bottom:4px">ВЫБОР РЕГИОНА ТАРИФА (37 регионов):</label>' +
-            '<select class="form-control" style="width:100%;font-weight:700;font-size:.9rem;border-radius:8px" onchange="S.selectedTariffRegion=this.value;renderApp()">' +
+            '<label for="_customer_tariff_region_sel" style="display:block;font-size:.76rem;font-weight:700;color:var(--text-3);margin-bottom:4px">ВЫБОР РЕГИОНА ТАРИФА (' + regions.length + '):</label>' +
+            '<select id="_customer_tariff_region_sel" class="select" style="width:100%" onchange="S.selectedTariffRegion=this.value;S._customerTariffDataLoadedFor=null;renderApp()">' +
               regOptions +
             '</select>' +
           '</div>' +
           '<div style="flex:1;min-width:240px">' +
-            '<label style="display:block;font-size:.76rem;font-weight:700;color:var(--text-3);margin-bottom:4px">ПОИСК ПО РАБОТАМ И НАСЕЛЕННЫМ ПУНКТАМ:</label>' +
-            '<input type="text" class="form-control" placeholder="Например: порт 5е, 42U, Нарьян-Мар, Стрежевой..." value="' + escHtml(q) + '" oninput="S.tariffSearch=this.value;renderApp()" style="width:100%;font-size:.9rem;border-radius:8px">' +
+            '<label for="_customer_tariff_search_inp" style="display:block;font-size:.76rem;font-weight:700;color:var(--text-3);margin-bottom:4px">ПОИСК ПО РАБОТАМ И НАСЕЛЕННЫМ ПУНКТАМ:</label>' +
+            '<input id="_customer_tariff_search_inp" type="text" class="form-control" placeholder="Например: порт 5е, 42U, Нарьян-Мар, Стрежевой..." value="' + escHtml(S.tariffSearch || '') + '" oninput="window._filterCustomerTariffsTable(this.value)" style="width:100%;font-size:.9rem;border-radius:8px">' +
           '</div>' +
         '</div>' +
         '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px solid #f1f3f4">' +
@@ -2022,7 +2139,7 @@
                 '<th style="padding:12px;font-size:.76rem;font-weight:700;color:var(--text-3);width:100px;text-align:center">ДЕЙСТВИЕ</th>' +
               '</tr>' +
             '</thead>' +
-            '<tbody>' +
+            '<tbody id="_customer_tariffs_tbody">' +
               tableRows +
             '</tbody>' +
           '</table>' +
@@ -2174,6 +2291,28 @@
 
       var statusColor = isMatch ? '#137333' : (isUnder ? '#c5221f' : '#1a73e8');
       var statusBg = isMatch ? '#e6f4ea' : (isUnder ? '#fce8e6' : '#e8f0fe');
+      var resolvedLabel = res.resolved_by === 'agreement_id' && res.agreement_id_norm
+        ? (' (по № прил. ' + escHtml(res.agreement_id_norm) + ')')
+        : '';
+
+      var linesHtml = '';
+      if (Array.isArray(res.line_items) && res.line_items.length > 0) {
+        linesHtml = res.line_items.map(function(li) {
+          var codePill = li.work_code
+            ? '<span style="font-family:monospace;background:#eef2ff;color:#3730a3;padding:1px 5px;border-radius:4px;font-size:.72rem;margin-right:4px">' + escHtml(li.work_code) + '</span>'
+            : '';
+          if (li.matched) {
+            return '<div style="padding:4px 0;border-bottom:1px dashed #eef1f5">' +
+              codePill + '<b>' + escHtml(li.tariff_work_name || li.raw_title) + '</b> — ' +
+              li.qty + ' ' + escHtml(li.unit || 'шт') + ' × ' + formatMoney(li.unit_price) +
+              ' = <b>' + formatMoney(li.line_total) + '</b></div>';
+          }
+          return '<div style="padding:4px 0;border-bottom:1px dashed #eef1f5;color:#b06000">' +
+            codePill + '⚠️ Не сопоставлено: ' + escHtml(li.raw_title) + ' (' + li.qty + ')</div>';
+        }).join('');
+      } else {
+        linesHtml = '<div>• <b>СМР:</b> ' + escHtml(res.smr.work_name) + ' (' + res.smr.ports + ' порт.) = <b>' + formatMoney(res.smr.expected) + '</b> (' + formatMoney(res.smr.unit_price) + '/порт)</div>';
+      }
 
       contentEl.innerHTML = '<div style="text-align:left">' +
         // Статус бейдж
@@ -2194,7 +2333,7 @@
           '</div>' +
           '<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:.85rem">' +
             '<span style="color:var(--text-3)">Регион тарифа:</span>' +
-            '<span style="font-weight:700">' + escHtml(res.sber_region || '—') + '</span>' +
+            '<span style="font-weight:700">' + escHtml(res.sber_region || '—') + resolvedLabel + '</span>' +
           '</div>' +
           '<div style="display:flex;justify-content:space-between;padding:4px 0;font-size:.85rem">' +
             '<span style="color:var(--text-3)">Номер контракта:</span>' +
@@ -2217,9 +2356,9 @@
 
         // Детализация работ и дороги
         '<div style="font-size:.8rem;color:var(--text-3);margin-bottom:6px;font-weight:700">ДЕТАЛИЗАЦИЯ ПО ТАРИФУ:</div>' +
-        '<div style="font-size:.82rem;line-height:1.5;background:#fff;border:1px solid var(--border);border-radius:8px;padding:10px">' +
-          '<div>• <b>СМР:</b> ' + escHtml(res.smr.work_name) + ' (' + res.smr.ports + ' порт.) = <b>' + formatMoney(res.smr.expected) + '</b> (' + formatMoney(res.smr.unit_price) + '/порт)</div>' +
-          '<div>• <b>Логистика:</b> ' + (res.road.type === 'remote_fixed' ? ('Удаленный НП (' + escHtml(res.road.location || '') + ') = <b>' + formatMoney(res.road.price) + '</b>') : (res.road.price > 0 ? ('Выезд ' + escHtml(res.road.tier || '') + ' = <b>' + formatMoney(res.road.price) + '</b>') : 'В пределах адм. центра (0 ₽)')) + '</div>' +
+        '<div style="font-size:.82rem;line-height:1.5;background:#fff;border:1px solid var(--border);border-radius:8px;padding:10px;max-height:220px;overflow-y:auto">' +
+          linesHtml +
+          '<div style="padding-top:4px">• <b>Логистика:</b> ' + (res.road.type === 'remote_fixed' ? ('Удаленный НП (' + escHtml(res.road.location || '') + ') = <b>' + formatMoney(res.road.price) + '</b>') : (res.road.price > 0 ? ('Выезд (' + escHtml(res.road.tier || '') + ') = <b>' + formatMoney(res.road.price) + '</b>') : 'В пределах адм. центра (0 ₽)')) + '</div>' +
         '</div>' +
 
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:20px">' +
@@ -2370,14 +2509,22 @@
   window.renderQuickTaskTariffBadge = function(t) {
     if (!t) return '';
     var amt = Number(t.amount || 0);
+    var rawRegText = (t.raw_data && t.raw_data['Регион']) ? String(t.raw_data['Регион']) : '';
     var reg = t.region || '';
-    var sberReg = window.normalizeSberRegion ? window.normalizeSberRegion(reg, t.address) : null;
+    var agMatch = (rawRegText + ' ' + reg).match(/\b(5000\d{7})\b/);
+    var agId = agMatch ? agMatch[1] : null;
+    var regInfo = agId
+      ? (S.customerTariffRegions || []).find(function(r){ return r.agreement_id_norm === agId; })
+      : null;
+    var sberReg = regInfo ? regInfo.region : (window.normalizeSberRegion ? window.normalizeSberRegion(reg, t.address) : null);
     if (!sberReg) return '';
 
     var tid = String(t.id).replace(/'/g, "\\'");
 
     // Ищем базовую ставку региона из кэша
-    var regInfo = (S.customerTariffRegions || []).find(function(r){ return r.region === sberReg; });
+    if (!regInfo) {
+      regInfo = (S.customerTariffRegions || []).find(function(r){ return r.region === sberReg; });
+    }
     var basePrice = regInfo ? Number(regInfo.base_port_price || 0) : 0;
 
     if (amt <= 0) {

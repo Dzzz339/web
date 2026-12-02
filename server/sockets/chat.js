@@ -12,6 +12,25 @@ export async function ensureGeneralChat() {
   } catch(e) { console.error('General chat error:', e.message); }
 }
 
+const WORKER_ROLES = new Set(['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin']);
+
+async function isWorkerUserId(userId) {
+  if (!userId) return false;
+  const { rows } = await pool.query('SELECT role FROM users WHERE id = $1 LIMIT 1', [userId]);
+  if (!rows.length) return false;
+  return WORKER_ROLES.has(String(rows[0].role || '').toLowerCase());
+}
+
+async function canWorkerUseSocketRoom(userId, roomId) {
+  const { rows: roomRows } = await pool.query('SELECT type FROM chat_rooms WHERE id = $1 LIMIT 1', [roomId]);
+  if (!roomRows.length || roomRows[0].type === 'group') return false;
+  const { rows: memRows } = await pool.query(
+    'SELECT 1 FROM chat_members WHERE room_id = $1 AND user_id = $2 LIMIT 1',
+    [roomId, userId]
+  );
+  return memRows.length > 0;
+}
+
 export function setupChatSocket(io) {
   // WebSockets подсоединение и умная адресация
   io.on('connection', (socket) => {
@@ -27,13 +46,21 @@ export function setupChatSocket(io) {
         const { rows } = await pool.query('SELECT room_id FROM chat_members WHERE user_id = $1', [userId]);
         rows.forEach(r => socket.join(`room_${r.room_id}`));
         
-        const { rows: gen } = await pool.query("SELECT id FROM chat_rooms WHERE type = 'group' LIMIT 1");
-        if (gen.length) socket.join(`room_${gen[0].id}`);
+        if (!(await isWorkerUserId(userId))) {
+          const { rows: gen } = await pool.query("SELECT id FROM chat_rooms WHERE type = 'group' LIMIT 1");
+          if (gen.length) socket.join(`room_${gen[0].id}`);
+        }
       } catch(e) {}
     });
 
-    socket.on('join-room', (roomId) => {
-      if (roomId) socket.join(`room_${roomId}`);
+    socket.on('join-room', async (roomId) => {
+      if (!roomId) return;
+      try {
+        if (socket.userId && (await isWorkerUserId(socket.userId))) {
+          if (!(await canWorkerUseSocketRoom(socket.userId, roomId))) return;
+        }
+        socket.join(`room_${roomId}`);
+      } catch(e) {}
     });
 
     // Отправка сообщения
@@ -42,6 +69,9 @@ export function setupChatSocket(io) {
       if (!data.roomId || !data.senderId) return;
 
       try {
+        if (await isWorkerUserId(data.senderId)) {
+          if (!(await canWorkerUseSocketRoom(data.senderId, data.roomId))) return;
+        }
         const attachments = Array.isArray(data.attachments) ? data.attachments : [];
         // 1. Сохраняем сообщение в базу
         const { rows } = await pool.query(

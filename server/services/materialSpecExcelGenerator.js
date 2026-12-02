@@ -304,7 +304,8 @@ export async function generateMaterialSpecExcel(taskId) {
  * - Таблица строк из снимка material_shipment_items
  * - Пустые значения не маскируются дефисами
  */
-export async function generateShipmentExcel(taskId, shipmentId) {
+export async function generateShipmentExcel(taskId, shipmentId, options = {}) {
+  const hideCommercial = Boolean(options && options.hideCommercial);
   const { rows: taskRows } = await pool.query('SELECT * FROM tasks WHERE id = $1', [taskId]);
   if (!taskRows.length) {
     throw new Error(`Заявка ${taskId} не найдена`);
@@ -345,7 +346,7 @@ export async function generateShipmentExcel(taskId, shipmentId) {
   wsData.push([`Заказ-наряд / Заявка: ${task.id} | Объект: ${task.title || task.address || ''}`]);
   wsData.push([`Дата отгрузки: ${shipment.shipment_date ? new Date(shipment.shipment_date).toLocaleDateString('ru-RU') : ''} | Статус: ${fmtStatus(shipment.status)}`]);
   wsData.push([`Перевозчик / Способ доставки: ${shipment.carrier || ''}${shipment.waybill_number ? ` | № ТТН / накладной: ${shipment.waybill_number}` : ''}`]);
-  if (shipment.delivery_cost && Number(shipment.delivery_cost) > 0) {
+  if (!hideCommercial && shipment.delivery_cost && Number(shipment.delivery_cost) > 0) {
     wsData.push([`Стоимость доставки: ${Number(shipment.delivery_cost)} ₽`]);
   }
   wsData.push([`Сформировал: ${shipment.creator_name || ''} | Отправил: ${shipment.shipper_name || ''}`]);
@@ -364,20 +365,31 @@ export async function generateShipmentExcel(taskId, shipmentId) {
 
   wsData.push([]); // пустая строка перед таблицей
 
-  const headerRow = [
-    '№ п/п',
-    'Наименование оборудования и материалов',
-    'Артикул',
-    'Производитель',
-    'Ед. изм.',
-    'Количество (отгружено)',
-    'Количество (принято)',
-    'Источник',
-    'Поставщик',
-    'Цена за ед. (₽)',
-    'Сумма (₽)',
-    'Примечание / расхождение'
-  ];
+  const headerRow = hideCommercial
+    ? [
+        '№ п/п',
+        'Наименование оборудования и материалов',
+        'Артикул',
+        'Производитель',
+        'Ед. изм.',
+        'Количество (отгружено)',
+        'Количество (принято)',
+        'Примечание / расхождение'
+      ]
+    : [
+        '№ п/п',
+        'Наименование оборудования и материалов',
+        'Артикул',
+        'Производитель',
+        'Ед. изм.',
+        'Количество (отгружено)',
+        'Количество (принято)',
+        'Источник',
+        'Поставщик',
+        'Цена за ед. (₽)',
+        'Сумма (₽)',
+        'Примечание / расхождение'
+      ];
   wsData.push(headerRow);
 
   let totalShippedQty = 0;
@@ -402,7 +414,7 @@ export async function generateShipmentExcel(taskId, shipmentId) {
 
     let priceVal = '';
     let itemSumVal = '';
-    if (it.price_snapshot !== null && it.price_snapshot !== undefined && String(it.price_snapshot).trim() !== '') {
+    if (!hideCommercial && it.price_snapshot !== null && it.price_snapshot !== undefined && String(it.price_snapshot).trim() !== '') {
       const parsedPrice = Number(it.price_snapshot);
       if (Number.isFinite(parsedPrice) && parsedPrice >= 0) {
         priceVal = parsedPrice;
@@ -413,42 +425,64 @@ export async function generateShipmentExcel(taskId, shipmentId) {
       }
     }
 
-    const row = [
-      idx + 1,
-      it.item_name_snapshot || '',
-      it.article_snapshot || '',
-      it.manufacturer_snapshot || '',
-      it.unit_snapshot || 'шт.',
-      shQty,
-      acQtyVal,
-      fmtSource(it.source_snapshot),
-      it.supplier_contractor_name || it.supplier_snapshot || '',
-      priceVal,
-      itemSumVal,
-      it.discrepancy_reason || ''
-    ];
+    const row = hideCommercial
+      ? [
+          idx + 1,
+          it.item_name_snapshot || '',
+          it.article_snapshot || '',
+          it.manufacturer_snapshot || '',
+          it.unit_snapshot || 'шт.',
+          shQty,
+          acQtyVal,
+          it.discrepancy_reason || ''
+        ]
+      : [
+          idx + 1,
+          it.item_name_snapshot || '',
+          it.article_snapshot || '',
+          it.manufacturer_snapshot || '',
+          it.unit_snapshot || 'шт.',
+          shQty,
+          acQtyVal,
+          fmtSource(it.source_snapshot),
+          it.supplier_contractor_name || it.supplier_snapshot || '',
+          priceVal,
+          itemSumVal,
+          it.discrepancy_reason || ''
+        ];
 
     wsData.push(row);
   });
 
   // Строка ИТОГО
-  const totalRow = [
-    'ИТОГО',
-    '',
-    '',
-    '',
-    '',
-    totalShippedQty,
-    hasAnyAccepted ? totalAcceptedQty : '',
-    '',
-    '',
-    '',
-    hasAnyPrice ? totalSum : '',
-    ''
-  ];
+  const totalRow = hideCommercial
+    ? [
+        'ИТОГО',
+        '',
+        '',
+        '',
+        '',
+        totalShippedQty,
+        hasAnyAccepted ? totalAcceptedQty : '',
+        ''
+      ]
+    : [
+        'ИТОГО',
+        '',
+        '',
+        '',
+        '',
+        totalShippedQty,
+        hasAnyAccepted ? totalAcceptedQty : '',
+        '',
+        '',
+        '',
+        hasAnyPrice ? totalSum : '',
+        ''
+      ];
   wsData.push(totalRow);
 
-  if (shipment.delivery_cost && Number(shipment.delivery_cost) > 0) {
+  if (!hideCommercial && shipment.delivery_cost && Number(shipment.delivery_cost) > 0) {
     const delCost = Number(shipment.delivery_cost);
     wsData.push([
       'Доставка (ТК)',
@@ -483,20 +517,31 @@ export async function generateShipmentExcel(taskId, shipmentId) {
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet(wsData);
 
-  ws['!cols'] = [
-    { wch: 6 },   // №
-    { wch: 45 },  // Наименование
-    { wch: 18 },  // Артикул
-    { wch: 20 },  // Производитель
-    { wch: 10 },  // Ед. изм.
-    { wch: 22 },  // Отгружено
-    { wch: 22 },  // Принято
-    { wch: 16 },  // Источник
-    { wch: 26 },  // Поставщик
-    { wch: 16 },  // Цена
-    { wch: 18 },  // Сумма
-    { wch: 30 }   // Примечание
-  ];
+  ws['!cols'] = hideCommercial
+    ? [
+        { wch: 6 },   // №
+        { wch: 45 },  // Наименование
+        { wch: 18 },  // Артикул
+        { wch: 20 },  // Производитель
+        { wch: 10 },  // Ед. изм.
+        { wch: 22 },  // Отгружено
+        { wch: 22 },  // Принято
+        { wch: 30 }   // Примечание
+      ]
+    : [
+        { wch: 6 },   // №
+        { wch: 45 },  // Наименование
+        { wch: 18 },  // Артикул
+        { wch: 20 },  // Производитель
+        { wch: 10 },  // Ед. изм.
+        { wch: 22 },  // Отгружено
+        { wch: 22 },  // Принято
+        { wch: 16 },  // Источник
+        { wch: 26 },  // Поставщик
+        { wch: 16 },  // Цена
+        { wch: 18 },  // Сумма
+        { wch: 30 }   // Примечание
+      ];
 
   ws['!pageSetup'] = { orientation: 'landscape', paperSize: 9 };
   const headerLineIndex = wsData.findIndex(r => r[0] === '№ п/п') + 1;

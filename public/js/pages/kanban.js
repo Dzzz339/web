@@ -250,7 +250,7 @@ function moveKanbanTaskToCol(taskId, colId) {
   var currentCol = getTaskKanbanCol(t);
   if (currentCol.id === targetCol.id) return;
 
-  if (S.user && (S.user.role === 'worker' || S.user.role === 'installer' || S.user.role === 'contractor')) {
+  if (S.user && (S.user.role === 'worker' || S.user.role === 'installer' || S.user.role === 'contractor' || S.user.role === 'contractor_admin')) {
     return alert('У рабочих нет прав на изменение этапа заявки');
   }
 
