@@ -519,7 +519,7 @@ router.post('/tasks/:taskId/documents/generate', authenticateToken, requireRole(
 });
 
 // 2.1. Загрузка / ручной учет входящего счета или акта от контрагента
-router.post('/tasks/:taskId/documents/upload', authenticateToken, uploadAttachment.single('file'), async (req, res) => {
+router.post('/tasks/:taskId/documents/upload', authenticateToken, uploadAttachment.fields([{ name: 'files', maxCount: 50 }, { name: 'file', maxCount: 1 }]), async (req, res) => {
   if (isWorkerRole(req.user)) {
     return res.status(403).json({ error: 'Учёт входящих документов контрагента недоступен для монтажника' });
   }
@@ -536,14 +536,11 @@ router.post('/tasks/:taskId/documents/upload', authenticateToken, uploadAttachme
       subcontract_id = null
     } = req.body;
 
-    let fileUrl = '';
-    let fileType = 'file';
-
-    if (req.file) {
-      fileUrl = `/uploads/documents/${req.file.filename}`;
-      const ext = path.extname(req.file.originalname).replace('.', '').toLowerCase();
-      fileType = ext || 'pdf';
-    }
+    const uploaded = [
+      ...(req.files && Array.isArray(req.files.files) ? req.files.files : []),
+      ...(req.files && Array.isArray(req.files.file) ? req.files.file : [])
+    ];
+    if (!uploaded.length && req.file) uploaded.push(req.file);
 
     const numVal = (amount !== undefined && amount !== '' && amount !== null) ? parseFloat(amount) : null;
     const meta = {
@@ -554,39 +551,64 @@ router.post('/tasks/:taskId/documents/upload', authenticateToken, uploadAttachme
       uploader_name: req.user?.fullName || req.user?.username || 'Пользователь'
     };
 
-    let docTitle = title;
-    if (!docTitle) {
-      if (doc_type === 'invoice') docTitle = `Счет на оплату № ${doc_number || 'б/н'}`;
-      else if (doc_type === 'completion_act') docTitle = `Акт вып. работ № ${doc_number || 'б/н'}`;
-      else if (doc_type === 'access_order') docTitle = `Заказ-наряд № ${doc_number || 'б/н'}`;
-      else if (doc_type === 'work_permit') docTitle = `Наряд-допуск № ${doc_number || 'б/н'}`;
-      else docTitle = `Входящий документ № ${doc_number || 'б/н'}`;
+    let baseDocTitle = title;
+    if (!baseDocTitle) {
+      if (doc_type === 'invoice') baseDocTitle = `Счет на оплату № ${doc_number || 'б/н'}`;
+      else if (doc_type === 'completion_act') baseDocTitle = `Акт вып. работ № ${doc_number || 'б/н'}`;
+      else if (doc_type === 'access_order') baseDocTitle = `Заказ-наряд № ${doc_number || 'б/н'}`;
+      else if (doc_type === 'work_permit') baseDocTitle = `Наряд-допуск № ${doc_number || 'б/н'}`;
+      else baseDocTitle = `Входящий документ № ${doc_number || 'б/н'}`;
     }
 
-    const insertRes = await pool.query(`
-      INSERT INTO task_documents (
-        task_id, subcontract_id, doc_type, doc_number, doc_date, title, file_url, file_type, meta, status, created_by
-      )
-      VALUES (
-        $1, $2, $3, $4, COALESCE($5::date, CURRENT_DATE), $6, $7, $8, $9, $10,
-        (SELECT id FROM users WHERE id = $11)
-      )
-      RETURNING *
-    `, [
-      taskId,
-      subcontract_id || null,
-      doc_type,
-      doc_number || null,
-      doc_date || null,
-      docTitle,
-      fileUrl,
-      fileType,
-      JSON.stringify(meta),
-      status || 'issued',
-      req.user?.id || null
-    ]);
+    const insertRow = async (fileUrl, fileType, docTitle) => {
+      const { rows } = await pool.query(`
+        INSERT INTO task_documents (
+          task_id, subcontract_id, doc_type, doc_number, doc_date, title, file_url, file_type, meta, status, created_by
+        )
+        VALUES (
+          $1, $2, $3, $4, COALESCE($5::date, CURRENT_DATE), $6, $7, $8, $9, $10,
+          (SELECT id FROM users WHERE id = $11)
+        )
+        RETURNING *
+      `, [
+        taskId,
+        subcontract_id || null,
+        doc_type,
+        doc_number || null,
+        doc_date || null,
+        docTitle,
+        fileUrl,
+        fileType,
+        JSON.stringify(meta),
+        status || 'issued',
+        req.user?.id || null
+      ]);
+      return rows[0];
+    };
 
-    res.status(201).json(insertRes.rows[0]);
+    if (!uploaded.length) {
+      const row = await insertRow('', 'file', baseDocTitle);
+      return res.status(201).json(row);
+    }
+
+    const inserted = [];
+    for (const file of uploaded) {
+      const cleanName = fixUtf8Filename(file.originalname);
+      const ext = path.extname(cleanName).replace('.', '').toLowerCase();
+      const fileType = ext || 'pdf';
+      const fileUrl = `/uploads/documents/${file.filename}`;
+      const rowTitle = uploaded.length > 1
+        ? (title ? `${title} (${cleanName})` : `${baseDocTitle} — ${cleanName}`)
+        : baseDocTitle;
+      const row = await insertRow(fileUrl, fileType, rowTitle);
+      inserted.push(row);
+    }
+
+    res.status(201).json(
+      inserted.length === 1
+        ? { ...inserted[0], documents: inserted }
+        : { ...inserted[0], documents: inserted, count: inserted.length }
+    );
   } catch (err) {
     console.error('Error uploading/recording document:', err);
     res.status(500).json({ error: 'Ошибка сохранения документа: ' + err.message });

@@ -1104,6 +1104,7 @@ window.hydrateCardAsyncBlocks = function(taskId) {
   if (typeof loadCardDocuments === 'function') loadCardDocuments(id);
   if (typeof loadCardChecklistForDocs === 'function') loadCardChecklistForDocs(id);
   if (typeof bindCardRoleToolbarActions === 'function') bindCardRoleToolbarActions(id);
+  if (typeof window.loadTaskProvenance === 'function') window.loadTaskProvenance(id);
   if (typeof refreshAttachmentsList === 'function') refreshAttachmentsList(id);
   if (typeof refreshRemarksList === 'function') refreshRemarksList(id);
   if (typeof window.loadSplitEconomicsSummary === 'function') window.loadSplitEconomicsSummary(id);
@@ -1411,6 +1412,10 @@ function pageCard() {
     var ph = (typeof getFieldPlaceholder === 'function') ? getFieldPlaceholder(key) : '';
 
     var isAdminOrDirector = S.user && (S.user.role === 'admin' || S.user.role === 'director');
+    var fieldIsWorker = S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
+    var provSnakeKey = String(key || '').replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+    var provAttr = fieldIsWorker ? '' : (' data-prov="task:' + eid + ':' + escHtml(provSnakeKey) + '"');
+    var provReadonlyCalcAttr = '';
     var isManuallyLocked = (S._taskEditUnlocked === false);
     var isViewLocked = isManuallyLocked || (!isAdminOrDirector && t.assignmentStatus === 'accepted' && S._taskEditUnlocked !== true);
     var canEdit = canUserEditField(S.user, key) && !isManuallyLocked;
@@ -1429,6 +1434,7 @@ function pageCard() {
           if (curAmt > 0 && curPts > 0) {
             num = Math.round(curAmt / curPts);
             displayVal = num.toLocaleString('ru-RU') + ' ₽ <span class="t3" style="font-size:.7rem">(расчет)</span>';
+            if (!fieldIsWorker) provReadonlyCalcAttr = ' data-prov-calc="' + escHtml('Авторасчёт: ' + curAmt.toLocaleString('ru-RU') + ' ₽ ÷ ' + curPts + ' ед.') + '"';
           } else {
             displayVal = '—';
           }
@@ -1461,7 +1467,7 @@ function pageCard() {
         var nowrapStyle = (key === 'address' || key === 'contact' || type === 'textarea') ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
         return '<div class="field-compact">' +
           '<div class="field-lbl">' + lbl + hintHtml + '</div>' +
-          '<div class="field-val">' +
+          '<div class="field-val"' + provAttr + provReadonlyCalcAttr + '>' +
             '<div class="field-val-locked" title="' + lockTitle + '">' +
               '<div style="flex:1;min-width:0;line-height:1.25;' + nowrapStyle + '">' + displayVal + '</div>' +
               '<span class="t3" style="font-size:.7rem;opacity:.55;flex-shrink:0;cursor:help;margin-left:4px">🔒</span>' +
@@ -1472,7 +1478,7 @@ function pageCard() {
 
       return '<div class="field-row">' +
         '<div class="field-lbl">' + lbl + hintHtml + '</div>' +
-        '<div class="field-val" style="display:flex;align-items:center;justify-content:space-between;color:var(--text);font-weight:500;padding:5px 0">' +
+        '<div class="field-val"' + provAttr + provReadonlyCalcAttr + ' style="display:flex;align-items:center;justify-content:space-between;color:var(--text);font-weight:500;padding:5px 0">' +
           '<span>' + displayVal + '</span>' +
           '<span class="t3" style="font-size:.72rem;opacity:.55;cursor:help" title="' + lockTitle + '">🔒</span>' +
         '</div>' +
@@ -1693,8 +1699,9 @@ function pageCard() {
       var curPorts = parseFloat(Object.prototype.hasOwnProperty.call(S.cardDraft, 'inOrder') ? S.cardDraft.inOrder : (t.inOrder || t.ports || t.fact)) || 0;
       var calcPrice = (curAmount > 0 && curPorts > 0) ? Math.round(curAmount / curPorts) : 0;
       var curVal = (calcPrice > 0) ? calcPrice : ((val !== '' && val != null) ? val : '');
+      var ppCalcAttr = (!fieldIsWorker && calcPrice > 0) ? (' data-prov-calc="' + escHtml('Авторасчёт: ' + curAmount.toLocaleString('ru-RU') + ' ₽ ÷ ' + curPorts + ' ед.') + '"') : '';
 
-      inp = '<div style="display:flex;gap:4px;align-items:center;width:100%">' +
+      inp = '<div style="display:flex;gap:4px;align-items:center;width:100%"' + ppCalcAttr + '>' +
         '<input type="number" name="pricePerUnit" data-key="pricePerUnit" value="' + String(curVal).replace(/"/g,'&quot;') + '" placeholder="0" style="flex:1">' +
         (calcPrice > 0 ? ('<span class="badge b-blue" style="font-size:.7rem;padding:2px 6px;white-space:nowrap" title="Автоматический расчет: ' + curAmount + ' ÷ ' + curPorts + ' портов">=(Сумма/План)</span>') : '') +
       '</div>';
@@ -1720,10 +1727,10 @@ function pageCard() {
     if (compact) {
       return '<div class="field-compact">' +
         '<div class="field-lbl">' + lbl + hintHtml + dirtyMark + '</div>' +
-        '<div class="field-val">' + inp + '</div>' +
+        '<div class="field-val"' + provAttr + '>' + inp + '</div>' +
       '</div>';
     }
-    return '<div class="field-row"><div class="field-lbl">'+lbl+hintHtml+dirtyMark+'</div><div class="field-val">'+inp+'</div></div>';
+    return '<div class="field-row"><div class="field-lbl">'+lbl+hintHtml+dirtyMark+'</div><div class="field-val"' + provAttr + '>'+inp+'</div></div>';
   }
 
   // История изменений
@@ -1875,6 +1882,7 @@ function pageCard() {
   }
 
   var isManagerOrAdmin = S.user && ['admin', 'director', 'manager', 'to_engineer'].includes(String(S.user.role||'').toLowerCase());
+  var isWorker = S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
 
   var macroStatusHtml = isManagerOrAdmin
     ? '<div style="display:flex;align-items:center;gap:6px">' +
@@ -1948,8 +1956,6 @@ function pageCard() {
         '</div>' +
       '</div>'
     : '';
-
-  var isWorker = S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
 
   var curStg = ID_STAGES[curStageNum] || ID_STAGES[0];
   var nextStepDef = curStageNum < 9 ? ID_STEPS[curStageNum] : null;
@@ -2341,7 +2347,7 @@ function pageCard() {
         '<label class="btn btn-sm btn-ghost" style="padding:2px 7px;font-size:.74rem;border:1px solid var(--border);cursor:pointer">🗺️ Схема<input type="file" multiple accept="image/*,.pdf,.dwg" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'scheme\',this.files)"></label>' +
         '<button type="button" class="btn btn-sm btn-ghost" style="padding:2px 7px;font-size:.74rem;border:1px solid #2563eb;color:#2563eb;font-weight:700;cursor:pointer" onclick="window.openSchemeEditor(\''+t.id+'\')" title="Нарисовать схему в онлайн-редакторе">✏️ Нарисовать схему</button>' +
         '<label class="btn btn-sm btn-ghost" style="padding:2px 7px;font-size:.74rem;border:1.5px solid #3b82f6;color:#1d4ed8;font-weight:700;cursor:pointer" title="Загрузить Техническое задание (ТЗ) или Смету">📑 ТЗ / Смета<input type="file" multiple accept=".pdf,.docx,.doc,.xlsx,.xls,.dwg,image/*" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'tz\',this.files)"></label>' +
-        '<label class="btn btn-sm btn-ghost" style="padding:2px 7px;font-size:.74rem;border:1px solid var(--border);cursor:pointer">📋 Чек-лист<input type="file" multiple accept="image/*,.pdf,.xlsx,.xls,.docx" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'checklist\',this.files)"></label>' +
+        '<label class="btn btn-sm btn-ghost" style="padding:2px 7px;font-size:.74rem;border:1px solid var(--border);cursor:pointer">📋 Чек-лист<input type="file" multiple accept="image/*,.pdf,.xlsx,.xls,.docx,.flw" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'checklist\',this.files)"></label>' +
         '<label class="btn btn-sm btn-primary" style="padding:2px 8px;font-size:.74rem;cursor:pointer">+ Добавить файл<input type="file" multiple accept="*/*" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'act\',this.files)"></label>' +
       '</div>' +
     '</div>' +
@@ -2874,9 +2880,9 @@ function pageCard() {
         '<div class="sec-title" style="margin:0">Акты и финансовые документы</div>' +
       '</div>' +
       '<div style="display:flex;gap:.4rem;margin-top:.8rem;flex-wrap:wrap">' +
-        '<label class="btn btn-sm btn-ghost">📄 Акт<input type="file" accept="image/*,.pdf" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'act\',this.files)"></label>' +
-        '<label class="btn btn-sm btn-ghost">🧾 Чек<input type="file" accept="image/*,.pdf" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'receipt\',this.files)"></label>' +
-        '<label class="btn btn-sm btn-ghost">📊 Excel ПИ<input type="file" accept=".xlsx,.xls" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'pi_excel\',this.files)"></label>' +
+        '<label class="btn btn-sm btn-ghost">📄 Акт<input type="file" multiple accept="image/*,.pdf,.flw" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'act\',this.files)"></label>' +
+        '<label class="btn btn-sm btn-ghost">🧾 Чек<input type="file" multiple accept="image/*,.pdf" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'receipt\',this.files)"></label>' +
+        '<label class="btn btn-sm btn-ghost">📊 Excel ПИ<input type="file" multiple accept=".xlsx,.xls" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'pi_excel\',this.files)"></label>' +
       '</div>' +
     '</div>' +
   '</div>';
@@ -3095,7 +3101,7 @@ function pageCard() {
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">' +
               '<div style="background:var(--bg);padding:8px 10px;border-radius:6px">' +
                 '<div class="t3" style="font-size:.72rem">Стоимость материалов (ТМЦ)</div>' +
-                '<div style="font-weight:700;font-size:1rem;color:var(--text);margin-top:2px">' + fmtMoney(tmcVal) + '</div>' +
+                '<div style="font-weight:700;font-size:1rem;color:var(--text);margin-top:2px"' + (isWorker ? '' : ' data-prov-calc="' + escHtml('Стоимость ТМЦ объекта: ' + fmtMoney(tmcVal)) + '"') + '>' + fmtMoney(tmcVal) + '</div>' +
               '</div>' +
               '<div style="background:var(--bg);padding:8px 10px;border-radius:6px">' +
                 '<div class="t3" style="font-size:.72rem">Статус списания ТМЦ</div>' +
@@ -3125,11 +3131,11 @@ function pageCard() {
 
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--bg);padding:8px 10px;border-radius:6px;border:1px solid var(--border);margin-top:8px;font-size:.78rem">' +
               '<div>' +
-                '<div class="t3" style="font-size:.71rem;display:flex;align-items:center;gap:4px">🛠️ <b>Статья 4 (ДОПы):</b> ' + fmtMoney(costDopsTotal) + '</div>' +
+                '<div class="t3" style="font-size:.71rem;display:flex;align-items:center;gap:4px"' + (isWorker ? '' : ' data-prov-calc="' + escHtml('ДОПы = в смету (' + fmtMoney(dopSubcontract) + ') + 3-м лицам (' + fmtMoney(dopDirect) + ')') + '"') + '>🛠️ <b>Статья 4 (ДОПы):</b> ' + fmtMoney(costDopsTotal) + '</div>' +
                 '<div style="font-size:.71rem;color:var(--text-3);margin-top:2px">В смету монтажнику: ' + fmtMoney(dopSubcontract) + ' · 3-м лицам: ' + fmtMoney(dopDirect) + '</div>' +
               '</div>' +
               '<div>' +
-                '<div class="t3" style="font-size:.71rem;display:flex;align-items:center;gap:4px">🚚 <b>Статья 5 (ТК/Транспорт):</b> ' + fmtMoney(costTransportTotal) + '</div>' +
+                '<div class="t3" style="font-size:.71rem;display:flex;align-items:center;gap:4px"' + (isWorker ? '' : ' data-prov-calc="' + escHtml('ТК/Транспорт = монтажнику (' + fmtMoney(transportSubcontract) + ') + прямо в ТК (' + fmtMoney(transportDirect) + ')') + '"') + '>🚚 <b>Статья 5 (ТК/Транспорт):</b> ' + fmtMoney(costTransportTotal) + '</div>' +
                 '<div style="font-size:.71rem;color:var(--text-3);margin-top:2px">Монтажнику: ' + fmtMoney(transportSubcontract) + ' · Прямо в ТК: ' + fmtMoney(transportDirect) + '</div>' +
               '</div>' +
             '</div>' +
@@ -3241,7 +3247,7 @@ function pageCard() {
                 '<span>📥 Вход: <b>' + fmtMoney(totalCustomerAmount) + '</b></span>' +
                 '<span>📤 Счета подрядчика: <b>' + fmtMoney(totalInvoiced) + '</b></span>' +
                 '<span>📊 Доля: <b>' + (totalCustomerAmount > 0 ? Math.round(totalInvoiced / totalCustomerAmount * 100) : 0) + '%</b></span>' +
-                '<span style="color:' + ((totalCustomerAmount - totalInvoiced) >= 0 ? 'var(--green)' : 'var(--red)') + ';font-weight:700">Ожидаемая маржа: ' + fmtMoney(totalCustomerAmount - totalInvoiced) + '</span>' +
+                '<span data-prov-calc="' + escHtml('Ожидаемая маржа = Вход (' + fmtMoney(totalCustomerAmount) + ') − Счета подрядчика (' + fmtMoney(totalInvoiced) + ')') + '" style="color:' + ((totalCustomerAmount - totalInvoiced) >= 0 ? 'var(--green)' : 'var(--red)') + ';font-weight:700">Ожидаемая маржа: ' + fmtMoney(totalCustomerAmount - totalInvoiced) + '</span>' +
               '</div>'
             ) : '';
 
@@ -3592,32 +3598,37 @@ function refreshTaskItemsList(taskId) {
         var numHtml = String(dispNum).includes('-')
           ? '<span class="badge b-blue" style="font-size:.72rem;padding:1px 5px;font-weight:700">' + escHtml(dispNum) + '</span>'
           : escHtml(dispNum);
+        var pAttrName = isWorker ? '' : (' data-prov="task_item:' + it.id + ':work_type"');
+        var pAttrQty = isWorker ? '' : (' data-prov="task_item:' + it.id + ':quantity"');
+        var pAttrPrice = isWorker ? '' : (' data-prov="task_item:' + it.id + ':price_contractor"');
+        var pAttrSupp = isWorker ? '' : (' data-prov="task_item:' + it.id + ':supplier"');
+        var pAttrSumCalc = isWorker ? '' : (' data-prov-calc="' + escHtml('Расчёт строки: ' + (qtyVal || 0) + ' × ' + unitPrice + ' ₽ = ' + fmtMoney(lineSum)) + '"');
 
         return '<tr data-item-id="' + it.id + '" style="border-bottom:1px solid var(--border);font-size:.78rem">' +
           '<td style="padding:4px 6px;text-align:center">' +
             '<input type="checkbox" class="task-item-chk" value="' + it.id + '">' +
           '</td>' +
           '<td style="padding:4px 6px;font-weight:600;color:var(--text-3);text-align:center;white-space:nowrap">' + numHtml + '</td>' +
-          '<td style="padding:4px 6px;max-width:240px">' +
+          '<td style="padding:4px 6px;max-width:240px"' + pAttrName + '>' +
             '<div style="font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + escHtml(it.work_type) + '">' + escHtml(it.work_type) + '</div>' +
             (it.demand_name && it.demand_name !== it.work_type ? ('<div style="font-size:.68rem;color:var(--text-3)" title="Исходная потребность">Потребность: ' + escHtml(it.demand_name) + '</div>') : '') +
             (it.comment ? ('<div style="font-size:.68rem;color:var(--text-2);margin-top:2px" title="Комментарий">💬 ' + escHtml(it.comment) + '</div>') : '') +
           '</td>' +
           '<td style="padding:4px 6px;white-space:nowrap">' + artCell + '</td>' +
           '<td style="padding:4px 6px;white-space:nowrap">' + manufCell + '</td>' +
-          '<td style="padding:4px 6px;white-space:nowrap">' +
+          '<td style="padding:4px 6px;white-space:nowrap"' + pAttrQty + '>' +
             '<div style="display:inline-flex;align-items:center;gap:3px">' +
               '<input type="number" min="0" step="any" class="field-input" value="' + qtyVal + '" id="item_qty_' + it.id + '"' + selectDisabled + ' style="width:58px;padding:2px 4px;font-size:.78rem;font-weight:700;text-align:right;height:24px" oninput="window.calcItemRowSum(' + it.id + ')" onchange="window.updateItemInline(\'' + escTaskId + '\', ' + it.id + ', \'quantity\', this.value)">' +
               '<span style="font-size:.72rem;color:var(--text-3)">' + escHtml(it.unit || 'шт.') + '</span>' +
             '</div>' +
           '</td>' +
-          '<td style="padding:4px 6px;white-space:nowrap">' +
+          '<td style="padding:4px 6px;white-space:nowrap"' + pAttrPrice + '>' +
             '<input type="number" min="0" step="any" class="field-input" value="' + unitPrice + '" id="item_price_' + it.id + '"' + selectDisabled + ' style="width:72px;padding:2px 4px;font-size:.78rem;text-align:right;height:24px" oninput="window.calcItemRowSum(' + it.id + ')" onchange="window.updateItemInline(\'' + escTaskId + '\', ' + it.id + ', \'price\', this.value)">' +
           '</td>' +
           '<td style="padding:4px 6px;white-space:nowrap">' +
-            '<span id="item_sum_' + it.id + '" style="font-weight:700;color:var(--text)">' + fmtMoney(lineSum) + '</span>' +
+            '<span id="item_sum_' + it.id + '"' + pAttrSumCalc + ' style="font-weight:700;color:var(--text)">' + fmtMoney(lineSum) + '</span>' +
           '</td>' +
-          '<td style="padding:4px 6px;min-width:140px">' +
+          '<td style="padding:4px 6px;min-width:140px"' + pAttrSupp + '>' +
             '<div>' + sourceBadge + '</div>' +
             '<select class="select" id="item_supplier_' + it.id + '"' + selectDisabled + ' aria-label="Поставщик / склад">' +
               suppOptions +
@@ -4023,15 +4034,29 @@ window.updateTotalWithDelivery = function() {
   var tmc = window._cardItemsTotal || 0;
   var del = window._cardDeliveryCost || 0;
   var tot = tmc + del;
+  var itemsCnt = Array.isArray(window._currentTaskItems) ? window._currentTaskItems.length : 0;
   var contEl = document.getElementById('cardSummaryCont');
-  if (contEl) contEl.textContent = fmtMoney(tmc);
+  if (contEl) {
+    contEl.textContent = fmtMoney(tmc);
+    contEl.setAttribute('data-prov-calc', 'Сумма по ' + itemsCnt + ' поз. спецификации = ' + fmtMoney(tmc));
+  }
   var delEl = document.getElementById('cardSummaryDelivery');
-  if (delEl) delEl.textContent = fmtMoney(del);
+  if (delEl) {
+    delEl.textContent = fmtMoney(del);
+    delEl.setAttribute('data-prov-calc', 'Сумма стоимости доставок по отгрузкам и позициям = ' + fmtMoney(del));
+  }
   var el = document.getElementById('cardSummaryTotalWithDelivery');
-  if (el) el.textContent = fmtMoney(tot);
+  if (el) {
+    el.textContent = fmtMoney(tot);
+    el.setAttribute('data-prov-calc', 'ИТОГО = ТМЦ (' + fmtMoney(tmc) + ') + Доставка (' + fmtMoney(del) + ')');
+  }
   var footEl = document.getElementById('cardFooterTotalAmount');
   if (footEl && !window._activeSourceFilter && !window._activeDeliveryFilter) {
     footEl.textContent = fmtMoney(tot);
+    footEl.setAttribute('data-prov-calc', 'ИТОГО = ТМЦ (' + fmtMoney(tmc) + ') + Доставка (' + fmtMoney(del) + ')');
+  }
+  if (typeof window.applyProvenanceMarkers === 'function' && typeof S !== 'undefined' && S.cardId) {
+    window.applyProvenanceMarkers(S.cardId);
   }
 };
 
@@ -4143,7 +4168,10 @@ function updateItemsSummary(taskId, items) {
   var marginPct = totalCust > 0 ? Math.round((margin / totalCust) * 100) : 0;
 
   var custEl = document.getElementById('cardSummaryCust');
-  if (custEl) custEl.textContent = fmtMoney(totalCust);
+  if (custEl) {
+    custEl.textContent = fmtMoney(totalCust);
+    custEl.setAttribute('data-prov-calc', 'Сумма для Заказчика по позициям спецификации = ' + fmtMoney(totalCust));
+  }
 
   var contEl = document.getElementById('cardSummaryCont');
   if (contEl) contEl.textContent = fmtMoney(totalCont);
@@ -4152,6 +4180,10 @@ function updateItemsSummary(taskId, items) {
   if (marginEl) {
     marginEl.textContent = fmtMoney(margin) + ' (' + marginPct + '%)';
     marginEl.style.color = margin >= 0 ? 'var(--green)' : 'var(--red)';
+    marginEl.setAttribute('data-prov-calc', 'Маржа ТМЦ = Заказчик (' + fmtMoney(totalCust) + ') − Себестоимость (' + fmtMoney(totalCont) + ')');
+  }
+  if (typeof window.applyProvenanceMarkers === 'function') {
+    window.applyProvenanceMarkers(taskId);
   }
 
   // Обновляем селект способов доставки
@@ -4436,13 +4468,13 @@ window.loadCardShipments = function(taskId) {
         }
 
         return '<tr style="border-bottom:1px solid var(--border);font-size:.78rem">' +
-          '<td style="padding:5px 6px;font-weight:700;color:var(--text)">' + escHtml(s.shipment_number) + '</td>' +
-          '<td style="padding:5px 6px;font-family:monospace;font-size:.75rem">' + waybillStr + '</td>' +
-          '<td style="padding:5px 6px;white-space:nowrap">' + escHtml(dateStr) + '</td>' +
-          '<td style="padding:5px 6px">' + carrierStr + '</td>' +
-          '<td style="padding:5px 6px;white-space:nowrap">' + statusBadge + '</td>' +
-          (!isWorker ? '<td style="padding:5px 6px;text-align:right;font-weight:600">' + itemsSumStr + '</td>' : '') +
-          (!isWorker ? '<td style="padding:5px 6px;text-align:right;color:var(--text-2)">' + delivSumStr + '</td>' : '') +
+          '<td style="padding:5px 6px;font-weight:700;color:var(--text)"' + (isWorker ? '' : ' data-prov="shipment:' + s.id + ':shipment_number"') + '>' + escHtml(s.shipment_number) + '</td>' +
+          '<td style="padding:5px 6px;font-family:monospace;font-size:.75rem"' + (isWorker ? '' : ' data-prov="shipment:' + s.id + ':waybill_number"') + '>' + waybillStr + '</td>' +
+          '<td style="padding:5px 6px;white-space:nowrap"' + (isWorker ? '' : ' data-prov="shipment:' + s.id + ':shipment_date"') + '>' + escHtml(dateStr) + '</td>' +
+          '<td style="padding:5px 6px"' + (isWorker ? '' : ' data-prov="shipment:' + s.id + ':carrier"') + '>' + carrierStr + '</td>' +
+          '<td style="padding:5px 6px;white-space:nowrap"' + (isWorker ? '' : ' data-prov="shipment:' + s.id + ':status"') + '>' + statusBadge + '</td>' +
+          (!isWorker ? '<td style="padding:5px 6px;text-align:right;font-weight:600" data-prov-calc="' + escHtml('Сумма по позициям отгрузки (' + (s.items_count || 0) + ' поз.) = ' + itemsSumStr) + '">' + itemsSumStr + '</td>' : '') +
+          (!isWorker ? '<td style="padding:5px 6px;text-align:right;color:var(--text-2)" data-prov="shipment:' + s.id + ':delivery_cost">' + delivSumStr + '</td>' : '') +
           '<td style="padding:5px 6px;font-size:.74rem;color:var(--text-2)">' + whoStr + '</td>' +
           '<td style="padding:5px 6px;text-align:center;font-weight:600">' + (s.items_count || 0) + '</td>' +
           '<td style="padding:5px 6px;text-align:right;white-space:nowrap">' + actionsHtml + '</td>' +
@@ -4503,6 +4535,9 @@ window.loadCardShipments = function(taskId) {
           window.adminRollbackShipment(taskId, sId);
         });
       });
+      if (typeof window.loadTaskProvenance === 'function') {
+        window.loadTaskProvenance(taskId, true);
+      }
     })
     .catch(function(err) {
       container.innerHTML = '<div style="padding:8px;color:var(--red);font-size:.8rem">Ошибка загрузки отгрузок: ' + (err.message || err) + '</div>';
@@ -6059,7 +6094,8 @@ function handleAttachmentUpload(taskId, type, files) {
   var el = document.getElementById('attachmentsList');
   if (el) el.innerHTML = '<span class="t3" style="color:var(--orange-dark);font-weight:600">⏳ Загрузка файлов на сервер...</span>';
   uploadAttachments(taskId, type, files).then(function() {
-    showToast('✓ Файл успешно прикреплен к заявке', 'success');
+    var msg = files.length > 1 ? ('✓ Успешно прикреплено файлов: ' + files.length) : '✓ Файл успешно прикреплен к заявке';
+    showToast(msg, 'success');
     refreshAttachmentsList(taskId);
   }).catch(function(err) {
     showToast('Ошибка загрузки файла: ' + (err.message || err), 'error');
@@ -7070,6 +7106,9 @@ function saveCard(silent) {
       }
       if (S.cardTab === 'history' && window.refreshCardHistory) {
         window.refreshCardHistory(t.id);
+      }
+      if (typeof window.loadTaskProvenance === 'function') {
+        window.loadTaskProvenance(t.id, true);
       }
     })
     .catch(function(e){
@@ -10339,8 +10378,8 @@ function openUploadTaskDocModal(taskId) {
           </div>
 
           <div style="margin-bottom:12px;background:#f8fafc;padding:10px 12px;border-radius:8px;border:1.5px dashed var(--border)">
-            <label style="display:block;font-size:.75rem;font-weight:700;color:var(--text);margin-bottom:4px">📎 Прикрепить скан / файл (PDF, DOCX, JPG, PNG)</label>
-            <input type="file" id="upt_file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" style="font-size:.82rem">
+            <label style="display:block;font-size:.75rem;font-weight:700;color:var(--text);margin-bottom:4px">📎 Прикрепить скан / файлы (PDF, DOCX, XLS, JPG, PNG, FLW — можно несколько)</label>
+            <input type="file" id="upt_file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.flw,.zip,.rar,.7z" style="font-size:.82rem">
             <div style="font-size:.72rem;color:var(--text-3);margin-top:4px">Можно учесть документ и без файла (например, когда счет отправлен по ЭДО или в мессенджере).</div>
           </div>
         </div>
@@ -10377,8 +10416,10 @@ function saveUploadTaskDoc(taskId) {
   if (title) fd.append('title', title);
   if (comment) fd.append('comment', comment);
   if (subId) fd.append('subcontract_id', subId);
-  if (fileInput && fileInput.files && fileInput.files[0]) {
-    fd.append('file', fileInput.files[0]);
+  if (fileInput && fileInput.files && fileInput.files.length) {
+    for (var fi = 0; fi < fileInput.files.length; fi++) {
+      fd.append('files', fileInput.files[fi]);
+    }
   }
 
   var btn = document.getElementById('upt_save_btn');
@@ -10392,7 +10433,10 @@ function saveUploadTaskDoc(taskId) {
     if (res && res.error) throw new Error(res.error);
     var modal = document.getElementById('_upload_doc_modal');
     if (modal) modal.remove();
-    if (typeof showToast === 'function') showToast('✅ Документ сохранен в реестре!', 'success');
+    var savedCount = (res && Array.isArray(res.documents)) ? res.documents.length : 1;
+    if (typeof showToast === 'function') {
+      showToast(savedCount > 1 ? ('✅ Сохранено документов: ' + savedCount) : '✅ Документ сохранен в реестре!', 'success');
+    }
     loadCardDocuments(taskId);
   })
   .catch(function(err) {
@@ -11220,7 +11264,7 @@ function renderTaskChatComponent(taskId, isDrawer) {
     '<div id="taskChatPendingAttachments_' + source + '" class="task-chat-pending-bar" style="display:none"></div>' +
     '<div class="task-chat-input-bar">' +
       '<button type="button" class="btn btn-sm btn-ghost" onclick="triggerTaskChatUpload(\'' + source + '\')" title="Прикрепить файл или фото" style="padding:6px 10px;font-size:1rem">📎</button>' +
-      '<input type="file" id="taskChatFileInput_' + source + '" style="display:none" onchange="handleTaskChatFileUpload(event, \'' + id + '\', \'' + source + '\')">' +
+      '<input type="file" id="taskChatFileInput_' + source + '" multiple style="display:none" onchange="handleTaskChatFileUpload(event, \'' + id + '\', \'' + source + '\')">' +
       '<input type="text" id="taskChatInput_' + source + '" class="input" placeholder="Напишите сообщение... (Enter для отправки)" onkeydown="if(event.key===\'Enter\') sendTaskChatMessage(\'' + id + '\', \'' + source + '\')" style="flex:1;font-size:.85rem;padding:7px 10px">' +
       '<button type="button" class="btn btn-sm btn-primary" onclick="sendTaskChatMessage(\'' + id + '\', \'' + source + '\')" style="padding:6px 12px;font-weight:600">Отправить ➔</button>' +
     '</div>' +
@@ -11455,15 +11499,18 @@ function triggerTaskChatUpload(source) {
 window.triggerTaskChatUpload = triggerTaskChatUpload;
 
 function handleTaskChatFileUpload(event, taskId, source) {
-  var file = event.target.files && event.target.files[0];
-  if (!file) return;
+  var files = event.target.files;
+  if (!files || !files.length) return;
   if (!S.taskChatRoom || !S.taskChatRoom.id) {
     alert('Чат еще загружается, попробуйте через секунду');
+    event.target.value = '';
     return;
   }
 
   var formData = new FormData();
-  formData.append('file', file);
+  for (var i = 0; i < files.length; i++) {
+    formData.append('files', files[i]);
+  }
 
   var uploadBtn = event.target.previousElementSibling;
   var origHtml = uploadBtn ? uploadBtn.innerHTML : '📎';
@@ -11480,7 +11527,11 @@ function handleTaskChatFileUpload(event, taskId, source) {
     body: formData
   })
   .then(function(r) {
-    if (!r.ok) throw new Error('Ошибка сервера при загрузке: ' + r.status);
+    if (!r.ok) {
+      return r.json().catch(function() { return { error: 'Ошибка сервера при загрузке: ' + r.status }; }).then(function(err) {
+        throw new Error((err && err.error) ? err.error : ('Ошибка сервера при загрузке: ' + r.status));
+      });
+    }
     return r.json();
   })
   .then(function(res) {
@@ -11491,11 +11542,16 @@ function handleTaskChatFileUpload(event, taskId, source) {
     event.target.value = '';
 
     S.taskChatPendingAttachments = S.taskChatPendingAttachments || [];
-    S.taskChatPendingAttachments.push({
-      url: res.url,
-      name: res.name || file.name,
-      size: res.size || file.size,
-      type: res.type || file.type
+    var items = (res && Array.isArray(res.files) && res.files.length) ? res.files : [res];
+    items.forEach(function(item, idx) {
+      if (!item || !item.url) return;
+      var fallbackFile = files[idx] || files[0];
+      S.taskChatPendingAttachments.push({
+        url: item.url,
+        name: item.name || (fallbackFile ? fallbackFile.name : 'Файл'),
+        size: item.size || (fallbackFile ? fallbackFile.size : 0),
+        type: item.type || (fallbackFile ? fallbackFile.type : '')
+      });
     });
 
     renderTaskChatPendingAttachments('tab');
@@ -11506,6 +11562,7 @@ function handleTaskChatFileUpload(event, taskId, source) {
       uploadBtn.innerHTML = origHtml;
       uploadBtn.disabled = false;
     }
+    event.target.value = '';
     alert('Не удалось прикрепить файл: ' + err.message);
   });
 }

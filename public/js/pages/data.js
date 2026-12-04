@@ -586,6 +586,7 @@ function parseDate(v) {
         var taskObj = {
           id: num, 
           sheet: shName,
+          _excelRow: excelRowIdx + 1,
           title: num + (addr ? ' — ' + addr.slice(0, 80) : ''),
           region: strVal(row[colMap['Регион']]).split(/[\s,\n]/)[0].trim(),
           address: addr,

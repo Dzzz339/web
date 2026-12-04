@@ -187,6 +187,30 @@ export async function initDB() {
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_tasks_import_batch ON tasks(import_batch_id)`);
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS field_provenance (
+      id BIGSERIAL PRIMARY KEY,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      task_id TEXT,
+      field_key TEXT NOT NULL,
+      source_type TEXT NOT NULL,
+      source_label TEXT,
+      source_file TEXT,
+      source_sheet TEXT,
+      source_row INTEGER,
+      source_col TEXT,
+      actor_id INTEGER,
+      actor_name TEXT,
+      prev_value TEXT,
+      new_value TEXT,
+      note TEXT,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_field_provenance_entity ON field_provenance(entity_type, entity_id, field_key, created_at DESC)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_field_provenance_task ON field_provenance(task_id, created_at ASC)`);
+
+  await pool.query(`
     INSERT INTO import_meta (id) VALUES (1) ON CONFLICT (id) DO NOTHING
   `);
 

@@ -4,6 +4,7 @@ import { authenticateToken, requireRole } from '../middleware/auth.js';
 import { computeStats, buildChainsFromRows, rowToTask, safeDate } from '../services/helpers.js';
 import { cleanData, getInitialStage } from '../services/pipeline.js';
 import { runBackgroundGeocoding } from '../services/geoWorker.js';
+import { recordTaskFieldDiff } from '../services/provenanceService.js';
 
 const router = express.Router();
 
@@ -215,8 +216,9 @@ router.post('/excel/import-rows', authenticateToken, requireRole('admin', 'direc
       await client.query('BEGIN');
 
       let currentBatchId = batchId;
+      const batchActorName = req.user?.fullName || req.user?.username || 'Администратор';
       if (isFirst || !currentBatchId) {
-        const authorName = req.user?.fullName || req.user?.username || 'Администратор';
+        const authorName = batchActorName;
 
         const { rows: bRows } = await client.query(`
           INSERT INTO import_batches (file_name, user_name, total_rows, imported_at, status)
@@ -269,7 +271,10 @@ router.post('/excel/import-rows', authenticateToken, requireRole('admin', 'direc
           if (!resolvedOwnCompanyId) resolvedOwnCompanyId = 2; // ООО «К10»
         }
 
-        await client.query(`
+        const { rows: prevTaskRows } = await client.query('SELECT * FROM tasks WHERE id = $1', [t.id]);
+        const prevTaskForProv = prevTaskRows[0] || null;
+
+        const upsertRes = await client.query(`
           INSERT INTO tasks (
             id, sheet, region, address, work_type, tip_obj, gosb, vsp,
             date_zayavki, deadline, date_vnesen, manager, contact, contractor,
@@ -360,6 +365,7 @@ router.post('/excel/import-rows', authenticateToken, requireRole('admin', 'direc
             comment       = tasks.comment,
             distributed_at= tasks.distributed_at,
             history       = tasks.history
+          RETURNING *
         `, [
           t.id, t.sheet, t.region, t.address, t.workType, t.tipObj, t.gosb, t.vsp,
           safeDate(t.dateZayavki), safeDate(t.deadline), safeDate(t.currentDate), t.manager, t.contact, t.contractor,
@@ -379,6 +385,21 @@ router.post('/excel/import-rows', authenticateToken, requireRole('admin', 'direc
           (t.status === 'done' || t.status === 'paid') ? (t.status === 'paid' ? 'paid' : 'accepted') : ((t.contractor && String(t.contractor).trim()) ? 'assigned' : 'new'),
           (t.status === 'done' || t.status === 'paid') ? (t.status === 'paid' ? 8 : 7) : ((t.contractor && String(t.contractor).trim()) ? 1 : 0)
         ]);
+
+        if (upsertRes.rows[0]) {
+          await recordTaskFieldDiff(client, {
+            taskId: t.id,
+            prevTask: prevTaskForProv,
+            nextTask: upsertRes.rows[0],
+            actorId: req.user?.id || null,
+            actorName: batchActorName,
+            sourceType: 'excel_import',
+            sourceLabel: 'Импорт Excel',
+            sourceFile: name || 'Реестр.xlsx',
+            sourceSheet: t.sheet || null,
+            sourceRow: (t._excelRow && Number.isFinite(Number(t._excelRow))) ? Number(t._excelRow) : null
+          });
+        }
 
         if (Array.isArray(t.items) && t.items.length > 0) {
           await client.query('DELETE FROM task_items WHERE task_id = $1', [t.id]);

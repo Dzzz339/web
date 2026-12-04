@@ -29,8 +29,11 @@ export function fixUtf8Filename(name) {
 const ALLOWED_EXTENSIONS = new Set([
   '.jpg', '.jpeg', '.png', '.webp', '.gif',
   '.pdf', '.doc', '.docx', '.xls', '.xlsx',
-  '.txt', '.csv', '.zip', '.rar', '.7z'
+  '.txt', '.csv', '.zip', '.rar', '.7z',
+  '.flw'
 ]);
+
+export const MAX_UPLOAD_FILES = 50;
 
 const DANGEROUS_EXTENSIONS = new Set([
   '.html', '.htm', '.svg', '.xml', '.xhtml',
@@ -58,16 +61,20 @@ export const uploadAttachment = multer({
     const ext = (path.extname(file.originalname) || '').toLowerCase();
 
     if (DANGEROUS_EXTENSIONS.has(ext)) {
-      return cb(new Error(`Загрузка файлов с расширением «${ext}» запрещена из соображений безопасности`));
+      const err = new Error(`Загрузка файлов с расширением «${ext}» запрещена из соображений безопасности`);
+      err.status = 400;
+      return cb(err);
     }
 
     if (!ALLOWED_EXTENSIONS.has(ext)) {
-      return cb(new Error(`Недопустимый формат файла «${ext || 'без расширения'}». Разрешены: фото/сканы (JPG, PNG, WEBP, GIF), документы (PDF, DOC/DOCX, XLS/XLSX, TXT, CSV) и архивы (ZIP, RAR, 7Z)`));
+      const err = new Error(`Недопустимый формат файла «${ext || 'без расширения'}». Разрешены: фото/сканы (JPG, PNG, WEBP, GIF), документы (PDF, DOC/DOCX, XLS/XLSX, TXT, CSV), архивы (ZIP, RAR, 7Z) и тесты Fluke (FLW)`);
+      err.status = 400;
+      return cb(err);
     }
 
     cb(null, true);
   },
-  limits: { fileSize: 15 * 1024 * 1024 }
+  limits: { fileSize: 100 * 1024 * 1024 }
 });
 
 export const upload = uploadAttachment;

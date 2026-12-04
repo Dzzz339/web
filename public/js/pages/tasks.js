@@ -1963,7 +1963,7 @@ function pageTasks() {
             statBox('В пути / отправлено', fmtN(cntSupplyShipped), 'отгружено со склада', 'var(--blue)') +
             statBox('Ожидает отгрузки', fmtN(cntSupplyPending), 'в сборке / под заказ', 'var(--orange)') +
             statBox('Заказов подписано', fmtN(cntSupplierSigned), 'из ' + filtered.length + ' заявок', null) +
-            statBox('Стоимость ТМЦ', fmtMoney(sumTmc), 'по спецификациям', null) +
+            (!isWorker ? '<div data-prov-calc="' + escHtml('Стоимость ТМЦ = сумма по спецификациям (' + filtered.length + ' заявок) = ' + fmtMoney(sumTmc)) + '">' + statBox('Стоимость ТМЦ', fmtMoney(sumTmc), 'по спецификациям', null) + '</div>' : statBox('Стоимость ТМЦ', fmtMoney(sumTmc), 'по спецификациям', null)) +
           '</div>' +
           '<div style="margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0;display:flex;align-items:center;gap:12px;font-size:.76rem;color:var(--text-3)">' +
             '<span>Обеспеченность объектов ТМЦ: <b>' + suppPct + '%</b></span>' +
@@ -2011,11 +2011,11 @@ function pageTasks() {
           '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">' +
             statBox('Заявок в учете', fmtN(filtered.length), 'всего в реестре', 'var(--orange)') +
             statBox('Выставлено счетов', fmtN(cntFinInvoice), 'в т.ч. через ЭДО', 'var(--blue)') +
-            statBox('Оплачено Заказчиком', fmtMoney(sumPaid), finPaidPct + '% от контрактов', 'var(--green)') +
-            statBox('Дебиторка Заказчика', fmtMoney(sumPending), 'остаток к оплате', 'var(--orange)') +
+            '<div data-prov-calc="' + escHtml('Оплачено Заказчиком по ' + filtered.length + ' заявкам = ' + fmtMoney(sumPaid)) + '">' + statBox('Оплачено Заказчиком', fmtMoney(sumPaid), finPaidPct + '% от контрактов', 'var(--green)') + '</div>' +
+            '<div data-prov-calc="' + escHtml('Дебиторка = Сумма договоров − Оплачено = ' + fmtMoney(sumPending)) + '">' + statBox('Дебиторка Заказчика', fmtMoney(sumPending), 'остаток к оплате', 'var(--orange)') + '</div>' +
             statBox('Выплачено подряду', fmtMoney(sumContPaid), 'из ' + fmtMoneyShort(sumContAll), null) +
             statBox('Долг подрядчикам', fmtMoney(sumContPending), 'к выплате', 'var(--orange)') +
-            statBox('Операционная маржа', fmtMoney(sumMargin), marginPct + '% от выручки', 'var(--green)') +
+            '<div data-prov-calc="' + escHtml('Операционная маржа = Выручка − Затраты = ' + fmtMoney(sumMargin) + ' (' + marginPct + '%)') + '">' + statBox('Операционная маржа', fmtMoney(sumMargin), marginPct + '% от выручки', 'var(--green)') + '</div>' +
           '</div>' +
           '<div style="margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0;display:flex;align-items:center;gap:12px;font-size:.76rem;color:var(--text-3)">' +
             '<span>Поступление оплат от Заказчика: <b>' + finPaidPct + '%</b></span>' +
@@ -2122,12 +2122,12 @@ function pageTasks() {
         var s0 = subs[0];
         var cNum0 = s0.contract_number ? ('<div style="font-size:.7rem;color:var(--text-3);margin-top:2px">дог. № <b>' + escHtml(s0.contract_number) + '</b></div>') : '<div class="t3" style="font-size:.7rem;margin-top:2px">рамочный договор не указан</div>';
         colContractor = '<td style="vertical-align:top;max-width:210px">' +
-          '<div style="font-weight:600;font-size:.82rem;color:var(--text)">' + escHtml(s0.contractor_name || 'Подрядчик') + '</div>' +
+          '<div' + (!isWorker ? ' data-prov="task:' + escHtml(String(t.id)) + ':contractor"' : '') + ' style="font-weight:600;font-size:.82rem;color:var(--text)">' + escHtml(s0.contractor_name || 'Подрядчик') + '</div>' +
           cNum0 +
         '</td>';
       } else if (t.contractor && String(t.contractor).trim()) {
         colContractor = '<td style="vertical-align:top;max-width:210px">' +
-          '<div style="font-weight:600;font-size:.82rem;color:var(--text)">' + escHtml(t.contractor) + '</div>' +
+          '<div' + (!isWorker ? ' data-prov="task:' + escHtml(String(t.id)) + ':contractor"' : '') + ' style="font-weight:600;font-size:.82rem;color:var(--text)">' + escHtml(t.contractor) + '</div>' +
           (t.contract_number || t.contractorContractNumber ? ('<div style="font-size:.7rem;color:var(--text-3);margin-top:2px">дог. № <b>' + escHtml(t.contract_number || t.contractorContractNumber) + '</b></div>') : '') +
         '</td>';
       } else {
@@ -2244,7 +2244,7 @@ function pageTasks() {
             ? ('<div style="font-weight:600;color:var(--text)">По отгрузкам (' + sv.shipmentsTotal + ')</div>')
             : '<div class="t3">—</div>');
       var supplierSubHtml = sv.tmcSum > 0
-        ? ('<div style="font-size:.73rem;color:var(--blue);font-weight:600;margin-top:2px">ТМЦ: ' + fmtMoney(sv.tmcSum) + '</div>')
+        ? ('<div' + (isWorker ? '' : (' data-prov-calc="' + escHtml('ТМЦ по спеке / отгрузкам заявки ' + t.id + ' = ' + fmtMoney(sv.tmcSum)) + '"')) + ' style="font-size:.73rem;color:var(--blue);font-weight:600;margin-top:2px">ТМЦ: ' + fmtMoney(sv.tmcSum) + '</div>')
         : (Number(t.tmcItemsCount) > 0
             ? ('<div style="font-size:.72rem;color:var(--text-3)">Позиций ТМЦ: ' + t.tmcItemsCount + '</div>')
             : '<div style="font-size:.72rem;color:var(--text-3)">Спека не заполнена</div>');
@@ -2385,7 +2385,7 @@ function pageTasks() {
       reschedIndicator = '<div style="margin-top:2px"><span class="badge b-red" style="font-size:.65rem;padding:1px 5px" title="Перенос дедлайна отклонён Заказчиком">✕ Перенос отклонён</span></div>';
     }
     var postponeBtn = '<button type="button" class="btn-link" onclick="openQuickDeadlinePostponeModal(\'' + tid + '\')" title="Календарное планирование: быстрый перенос дедлайна с обоснованием" style="font-size:.68rem;color:var(--text-3);display:block;margin-top:2px;padding:0;text-decoration:none">⏱️ Перенос срока</button>';
-    var dlHtml = (dlDate ? ('<div style="font-weight:600;color:var(--text)">' + dlDate + '</div>' + riskBadge) : riskBadge) + reschedIndicator + postponeBtn;
+    var dlHtml = (dlDate ? ('<div' + (isWorker ? '' : (' data-prov="task:' + tid + ':deadline"')) + ' style="font-weight:600;color:var(--text)">' + dlDate + '</div>' + riskBadge) : riskBadge) + reschedIndicator + postponeBtn;
     var colDeadline = '<td style="vertical-align:top;white-space:nowrap;font-size:.8rem">' + dlHtml + '</td>';
 
     // 4. Адрес объекта (компактно с картой и замером км)
@@ -2394,7 +2394,7 @@ function pageTasks() {
     var mapIconHtml = '<button type="button" class="btn-link" onclick="openQuickRouteMapModal(\'' + tid + '\')" title="Маршрут на карте, навигатор и километраж" style="font-size:.76rem;text-decoration:none;padding:0 3px;margin-left:4px;vertical-align:middle">🗺️' + (realKm ? (' <span style="font-size:.68rem;color:var(--blue);font-weight:700">' + realKm + ' км</span>') : '') + '</button>';
     var colAddress = '<td style="vertical-align:top;max-width:190px">' +
       '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:4px">' +
-        '<div style="font-weight:600;color:var(--text);line-height:1.25;font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + escHtml(addrText) + '">' +
+        '<div' + (isWorker ? '' : (' data-prov="task:' + tid + ':address"')) + ' style="font-weight:600;color:var(--text);line-height:1.25;font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + escHtml(addrText) + '">' +
           highlight(addrText, q) +
         '</div>' +
         mapIconHtml +
@@ -2416,7 +2416,7 @@ function pageTasks() {
     }
 
     var colWork = '<td style="vertical-align:top;max-width:115px">' +
-      '<span class="badge b-gray" style="font-size:.74rem;font-weight:600;display:inline-block;max-width:115px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + escHtml(wt) + '">' + escHtml(wt) + '</span>' +
+      '<span class="badge b-gray"' + (isWorker ? '' : (' data-prov="task:' + tid + ':work_type"')) + ' style="font-size:.74rem;font-weight:600;display:inline-block;max-width:115px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + escHtml(wt) + '">' + escHtml(wt) + '</span>' +
       techLinkHtml +
     '</td>';
 
@@ -2424,19 +2424,22 @@ function pageTasks() {
     var factPorts = t.fact !== null && t.fact !== undefined && t.fact !== '' ? Number(t.fact) : null;
     var inOrderPorts = Number(t.inOrder || 0);
     var colQty = '<td style="vertical-align:top;white-space:nowrap;font-weight:700;font-size:.82rem">' +
-      (factPorts === null ? '—' : factPorts) + ' / ' + inOrderPorts + ' <span class="t3" style="font-size:.68rem;font-weight:normal">п.</span>' +
+      '<span' + (isWorker ? '' : (' data-prov="task:' + tid + ':fact"')) + '>' + (factPorts === null ? '—' : factPorts) + '</span> / <span' + (isWorker ? '' : (' data-prov="task:' + tid + ':in_order"')) + '>' + inOrderPorts + '</span> <span class="t3" style="font-size:.68rem;font-weight:normal">п.</span>' +
     '</td>';
 
     // 7. Подрядчик / Исполнитель, ПМ и быстрый входной контроль («Принять» / «На доработку»)
     var pmBadge = t.assignee
       ? '<div class="t3" style="font-size:.7rem;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-2)" title="Проект-менеджер (ПМ): ' + escHtml(t.assignee) + '">👔 ПМ: ' + highlight(t.assignee, q) + '</div>'
       : '';
-    var quickTriageBtns = '<div style="display:flex;gap:3px;margin-top:3px">' +
-      '<button type="button" class="btn btn-xs" style="background:#22c55e;color:#fff;border:none;border-radius:4px;padding:2px 5px;font-size:.67rem;font-weight:700" onclick="quickAcceptTask(\'' + tid + '\')" title="Входной контроль: принять заявку в работу">✓ Принять</button>' +
-      '<button type="button" class="btn btn-xs" style="background:#ef4444;color:#fff;border:none;border-radius:4px;padding:2px 5px;font-size:.67rem;font-weight:700" onclick="quickRejectTask(\'' + tid + '\')" title="Отклонить заявку на доработку">✕ На доработку</button>' +
-    '</div>';
-    var colContr = '<td style="vertical-align:top;max-width:130px">' +
-      '<button class="btn-link" style="text-align:left;max-width:130px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem" onclick="openContractorPicker(\'' + tid + '\')" title="' + escHtml(t.contractor || 'Назначить подрядчика') + '">' +
+    var isClosedForTriage = (effStatus === 'done' || effStatus === 'cancelled' || effStatus === 'paid' || t.status === 'done' || t.status === 'cancelled' || t.status === 'paid');
+    var quickTriageBtns = (!isWorker && !isClosedForTriage)
+      ? ('<div class="task-triage-actions">' +
+          '<button type="button" class="btn btn-xs task-triage-btn task-triage-btn-accept" onclick="quickAcceptTask(\'' + tid + '\')" title="Входной контроль: принять заявку в работу">✓ Принять</button>' +
+          '<button type="button" class="btn btn-xs task-triage-btn task-triage-btn-reject" onclick="quickRejectTask(\'' + tid + '\')" title="Отклонить заявку на доработку">✕ Доработка</button>' +
+        '</div>')
+      : '';
+    var colContr = '<td style="vertical-align:top;width:160px;max-width:160px">' +
+      '<button class="btn-link"' + (isWorker ? '' : (' data-prov="task:' + tid + ':contractor"')) + ' style="text-align:left;max-width:152px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem" onclick="openContractorPicker(\'' + tid + '\')" title="' + escHtml(t.contractor || 'Назначить подрядчика') + '">' +
         (t.contractor ? ('👤 ' + escHtml(t.contractor)) : '<span class="t3" style="border-bottom:1px dashed var(--orange);color:var(--orange)">+ Назначить</span>') +
       '</button>' +
       pmBadge +
@@ -2457,7 +2460,7 @@ function pageTasks() {
         console.warn('renderQuickTaskTariffBadge error:', badgeErr);
       }
       colPrice = '<td style="vertical-align:top;white-space:nowrap;color:var(--text-2);font-size:.8rem">' +
-        (fin.unitPrice > 0 ? (fmtMoney(fin.unitPrice) + '<span class="t3" style="font-size:.68rem">/ед</span>') : '<span class="t3">—</span>') +
+        '<span' + (isWorker ? '' : (' data-prov="task:' + tid + ':price_per_unit"')) + '>' + (fin.unitPrice > 0 ? (fmtMoney(fin.unitPrice) + '<span class="t3" style="font-size:.68rem">/ед</span>') : '<span class="t3">—</span>') + '</span>' +
         tariffBadge +
       '</td>';
       var roadLine = '';
@@ -2475,7 +2478,7 @@ function pageTasks() {
       colTotal = '<td style="vertical-align:top;white-space:nowrap">' +
         (isChildSplit && fin.total === 0
           ? '<div style="color:var(--text-3);font-size:.76rem" title="Выручка от Заказчика учитывается в основной заявке ' + escHtml(t.parentTaskId || t.parent_task_id) + '">— <span style="font-size:.68rem">(в осн. заявке)</span></div>'
-          : '<div style="font-weight:700;color:var(--blue);font-size:.84rem">' + fmtMoney(fin.total) + '</div>') +
+          : '<div' + (isWorker ? '' : (' data-prov="task:' + tid + ':amount"')) + ' style="font-weight:700;color:var(--blue);font-size:.84rem">' + fmtMoney(fin.total) + '</div>') +
         roadLine +
       '</td>';
     } else if (appMode === 'contractor') {
@@ -2635,7 +2638,7 @@ function pageTasks() {
             '<th style="width:190px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'address\')" title="Сортировать по адресу">Адрес / Карта' + taskSortIndicator('address') + '</th>' +
             '<th style="width:105px">Что делать</th>' +
             '<th style="width:85px">Сколько</th>' +
-            '<th style="width:130px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'contractor\')" title="Сортировать по подрядчику">Исполнитель / ПМ' + taskSortIndicator('contractor') + '</th>' +
+            '<th style="width:160px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'contractor\')" title="Сортировать по подрядчику">Исполнитель / ПМ' + taskSortIndicator('contractor') + '</th>' +
             (function() {
               if (appMode === 'customer') return '<th style="width:90px">Цена (Вход)</th><th style="width:130px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'amount\')" title="Сортировать по стоимости">Стоимость / Дорога' + taskSortIndicator('amount') + '</th>';
               if (appMode === 'finance') return '<th style="width:100px">Счета / Акты</th><th style="width:130px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'amount\')" title="Сортировать по марже">Фин. итог (Маржа)' + taskSortIndicator('amount') + '</th>';

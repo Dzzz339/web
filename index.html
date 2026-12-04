@@ -49,6 +49,7 @@
       </div>
       
       <div class="topbar-right">
+        <button type="button" id="topbar-provenance-btn" class="btn btn-sm btn-ghost prov-xray-btn prov-topbar-hidden" title="Режим «Рентген данных»: показать источники и историю полей (Esc — выключить)">🔍 Рентген</button>
         <!-- Статус сети / оффлайн индикатор -->
         <div id="network-status-pill" style="display:none; align-items:center; gap:6px; font-size:.78rem; font-weight:600; padding:4px 10px; border-radius:12px; background:rgba(34,197,94,0.12); color:#16a34a; margin-right:8px; cursor:pointer;" onclick="manualSync()" title="Нажмите для проверки связи и ручной синхронизации">
           <span id="network-status-dot" style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#16a34a;"></span>
@@ -92,6 +93,7 @@
   <!-- МОДУЛЬНАЯ АРХИТЕКТУРА JAVASCRIPT (с версионированием кэша) -->
   <script src="/js/state.js?v=2.6"></script>
   <script src="/js/helpers.js?v=2.9"></script>
+  <script src="/js/provenance.js?v=1.0"></script>
   <script src="/js/hints.js?v=2.2"></script>
   <script src="/js/windowManager.js?v=2.4"></script>
   <script src="/js/offline.js?v=2.1"></script>

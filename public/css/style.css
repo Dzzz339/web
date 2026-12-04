@@ -3554,3 +3554,161 @@
 .card-section-collapsed .card-collapse-head {
   margin-bottom: 0 !important;
 }
+
+/* Field-level Data Lineage (Provenance Popover & X-Ray) */
+.prov-xray-btn {
+  border: 1px solid var(--border);
+  font-size: .78rem;
+  font-weight: 600;
+  padding: 4px 10px;
+}
+.prov-xray-btn.active {
+  background: #eff6ff;
+  border-color: #2563eb;
+  color: #1d4ed8;
+}
+body.prov-xray-active .prov-has-data {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: rgba(100, 116, 139, .55);
+  text-underline-offset: 3px;
+}
+body.prov-xray-active .prov-src-excel {
+  background: rgba(59, 130, 246, .14);
+  box-shadow: inset 0 0 0 1.5px rgba(37, 99, 235, .55);
+  border-radius: 5px;
+}
+body.prov-xray-active .prov-src-manual {
+  background: rgba(249, 115, 22, .14);
+  box-shadow: inset 0 0 0 1.5px rgba(234, 88, 12, .55);
+  border-radius: 5px;
+}
+body.prov-xray-active .prov-src-formula {
+  background: rgba(16, 185, 129, .14);
+  box-shadow: inset 0 0 0 1.5px rgba(5, 150, 105, .55);
+  border-radius: 5px;
+}
+body.prov-xray-active .prov-src-inherited {
+  background: rgba(139, 92, 246, .14);
+  box-shadow: inset 0 0 0 1.5px rgba(124, 58, 237, .55);
+  border-radius: 5px;
+}
+body.prov-xray-active .prov-src-fallback {
+  background: rgba(100, 116, 139, .13);
+  box-shadow: inset 0 0 0 1.5px rgba(71, 85, 105, .50);
+  border-radius: 5px;
+}
+.prov-popover {
+  position: fixed;
+  z-index: 100001;
+  width: min(370px, 92vw);
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, .22);
+  padding: 10px 12px;
+  pointer-events: none;
+  font-size: .78rem;
+  color: #0f172a;
+}
+.prov-section + .prov-section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #e2e8f0;
+}
+.prov-sec-head {
+  margin-bottom: 4px;
+}
+.prov-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: .71rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+.prov-badge-excel { background: #dbeafe; color: #1e40af; }
+.prov-badge-manual { background: #ffedd5; color: #c2410c; }
+.prov-badge-formula { background: #d1fae5; color: #065f46; }
+.prov-badge-inherited { background: #ede9fe; color: #5b21b6; }
+.prov-badge-fallback { background: #f1f5f9; color: #475569; }
+.prov-main-text {
+  font-size: .78rem;
+  color: #1e293b;
+  line-height: 1.35;
+}
+.prov-meta-line {
+  font-size: .71rem;
+  color: #64748b;
+  margin-top: 2px;
+}
+.prov-val-line {
+  font-size: .72rem;
+  color: #334155;
+  margin-top: 3px;
+}
+.prov-val-line code {
+  background: #f1f5f9;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+.prov-hist-title {
+  font-size: .71rem;
+  font-weight: 700;
+  color: #475569;
+  margin-bottom: 4px;
+}
+.prov-hist-row {
+  padding: 3px 0;
+  border-top: 1px solid #f1f5f9;
+}
+.prov-hist-meta {
+  font-size: .69rem;
+  color: #64748b;
+}
+.prov-hist-diff {
+  font-size: .73rem;
+}
+.prov-old {
+  color: #dc2626;
+  text-decoration: line-through;
+  opacity: .8;
+}
+.prov-new {
+  color: #0f172a;
+  font-weight: 600;
+}
+.prov-topbar-hidden {
+  display: none !important;
+}
+.prov-loading-line {
+  font-size: .74rem;
+  color: #64748b;
+  padding: 2px 0;
+}
+body.prov-xray-active [data-prov]:not(.prov-has-data):not(input):not(select):not(textarea) {
+  background: rgba(148, 163, 184, .12);
+  box-shadow: inset 0 0 0 1.5px rgba(100, 116, 139, .42);
+  border-radius: 4px;
+}
+
+.task-triage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  max-width: 100%;
+}
+.task-triage-btn {
+  border: none;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: .67rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #fff;
+  white-space: nowrap;
+}
+.task-triage-btn-accept { background: #22c55e; }
+.task-triage-btn-reject { background: #ef4444; }

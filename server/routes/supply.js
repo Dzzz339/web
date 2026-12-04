@@ -9,6 +9,9 @@ import { uploadAttachment, fixUtf8Filename } from '../middleware/upload.js';
 import { parseMaterialSpecExcel, saveImportedMaterials } from '../services/materialSpecParser.js';
 import { generateShipmentExcel } from '../services/materialSpecExcelGenerator.js';
 import { isWorkTaskItem } from '../services/helpers.js';
+import { recordProvenanceBatch, recordEntityFieldDiff } from '../services/provenanceService.js';
+
+const SHIPMENT_TRACKED_KEYS = ['shipment_number', 'shipment_date', 'carrier', 'waybill_number', 'delivery_cost', 'status', 'comment'];
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -582,6 +585,30 @@ router.post('/tasks/:id/materials/import-excel', authenticateToken, uploadAttach
       return res.status(400).json({ error: 'В прикрепленном файле не найдено строк спецификации материалов' });
     }
     const result = await saveImportedMaterials(taskId, items, { replace });
+    try {
+      const srcFile = fixUtf8Filename(req.file.originalname || 'Спецификация.xlsx');
+      const actorName = req.user?.fullName || req.user?.username || 'Сотрудник';
+      const { rows: importedTi } = await pool.query(
+        'SELECT id, work_type, quantity, price_contractor, price_customer, supplier, article FROM task_items WHERE task_id = $1 ORDER BY id ASC',
+        [taskId]
+      );
+      const provEntries = [];
+      importedTi.forEach((it, idx) => {
+        const eid = String(it.id);
+        const sRow = idx + 1;
+        provEntries.push(
+          { entity_type: 'task_item', entity_id: eid, task_id: taskId, field_key: 'work_type', source_type: 'excel_import', source_label: 'Импорт спеки ТМЦ', source_file: srcFile, source_row: sRow, actor_id: req.user?.id, actor_name: actorName, new_value: it.work_type },
+          { entity_type: 'task_item', entity_id: eid, task_id: taskId, field_key: 'quantity', source_type: 'excel_import', source_label: 'Импорт спеки ТМЦ', source_file: srcFile, source_row: sRow, actor_id: req.user?.id, actor_name: actorName, new_value: it.quantity },
+          { entity_type: 'task_item', entity_id: eid, task_id: taskId, field_key: 'price_contractor', source_type: 'excel_import', source_label: 'Импорт спеки ТМЦ', source_file: srcFile, source_row: sRow, actor_id: req.user?.id, actor_name: actorName, new_value: it.price_contractor || it.price_customer }
+        );
+        if (it.supplier) {
+          provEntries.push({ entity_type: 'task_item', entity_id: eid, task_id: taskId, field_key: 'supplier', source_type: 'excel_import', source_label: 'Импорт спеки ТМЦ', source_file: srcFile, source_row: sRow, actor_id: req.user?.id, actor_name: actorName, new_value: it.supplier });
+        }
+      });
+      await recordProvenanceBatch(pool, provEntries);
+    } catch (provErr) {
+      console.warn('[PROVENANCE] import materials warning:', provErr.message);
+    }
     res.json({ success: true, count: result.count, itemsCount: items.length });
   } catch (e) {
     console.error('[IMPORT SPEC EXCEL ERROR]', e);
@@ -2675,6 +2702,23 @@ router.post('/tasks/:id/shipments', authenticateToken, requireRole('admin', 'dir
     }
 
     await syncTaskSupplyStatusFromShipments(client, taskId);
+    try {
+      const actorName = req.user?.fullName || req.user?.username || 'Сотрудник';
+      await recordEntityFieldDiff(client, {
+        entityType: 'shipment',
+        entityId: String(createdShipment.id),
+        taskId,
+        prevObj: null,
+        nextObj: createdShipment,
+        trackedKeys: SHIPMENT_TRACKED_KEYS,
+        actorId: req.user?.id || null,
+        actorName,
+        sourceType: 'manual',
+        sourceLabel: 'Создание отгрузки'
+      });
+    } catch (provErr) {
+      console.warn('[PROVENANCE] POST /shipments warning:', provErr.message);
+    }
     await client.query('COMMIT');
     res.status(201).json({
       success: true,
@@ -2895,6 +2939,25 @@ router.put('/tasks/:id/shipments/:shipmentId', authenticateToken, requireRole('a
     `, [shipmentId]);
 
     await syncTaskSupplyStatusFromShipments(client, taskId);
+    if (updatedSRows[0]) {
+      try {
+        const actorName = req.user?.fullName || req.user?.username || 'Сотрудник';
+        await recordEntityFieldDiff(client, {
+          entityType: 'shipment',
+          entityId: String(updatedSRows[0].id),
+          taskId,
+          prevObj: curShipment,
+          nextObj: updatedSRows[0],
+          trackedKeys: SHIPMENT_TRACKED_KEYS,
+          actorId: req.user?.id || null,
+          actorName,
+          sourceType: 'manual',
+          sourceLabel: 'Обновление отгрузки'
+        });
+      } catch (provErr) {
+        console.warn('[PROVENANCE] PUT /shipments warning:', provErr.message);
+      }
+    }
     await client.query('COMMIT');
     res.json({
       success: true,
@@ -3078,6 +3141,26 @@ router.post('/tasks/:id/shipments/:shipmentId/accept', authenticateToken, async 
     );
 
     await syncTaskSupplyStatusFromShipments(client, taskId);
+    if (updatedShipmentRows[0]) {
+      try {
+        const actorName = req.user?.fullName || req.user?.username || 'Сотрудник';
+        await recordEntityFieldDiff(client, {
+          entityType: 'shipment',
+          entityId: String(updatedShipmentRows[0].id),
+          taskId,
+          prevObj: { status: curShipment.status },
+          nextObj: { status: updatedShipmentRows[0].status },
+          trackedKeys: ['status'],
+          actorId: req.user?.id || null,
+          actorName,
+          sourceType: 'manual',
+          sourceLabel: 'Приёмка отгрузки',
+          note: accComment || null
+        });
+      } catch (provErr) {
+        console.warn('[PROVENANCE] accept shipment warning:', provErr.message);
+      }
+    }
     await client.query('COMMIT');
     res.json({
       success: true,
@@ -3270,6 +3353,24 @@ router.post('/tasks/:id/shipments/:shipmentId/rollback', authenticateToken, requ
 
     await client.query('UPDATE tasks SET raw_data = $1, updated_at = NOW() WHERE id = $2', [JSON.stringify(rawData), taskId]);
     await syncTaskSupplyStatusFromShipments(client, taskId);
+    try {
+      const actorName = req.user?.full_name || req.user?.username || 'Администратор';
+      await recordEntityFieldDiff(client, {
+        entityType: 'shipment',
+        entityId: String(shipmentId),
+        taskId,
+        prevObj: { status: shipment.status },
+        nextObj: { status: targetStatus },
+        trackedKeys: ['status'],
+        actorId: req.user?.id || null,
+        actorName,
+        sourceType: 'manual',
+        sourceLabel: 'Откат статуса отгрузки',
+        note: reason || null
+      });
+    } catch (provErr) {
+      console.warn('[PROVENANCE] rollback shipment warning:', provErr.message);
+    }
 
     await client.query('COMMIT');
     res.json({ success: true, shipment_id: shipmentId, status: targetStatus, rollbackVisa });

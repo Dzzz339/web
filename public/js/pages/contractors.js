@@ -289,15 +289,15 @@ function renderCustomersTable(container, list) {
         <td style="padding: 10px 12px">
           <div style="font-weight:700; font-size:.9rem">
             ${c.legal_form ? '<span class="badge b-gray" style="font-size:.68rem; margin-right:4px">' + escHtml(c.legal_form) + '</span>' : ''}
-            ${escHtml(c.name_short)}
+            <span data-prov="contractor:${c.id}:name_short">${escHtml(c.name_short)}</span>
           </div>
           <div style="font-size:.74rem; color:var(--text-3); margin-top:2px">
-            ИНН: <b style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· КПП: ' + escHtml(c.kpp) : ''}
-            ${c.ogrn ? '· ОГРН: ' + escHtml(c.ogrn) : ''}
+            ИНН: <b data-prov="contractor:${c.id}:inn" style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· КПП: <span data-prov="contractor:' + c.id + ':kpp">' + escHtml(c.kpp) + '</span>' : ''}
+            ${c.ogrn ? '· ОГРН: <span data-prov="contractor:' + c.id + ':ogrn">' + escHtml(c.ogrn) + '</span>' : ''}
             ${c.tax_system ? '· <span class="badge b-gray" style="font-size:.68rem">' + escHtml(contractorTaxLabels[c.tax_system] || c.tax_system) + '</span>' : ''}
           </div>
           ${c.name_full ? '<div style="font-size:.74rem; color:var(--text-3); line-height:1.2; margin-top:2px">' + escHtml(c.name_full) + '</div>' : ''}
-          ${c.address_legal ? '<div style="font-size:.72rem; color:var(--text-3); margin-top:3px">📍 ' + escHtml(c.address_legal) + '</div>' : ''}
+          ${c.address_legal ? '<div data-prov="contractor:' + c.id + ':address_legal" style="font-size:.72rem; color:var(--text-3); margin-top:3px">📍 ' + escHtml(c.address_legal) + '</div>' : ''}
           ${basisInfo}
         </td>
         <td style="padding: 10px 12px">${contractInfo}</td>
@@ -355,11 +355,11 @@ function renderSuppliersTable(container, list) {
         <td style="padding: 10px 12px">
           <div style="font-weight:700; font-size:.9rem">
             ${c.legal_form ? '<span class="badge b-gray" style="font-size:.68rem; margin-right:4px">' + escHtml(c.legal_form) + '</span>' : ''}
-            ${escHtml(c.name_short)}
+            <span data-prov="contractor:${c.id}:name_short">${escHtml(c.name_short)}</span>
           </div>
           <div style="font-size:.74rem; color:var(--text-3); margin-top:2px">
-            ИНН: <b style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· КПП: ' + escHtml(c.kpp) : ''}
-            ${c.ogrn ? '· ОГРН: ' + escHtml(c.ogrn) : ''}
+            ИНН: <b data-prov="contractor:${c.id}:inn" style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· <span data-prov="contractor:' + c.id + ':kpp">КПП: ' + escHtml(c.kpp) + '</span>' : ''}
+            ${c.ogrn ? '· <span data-prov="contractor:' + c.id + ':ogrn">ОГРН: ' + escHtml(c.ogrn) + '</span>' : ''}
             ${c.tax_system ? '· <span class="badge b-gray" style="font-size:.68rem">' + escHtml(contractorTaxLabels[c.tax_system] || c.tax_system) + '</span>' : ''}
           </div>
           ${c.name_full ? '<div style="font-size:.74rem; color:var(--text-3); margin-top:2px">' + escHtml(c.name_full.slice(0, 90)) + '</div>' : ''}
@@ -424,11 +424,11 @@ function renderLogisticsTable(container, list) {
         <td style="padding: 10px 12px">
           <div style="font-weight:700; font-size:.9rem">
             ${c.legal_form ? '<span class="badge b-gray" style="font-size:.68rem; margin-right:4px">' + escHtml(c.legal_form) + '</span>' : ''}
-            ${escHtml(c.name_short)}
+            <span data-prov="contractor:${c.id}:name_short">${escHtml(c.name_short)}</span>
           </div>
           <div style="font-size:.74rem; color:var(--text-3); margin-top:2px">
-            ИНН: <b style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· КПП: ' + escHtml(c.kpp) : ''}
-            ${c.ogrn ? '· ОГРН: ' + escHtml(c.ogrn) : ''}
+            ИНН: <b data-prov="contractor:${c.id}:inn" style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· <span data-prov="contractor:' + c.id + ':kpp">КПП: ' + escHtml(c.kpp) + '</span>' : ''}
+            ${c.ogrn ? '· <span data-prov="contractor:' + c.id + ':ogrn">ОГРН: ' + escHtml(c.ogrn) + '</span>' : ''}
             ${c.tax_system ? '· <span class="badge b-gray" style="font-size:.68rem">' + escHtml(contractorTaxLabels[c.tax_system] || c.tax_system) + '</span>' : ''}
           </div>
           ${c.name_full ? '<div style="font-size:.74rem; color:var(--text-3); margin-top:2px">' + escHtml(c.name_full.slice(0, 90)) + '</div>' : ''}
@@ -494,14 +494,14 @@ function renderSubcontractorsTable(container, list) {
         <td style="padding: 10px 12px">
           <div style="font-weight:700; font-size:.9rem">
             ${c.legal_form ? '<span class="badge b-gray" style="font-size:.68rem; margin-right:4px">' + escHtml(c.legal_form) + '</span>' : ''}
-            ${escHtml(c.name_short)}
+            <span data-prov="contractor:${c.id}:name_short">${escHtml(c.name_short)}</span>
           </div>
           <div style="font-size:.74rem; color:var(--text-3); margin-top:2px">
-            ИНН: <b style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· КПП: ' + escHtml(c.kpp) : ''}
-            ${c.ogrn ? '· ОГРН: ' + escHtml(c.ogrn) : ''}
+            ИНН: <b data-prov="contractor:${c.id}:inn" style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· КПП: <span data-prov="contractor:' + c.id + ':kpp">' + escHtml(c.kpp) + '</span>' : ''}
+            ${c.ogrn ? '· ОГРН: <span data-prov="contractor:' + c.id + ':ogrn">' + escHtml(c.ogrn) + '</span>' : ''}
             ${c.tax_system ? '· <span class="badge b-gray" style="font-size:.68rem">' + escHtml(contractorTaxLabels[c.tax_system] || c.tax_system) + '</span>' : ''}
           </div>
-          ${c.director ? '<div style="font-size:.73rem; color:var(--text-3); margin-top:2px">Директор: ' + escHtml(c.director) + '</div>' : ''}
+          ${c.director ? '<div data-prov="contractor:' + c.id + ':director" style="font-size:.73rem; color:var(--text-3); margin-top:2px">Директор: ' + escHtml(c.director) + '</div>' : ''}
           ${c.phone ? '<div style="font-size:.73rem; color:var(--text-3)">📞 ' + escHtml(c.phone) + '</div>' : ''}
         </td>
         <td style="padding: 10px 12px">${contractInfo}</td>
@@ -563,11 +563,11 @@ function renderOtherExpenseTable(container, list) {
         <td style="padding: 10px 12px">
           <div style="font-weight:700; font-size:.9rem">
             ${c.legal_form ? '<span class="badge b-gray" style="font-size:.68rem; margin-right:4px">' + escHtml(c.legal_form) + '</span>' : ''}
-            ${escHtml(c.name_short)}
+            <span data-prov="contractor:${c.id}:name_short">${escHtml(c.name_short)}</span>
           </div>
           <div style="font-size:.74rem; color:var(--text-3); margin-top:2px">
-            ИНН: <b style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· КПП: ' + escHtml(c.kpp) : ''}
-            ${c.ogrn ? '· ОГРН: ' + escHtml(c.ogrn) : ''}
+            ИНН: <b data-prov="contractor:${c.id}:inn" style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· <span data-prov="contractor:' + c.id + ':kpp">КПП: ' + escHtml(c.kpp) + '</span>' : ''}
+            ${c.ogrn ? '· <span data-prov="contractor:' + c.id + ':ogrn">ОГРН: ' + escHtml(c.ogrn) + '</span>' : ''}
             ${c.tax_system ? '· <span class="badge b-gray" style="font-size:.68rem">' + escHtml(contractorTaxLabels[c.tax_system] || c.tax_system) + '</span>' : ''}
           </div>
           ${c.name_full ? '<div style="font-size:.74rem; color:var(--text-3); margin-top:2px">' + escHtml(c.name_full.slice(0, 90)) + '</div>' : ''}
@@ -941,7 +941,8 @@ function saveNewContractor(tabType) {
     bik: document.getElementById('nc_bik') ? document.getElementById('nc_bik').value.trim() : null,
     account_corr: document.getElementById('nc_acc_corr') ? document.getElementById('nc_acc_corr').value.trim() : null,
     account_pay: document.getElementById('nc_acc_pay') ? document.getElementById('nc_acc_pay').value.trim() : null,
-    is_own: (tabType === 'own')
+    is_own: (tabType === 'own'),
+    _prov_dadata_fields: Array.isArray(window._contractorDaDataFields) ? window._contractorDaDataFields : []
   };
 
   api('/contractors', {
@@ -950,6 +951,7 @@ function saveNewContractor(tabType) {
     body: JSON.stringify(data)
   }).then(function(res) {
     if (res && res.error) return alert(res.error);
+    window._contractorDaDataFields = [];
     S.contractorFormOpen = false;
     api('/contractors').then(function(list) {
       S.contractors = list;
@@ -1014,13 +1016,13 @@ function editContractor(id) {
                   </div>
                   <div>
                     <label style="font-size:.75rem; font-weight:600">Краткое наименование *</label>
-                    <input id="ec_name_short" type="text" required value="${escHtml(c.name_short || '')}" placeholder="ООО 'Компания' / ИП Иванов" style="width:100%">
+                    <input id="ec_name_short" data-prov="contractor:${c.id}:name_short" type="text" required value="${escHtml(c.name_short || '')}" placeholder="ООО 'Компания' / ИП Иванов" style="width:100%">
                   </div>
                 </div>
 
                 <div class="mb">
                   <label style="font-size:.75rem; font-weight:600">Система налогообложения</label>
-                  <select id="ec_tax_system" style="width:100%; padding:6px; border:1px solid var(--border); border-radius:6px; font-size:.82rem">
+                  <select id="ec_tax_system" data-prov="contractor:${c.id}:tax_system" style="width:100%; padding:6px; border:1px solid var(--border); border-radius:6px; font-size:.82rem">
                     <option value="usn" ${c.tax_system === 'usn' ? 'selected' : ''}>УСН (Без НДС)</option>
                     <option value="osno" ${c.tax_system === 'osno' ? 'selected' : ''}>ОСНО (НДС 20%)</option>
                     <option value="npd" ${c.tax_system === 'npd' ? 'selected' : ''}>Самозанятый (НПД 6%)</option>
@@ -1033,27 +1035,27 @@ function editContractor(id) {
                 <div class="g2 mb">
                   <div>
                     <label style="font-size:.75rem; font-weight:600">ИНН</label>
-                    <input id="ec_inn" type="text" value="${escHtml(c.inn || '')}" placeholder="ИНН организации" oninput="onInnDirectInput(this.value, 'ec')">
+                    <input id="ec_inn" data-prov="contractor:${c.id}:inn" type="text" value="${escHtml(c.inn || '')}" placeholder="ИНН организации" oninput="onInnDirectInput(this.value, 'ec')">
                   </div>
                   <div>
                     <label style="font-size:.75rem; font-weight:600">КПП</label>
-                    <input id="ec_kpp" type="text" value="${escHtml(c.kpp || '')}" placeholder="КПП (для юрлиц)">
+                    <input id="ec_kpp" data-prov="contractor:${c.id}:kpp" type="text" value="${escHtml(c.kpp || '')}" placeholder="КПП (для юрлиц)">
                   </div>
                 </div>
 
                 <div class="mb">
                   <label style="font-size:.75rem; font-weight:600">ОГРН / ОГРНИП</label>
-                  <input id="ec_ogrn" type="text" value="${escHtml(c.ogrn || '')}" placeholder="13 или 15 цифр" style="width:100%">
+                  <input id="ec_ogrn" data-prov="contractor:${c.id}:ogrn" type="text" value="${escHtml(c.ogrn || '')}" placeholder="13 или 15 цифр" style="width:100%">
                 </div>
 
                 <div class="mb">
                   <label style="font-size:.75rem; font-weight:600">Полное наименование</label>
-                  <textarea id="ec_name_full" placeholder="Полное юр. наименование предприятия" style="width:100%; min-height:48px">${escHtml(c.name_full || '')}</textarea>
+                  <textarea id="ec_name_full" data-prov="contractor:${c.id}:name_full" placeholder="Полное юр. наименование предприятия" style="width:100%; min-height:48px">${escHtml(c.name_full || '')}</textarea>
                 </div>
 
                 <div class="mb">
                   <label style="font-size:.75rem; font-weight:600">Юридический адрес регистрации</label>
-                  <textarea id="ec_address" placeholder="Адрес регистрации по ЕГРЮЛ/ЕГРИП" style="width:100%; min-height:48px">${escHtml(c.address_legal || '')}</textarea>
+                  <textarea id="ec_address" data-prov="contractor:${c.id}:address_legal" placeholder="Адрес регистрации по ЕГРЮЛ/ЕГРИП" style="width:100%; min-height:48px">${escHtml(c.address_legal || '')}</textarea>
                 </div>
 
                 <div class="mb">
@@ -1135,6 +1137,8 @@ function editContractor(id) {
   `;
 
   document.body.insertAdjacentHTML('beforeend', modalHtml);
+  window._contractorDaDataFields = [];
+  if (typeof window.loadEntityProvenance === 'function') window.loadEntityProvenance('contractor', c.id);
 
   var modalBox = document.getElementById('_edit_contractor_modal_box');
   var bEl = document.getElementById('_edit_contractor_modal_backdrop');
@@ -1176,7 +1180,8 @@ function saveEditedContractor(event, id) {
     bik: document.getElementById('ec_bik').value.trim(),
     account_corr: document.getElementById('ec_account_corr').value.trim(),
     account_pay: document.getElementById('ec_account_pay').value.trim(),
-    comment: document.getElementById('ec_comment').value.trim()
+    comment: document.getElementById('ec_comment').value.trim(),
+    _prov_dadata_fields: Array.isArray(window._contractorDaDataFields) ? window._contractorDaDataFields : []
   };
 
   api('/contractors/' + id, {
@@ -1185,6 +1190,8 @@ function saveEditedContractor(event, id) {
     body: JSON.stringify(payload)
   }).then(function(res) {
     if (res && res.error) return alert('Ошибка сохранения: ' + res.error);
+    window._contractorDaDataFields = [];
+    if (typeof window.loadEntityProvenance === 'function') window.loadEntityProvenance('contractor', id, true);
     var b = document.getElementById('_edit_contractor_modal_backdrop');
     if (b) b.remove();
     if (typeof showToast === 'function') showToast('✓ Карточка организации успешно сохранена', 'success');
@@ -1346,9 +1353,9 @@ function viewContractorDetails(contractorId) {
       <div style="background:#fff;border-radius:14px;padding:1.5rem;width:100%;max-width:700px;box-shadow:0 12px 48px rgba(0,0,0,.25);max-height:90vh;display:flex;flex-direction:column">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:1rem;border-bottom:1px solid var(--border);padding-bottom:10px">
           <div>
-            <h2 style="margin:0;font-size:1.25rem">${escHtml(c.name_short)}</h2>
+            <h2 data-prov="contractor:${c.id}:name_short" style="margin:0;font-size:1.25rem">${escHtml(c.name_short)}</h2>
             <div style="font-size:.78rem;color:var(--text-3);margin-top:2px">
-              ИНН: <b>${escHtml(c.inn)}</b> ${c.contract_number ? '· Договор № ' + escHtml(c.contract_number) : ''}
+              ИНН: <b data-prov="contractor:${c.id}:inn">${escHtml(c.inn)}</b> ${c.contract_number ? '· <span data-prov="contractor:' + c.id + ':contract_number">Договор № ' + escHtml(c.contract_number) + '</span>' : ''}
             </div>
           </div>
           <button onclick="closeContractorDetailsModal()" style="background:none;border:none;font-size:1.4rem;cursor:pointer;color:var(--text-3);line-height:1">×</button>
@@ -1407,6 +1414,7 @@ function viewContractorDetails(contractorId) {
     `;
 
     document.body.appendChild(modal);
+    if (typeof window.loadEntityProvenance === 'function') window.loadEntityProvenance('contractor', contractorId);
     modal.addEventListener('click', function(e){ if (e.target === modal) closeContractorDetailsModal(); });
     modal.querySelectorAll('.js-spec-lk-btn').forEach(function(btn) {
       btn.addEventListener('click', function() {
@@ -2069,6 +2077,19 @@ function selectContractorSuggestion(encodedJson, prefix) {
   if (data.signer_position && document.getElementById(prefix + '_signer_position')) document.getElementById(prefix + '_signer_position').value = data.signer_position;
   if (data.acting_basis && document.getElementById(prefix + '_acting_basis')) document.getElementById(prefix + '_acting_basis').value = data.acting_basis;
 
+  var ddTracked = [];
+  if (data.inn) ddTracked.push('inn');
+  if (data.kpp) ddTracked.push('kpp');
+  if (data.ogrn) ddTracked.push('ogrn');
+  if (data.legal_form) ddTracked.push('legal_form');
+  if (data.name_short) ddTracked.push('name_short');
+  if (data.name_full) ddTracked.push('name_full');
+  if (data.address_legal) ddTracked.push('address_legal');
+  if (data.address_postal) ddTracked.push('address_postal');
+  if (data.director) { ddTracked.push('director'); ddTracked.push('signer_name'); }
+  if (data.signer_position) ddTracked.push('signer_position');
+  window._contractorDaDataFields = ddTracked;
+
   var statusEl = document.getElementById(prefix + '_inn_status');
   if (statusEl && data.inn) statusEl.innerHTML = '<span style="color:var(--green)">✓ Заполнено из DaData</span>';
 
@@ -2132,6 +2153,18 @@ function onInnDirectInput(val, prefix) {
 
         var basisEl = document.getElementById(prefix + '_acting_basis');
         if (basisEl && party.acting_basis) basisEl.value = party.acting_basis;
+
+        var ddList = ['inn'];
+        if (party.name_short) ddList.push('name_short');
+        if (party.kpp) ddList.push('kpp');
+        if (party.ogrn) ddList.push('ogrn');
+        if (party.legal_form) ddList.push('legal_form');
+        if (party.name_full) ddList.push('name_full');
+        if (party.address_legal) ddList.push('address_legal');
+        if (party.address_postal) ddList.push('address_postal');
+        if (party.director) { ddList.push('director'); ddList.push('signer_name'); }
+        if (party.signer_position) ddList.push('signer_position');
+        window._contractorDaDataFields = ddList;
 
         [
           prefix + '_name_short', prefix + '_kpp', prefix + '_ogrn', prefix + '_legal_form',

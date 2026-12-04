@@ -31,6 +31,7 @@ import contractsRoutes from './routes/contracts.js';
 import subcontractDmsRoutes from './routes/subcontractDms.js';
 import adminRoutes from './routes/admin.js';
 import previewRoutes from './routes/preview.js';
+import provenanceRoutes from './routes/provenance.js';
 
 const app = express();
 const server = createServer(app);
@@ -110,6 +111,7 @@ app.use('/api', contractsRoutes);
 app.use('/api', subcontractDmsRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api', previewRoutes);
+app.use('/api', provenanceRoutes);
 
 // Инициализация WebSockets чата
 setupChatSocket(io);
@@ -123,6 +125,12 @@ app.all('/api/*', (req, res) => {
 app.use((err, req, res, next) => {
   console.error('⚠️ [API UNCAUGHT ERROR]:', err);
   if (res.headersSent) return next(err);
+  if (err && err.code === 'LIMIT_FILE_SIZE') {
+    return res.status(413).json({ error: 'Размер файла превышает допустимый лимит (100 МБ)' });
+  }
+  if (err && (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE')) {
+    return res.status(400).json({ error: 'Превышено допустимое количество файлов за одну загрузку (максимум 50)' });
+  }
   const isProd = process.env.NODE_ENV === 'production';
   res.status(err.status || 500).json({
     error: err.message || 'Внутренняя ошибка сервера',

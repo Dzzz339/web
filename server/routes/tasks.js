@@ -13,6 +13,7 @@ import { runBackgroundGeocoding } from '../services/geoWorker.js';
 import { syncSingleTaskSubcontract } from '../scripts/sync_task_subcontracts.js';
 import { createTaskSeafileFolder, isSeafileConfigured } from '../services/seafileService.js';
 import { generateMaterialSpecExcel } from '../services/materialSpecExcelGenerator.js';
+import { recordProvenanceBatch, recordTaskFieldDiff } from '../services/provenanceService.js';
 
 const router = express.Router();
 
@@ -1240,6 +1241,23 @@ const updateFields = [];
       FROM tasks t WHERE t.id = $1
     `, [req.params.id]);
 
+    if (updatedRows[0]) {
+      try {
+        const actorName = req.user?.fullName || req.user?.username || 'Пользователь';
+        await recordTaskFieldDiff(pool, {
+          taskId: req.params.id,
+          prevTask: currentTask,
+          nextTask: updatedRows[0],
+          actorId: req.user?.id || null,
+          actorName,
+          sourceType: 'manual',
+          sourceLabel: 'Правка в карточке'
+        });
+      } catch (provErr) {
+        console.warn('[PROVENANCE] PUT /tasks/:id warning:', provErr.message);
+      }
+    }
+
     const fullTask = updatedRows[0] ? rowToTask(updatedRows[0]) : null;
     res.json({ success: true, task: fullTask });
   } catch(e) { console.error('PUT task error:', e.message); res.status(500).json({ error: e.message }) }
@@ -2199,7 +2217,7 @@ router.get('/tasks/:id/attachments', authenticateToken, async (req, res) => {
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
-router.post('/tasks/:id/attachments', authenticateToken, uploadAttachment.array('files', 10), async (req, res) => {
+router.post('/tasks/:id/attachments', authenticateToken, uploadAttachment.array('files', 50), async (req, res) => {
   try {
     if (!(await canAccessTaskAttachments(req.user, req.params.id))) {
       return res.status(403).json({ error: 'Нет доступа к этой заявке' })
@@ -2242,8 +2260,10 @@ router.get('/attachments/:attachmentId/file', authenticateToken, async (req, res
       return res.status(403).json({ error: 'Нет доступа' })
     }
     const cleanName = fixUtf8Filename(att.original_name || att.file_path);
+    const ext = path.extname(cleanName).toLowerCase();
+    const disp = ['.flw', '.zip', '.rar', '.7z'].includes(ext) ? 'attachment' : 'inline';
     res.sendFile(path.join(UPLOADS_DIR, att.file_path), {
-      headers: { 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(cleanName)}` }
+      headers: { 'Content-Disposition': `${disp}; filename*=UTF-8''${encodeURIComponent(cleanName)}` }
     })
   } catch(e) { res.status(500).json({ error: e.message }) }
 });
@@ -2999,6 +3019,20 @@ router.post('/tasks/:id/items', authenticateToken, requireRole('admin', 'directo
         it.manufacturer || null, it.shipment_method || null, it.material_id || null,
         it.demand_name || it.work_type
       ]);
+      try {
+        const actorName = req.user?.fullName || req.user?.username || 'Пользователь';
+        const eid = String(it.id);
+        await recordProvenanceBatch(pool, [
+          { entity_type: 'task_item', entity_id: eid, task_id: req.params.id, field_key: 'work_type', source_type: 'manual', source_label: 'Добавлено в карточке', actor_id: req.user?.id, actor_name: actorName, new_value: it.work_type },
+          { entity_type: 'task_item', entity_id: eid, task_id: req.params.id, field_key: 'quantity', source_type: 'manual', source_label: 'Добавлено в карточке', actor_id: req.user?.id, actor_name: actorName, new_value: it.quantity },
+          { entity_type: 'task_item', entity_id: eid, task_id: req.params.id, field_key: 'price_contractor', source_type: 'manual', source_label: 'Добавлено в карточке', actor_id: req.user?.id, actor_name: actorName, new_value: it.price_contractor },
+          { entity_type: 'task_item', entity_id: eid, task_id: req.params.id, field_key: 'price_customer', source_type: 'manual', source_label: 'Добавлено в карточке', actor_id: req.user?.id, actor_name: actorName, new_value: it.price_customer },
+          ...(it.supplier ? [{ entity_type: 'task_item', entity_id: eid, task_id: req.params.id, field_key: 'supplier', source_type: 'manual', source_label: 'Добавлено в карточке', actor_id: req.user?.id, actor_name: actorName, new_value: it.supplier }] : []),
+          ...(it.article_plan || it.article ? [{ entity_type: 'task_item', entity_id: eid, task_id: req.params.id, field_key: 'article', source_type: 'manual', source_label: 'Добавлено в карточке', actor_id: req.user?.id, actor_name: actorName, new_value: it.article_plan || it.article }] : [])
+        ]);
+      } catch (provErr) {
+        console.warn('[PROVENANCE] POST /items warning:', provErr.message);
+      }
     }
 
     res.json(rows[0]);
@@ -3211,6 +3245,11 @@ router.post('/tasks/:id/items/batch', authenticateToken, requireRole('admin', 'd
 
 router.put('/tasks/:id/items/:itemId', authenticateToken, requireRole('admin', 'director', 'manager', 'logistics', 'to_engineer'), async (req, res) => {
   try {
+    const { rows: prevItemRows } = await pool.query(
+      'SELECT * FROM task_items WHERE id = $1 AND task_id = $2',
+      [req.params.itemId, req.params.id]
+    );
+    const prevItem = prevItemRows[0] || null;
     const {
       work_type,
       quantity,
@@ -3424,6 +3463,38 @@ router.put('/tasks/:id/items/:itemId', authenticateToken, requireRole('admin', '
           it.manufacturer || null, it.shipment_method || null, it.material_id || null,
           it.demand_name || it.work_type
         ]);
+      }
+    }
+
+    if (rows[0]) {
+      try {
+        const nextIt = rows[0];
+        const eid = String(nextIt.id);
+        const actorName = req.user?.fullName || req.user?.username || 'Пользователь';
+        const itemEntries = [];
+        for (const fk of ['work_type', 'quantity', 'price_contractor', 'price_customer', 'supplier', 'article']) {
+          const oldV = prevItem ? prevItem[fk] : null;
+          const newV = nextIt[fk];
+          const oldS = oldV === null || oldV === undefined ? '' : String(oldV).trim();
+          const newS = newV === null || newV === undefined ? '' : String(newV).trim();
+          if (oldS !== newS) {
+            itemEntries.push({
+              entity_type: 'task_item',
+              entity_id: eid,
+              task_id: req.params.id,
+              field_key: fk,
+              source_type: 'manual',
+              source_label: 'Правка позиции',
+              actor_id: req.user?.id || null,
+              actor_name: actorName,
+              prev_value: prevItem ? oldV : null,
+              new_value: newV
+            });
+          }
+        }
+        await recordProvenanceBatch(pool, itemEntries);
+      } catch (provErr) {
+        console.warn('[PROVENANCE] PUT /items warning:', provErr.message);
       }
     }
 
@@ -3783,6 +3854,36 @@ router.post('/tasks/:id/split', authenticateToken, requireRole('admin', 'directo
     }
 
     const { rows: createdRows } = await client.query('SELECT * FROM tasks WHERE id = $1', [newTaskId]);
+    if (createdRows[0]) {
+      const actorName = req.user?.fullName || req.user?.username || 'Пользователь';
+      await recordTaskFieldDiff(client, {
+        taskId: newTaskId,
+        prevTask: null,
+        nextTask: createdRows[0],
+        actorId: req.user?.id || null,
+        actorName,
+        sourceType: 'inherited',
+        sourceLabel: 'Разделение объекта',
+        note: `Скопировано из осн. заявки ${rootId}`
+      });
+      if (itemIdMap.size > 0) {
+        const splitEntries = [];
+        for (const [, newTiId] of itemIdMap.entries()) {
+          splitEntries.push({
+            entity_type: 'task_item',
+            entity_id: String(newTiId),
+            task_id: newTaskId,
+            field_key: 'work_type',
+            source_type: 'inherited',
+            source_label: 'Разделение объекта',
+            actor_id: req.user?.id || null,
+            actor_name: actorName,
+            note: `Скопировано из осн. заявки ${rootId}`
+          });
+        }
+        await recordProvenanceBatch(client, splitEntries);
+      }
+    }
     await client.query('COMMIT');
 
     const newTask = rowToTask(createdRows[0]);

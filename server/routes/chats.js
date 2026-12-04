@@ -177,20 +177,28 @@ router.get('/chats/task/:taskId', authenticateToken, async (req, res) => {
 });
 
 // Загрузка фото/файла в чат
-router.post('/chats/:roomId/upload', authenticateToken, uploadAttachment.single('file'), async (req, res) => {
+router.post('/chats/:roomId/upload', authenticateToken, uploadAttachment.fields([{ name: 'files', maxCount: 50 }, { name: 'file', maxCount: 1 }]), async (req, res) => {
   try {
     if (isWorkerRole(req.user)) {
       const check = await canWorkerAccessRoom(req.user, req.params.roomId);
       if (!check.exists) return res.status(404).json({ error: 'Комната чата не найдена' });
       if (!check.allowed) return res.status(403).json({ error: 'Нет доступа к этому чату' });
     }
-    if (!req.file) return res.status(400).json({ error: 'Файл не прикреплен' });
-    const originalName = fixUtf8Filename(req.file.originalname);
+    const uploaded = [
+      ...(req.files && Array.isArray(req.files.files) ? req.files.files : []),
+      ...(req.files && Array.isArray(req.files.file) ? req.files.file : [])
+    ];
+    if (!uploaded.length && req.file) uploaded.push(req.file);
+    if (!uploaded.length) return res.status(400).json({ error: 'Файл не прикреплен' });
+    const items = uploaded.map((f) => ({
+      url: `/uploads/${f.filename}`,
+      name: fixUtf8Filename(f.originalname),
+      size: f.size,
+      type: f.mimetype
+    }));
     res.json({
-      url: `/uploads/${req.file.filename}`,
-      name: originalName,
-      size: req.file.size,
-      type: req.file.mimetype
+      ...items[0],
+      files: items
     });
   } catch (e) {
     res.status(500).json({ error: e.message });

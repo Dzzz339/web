@@ -1006,11 +1006,11 @@ function renderContractsTable() {
     // Совмещенный номер и действие подробностей спереди (только сам чистый номер без префикса Вн. №)
     var numberHtml = `
       <div style="display:flex; flex-direction:column; gap:4px">
-        <button class="btn-link" onclick="openContractModal(${c.id})" style="font-weight:800; font-family:monospace; font-size:.92rem; text-align:left; padding:0; color:var(--blue); border:none; background:none; cursor:pointer" title="Открыть подробности договора">
+        <button class="btn-link" data-prov="contract:${c.id}:internal_number" onclick="openContractModal(${c.id})" style="font-weight:800; font-family:monospace; font-size:.92rem; text-align:left; padding:0; color:var(--blue); border:none; background:none; cursor:pointer" title="Открыть подробности договора">
           ${highlight(escHtml(c.internal_number || '—'), S.contractSearch)}
         </button>
         ${c.contract_number ? `
-          <div style="font-size:.73rem; color:var(--text-3)">
+          <div data-prov="contract:${c.id}:contract_number" style="font-size:.73rem; color:var(--text-3)">
             № ${highlight(escHtml(cleanContractNumber(c.contract_number)), S.contractSearch)}
           </div>
         ` : ''}
@@ -1054,10 +1054,10 @@ function renderContractsTable() {
     `;
 
     var customerHtml = `
-      <div style="font-weight:700; font-size:.88rem; color:var(--text)">
+      <div data-prov="contract:${c.id}:customer_name" style="font-weight:700; font-size:.88rem; color:var(--text)">
         ${highlight(escHtml(c.customer_name || 'Не указан'), S.contractSearch)}
       </div>
-      <div style="font-size:.72rem; color:var(--text-3); margin-top:2px">
+      <div data-prov="contract:${c.id}:our_entity_name" style="font-size:.72rem; color:var(--text-3); margin-top:2px">
         ${highlight(escHtml(c.our_entity_name || 'ООО «Ультима»'), S.contractSearch)} ${c.our_entity_region ? '· ' + highlight(escHtml(c.our_entity_region), S.contractSearch) : ''}
       </div>
       ${managerChip}
@@ -1066,11 +1066,11 @@ function renderContractsTable() {
     // Предмет и место
     var subjectShort = c.subject ? (c.subject.length > 75 ? c.subject.slice(0, 75) + '…' : c.subject) : '—';
     var subjectHtml = `
-      <div style="font-size:.82rem; font-weight:500; color:var(--text)" title="${escHtml(c.subject || '')}">
+      <div data-prov="contract:${c.id}:subject" style="font-size:.82rem; font-weight:500; color:var(--text)" title="${escHtml(c.subject || '')}">
         ${highlight(escHtml(subjectShort), S.contractSearch)}
       </div>
       ${c.delivery_place ? `
-        <div style="font-size:.72rem; color:var(--text-3); margin-top:3px; display:flex; align-items:center; gap:3px" title="${escHtml(c.delivery_place)}">
+        <div data-prov="contract:${c.id}:delivery_place" style="font-size:.72rem; color:var(--text-3); margin-top:3px; display:flex; align-items:center; gap:3px" title="${escHtml(c.delivery_place)}">
           <span>📍</span> <span>${highlight(escHtml(c.delivery_place.length > 55 ? c.delivery_place.slice(0, 55) + '…' : c.delivery_place), S.contractSearch)}</span>
         </div>
       ` : ''}
@@ -1078,7 +1078,7 @@ function renderContractsTable() {
 
     // Финансы
     var amountHtml = `
-      <div style="font-weight:700; font-size:.88rem; color:var(--text); white-space:nowrap">
+      <div data-prov="contract:${c.id}:amount" style="font-weight:700; font-size:.88rem; color:var(--text); white-space:nowrap">
         ${fmtMoney(c.amount)}
       </div>
       ${c.payment_status ? `<span class="badge ${c.payment_status === 'paid' ? 'b-green' : 'b-yellow'}" style="font-size:.68rem; margin-top:2px; display:inline-block">${c.payment_status === 'paid' ? '✓ Оплачен' : 'Ожидает оплаты'}</span>` : ''}
@@ -1087,7 +1087,7 @@ function renderContractsTable() {
 
     // Обеспечение (если 0 — выводим прочерк без лишнего визуального шума)
     var securityHtml = Number(c.security_amount) > 0 ? `
-      <div style="font-size:.82rem; font-weight:600; color:#3b82f6; white-space:nowrap">
+      <div data-prov="contract:${c.id}:security_amount" style="font-size:.82rem; font-weight:600; color:#3b82f6; white-space:nowrap">
         ${fmtMoney(c.security_amount)}
       </div>
       ${c.security_condition ? `<div style="font-size:.68rem; color:var(--text-3); margin-top:1px">${escHtml(c.security_condition.slice(0, 30))}</div>` : ''}
@@ -1202,6 +1202,9 @@ window._onContractFieldChange = function(contractId, fieldName, value) {
         var inList = (S.contracts || []).find(function(x){ return x.id === contractId; });
         if (inList) inList[fieldName] = value;
         renderContractsTable();
+        if (typeof window.loadEntityProvenance === 'function') {
+          window.loadEntityProvenance('contract', contractId, true);
+        }
       }
     }).catch(function(err) {
       showToast('Ошибка сохранения: ' + err.message, 'error');
@@ -1235,6 +1238,9 @@ window.saveContractDraft = function(contractId) {
       if (bar) bar.style.display = 'none';
       if (typeof showToast === 'function') showToast('✅ Изменения в договоре успешно сохранены', 'success');
       fetchContracts();
+      if (typeof window.loadEntityProvenance === 'function') {
+        window.loadEntityProvenance('contract', contractId, true);
+      }
       openContractModal(contractId, S.contractActiveTab || 'main');
     }
   }).catch(function(err) {
@@ -1310,9 +1316,9 @@ function openContractModal(id, activeTab) {
       <div class="modal-header" style="padding:20px 24px; padding-right:200px; border-bottom:1px solid var(--border); position:relative">
         <div>
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
-            <span class="badge b-orange" style="font-size:.85rem; font-weight:800; font-family:monospace">${escHtml(c.internal_number || '—')}</span>
-            ${hasAgreements ? `<span class="badge b-yellow" style="font-size:.82rem; font-weight:700">📑 ${c.agreements.length} допсоглашений</span>` : (c.contract_number ? `<span class="badge b-gray" style="font-size:.85rem; font-weight:700">№ ${escHtml(cleanContractNumber(c.contract_number))}</span>` : '')}
-            ${c.purchase_id ? `<span class="badge b-gray" style="font-size:.80rem; font-family:monospace; background:#f1f5f9; color:#334155; border:1px solid #cbd5e1" title="Идентификатор закупки (ИКЗ / ЕИС / Номер извещения)">🆔 ИКЗ: ${escHtml(c.purchase_id)}</span>` : ''}
+            <span class="badge b-orange" data-prov="contract:${c.id}:internal_number" style="font-size:.85rem; font-weight:800; font-family:monospace">${escHtml(c.internal_number || '—')}</span>
+            ${hasAgreements ? `<span class="badge b-yellow" style="font-size:.82rem; font-weight:700">📑 ${c.agreements.length} допсоглашений</span>` : (c.contract_number ? `<span class="badge b-gray" data-prov="contract:${c.id}:contract_number" style="font-size:.85rem; font-weight:700">№ ${escHtml(cleanContractNumber(c.contract_number))}</span>` : '')}
+            ${c.purchase_id ? `<span class="badge b-gray" data-prov="contract:${c.id}:purchase_id" style="font-size:.80rem; font-family:monospace; background:#f1f5f9; color:#334155; border:1px solid #cbd5e1" title="Идентификатор закупки (ИКЗ / ЕИС / Номер извещения)">🆔 ИКЗ: ${escHtml(c.purchase_id)}</span>` : ''}
             <span class="badge b-blue">${escHtml(c.contract_type_summary || 'Договор')}</span>
 
             <div style="display:inline-flex; align-items:center; gap:6px; background:#f8fafc; padding:3px 8px; border-radius:8px; border:1px solid var(--border)">
@@ -1409,6 +1415,9 @@ function openContractModal(id, activeTab) {
       if (typeof window.loadContractDocuments === 'function') {
         window.loadContractDocuments(c.id);
       }
+      if (typeof window.loadEntityProvenance === 'function') {
+        window.loadEntityProvenance('contract', c.id);
+      }
     }, 60);
   });
 }
@@ -1461,7 +1470,7 @@ function renderContractTabMain(c, dDate, dEnd) {
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px">
           <div class="card p" style="background:#fcfcfc; padding:12px">
             <div style="font-size:.7rem; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px">🏛️ Сторона 1 (Заказчик)</div>
-            <div style="font-weight:700; font-size:.88rem; color:var(--text); line-height:1.3">${escHtml(c.customer_name || 'Не указан')}</div>
+            <div data-prov="contract:${c.id}:customer_name" style="font-weight:700; font-size:.88rem; color:var(--text); line-height:1.3">${escHtml(c.customer_name || 'Не указан')}</div>
             ${c.customer_inn ? `<div style="font-size:.75rem; color:var(--text-3); margin-top:3px">ИНН: ${escHtml(c.customer_inn)}</div>` : ''}
             ${c.contacts_raw ? `
               <div style="font-size:.75rem; color:var(--text-2); margin-top:6px; background:#fff; padding:6px 8px; border-radius:6px; border:1px solid var(--border); display:flex; justify-content:space-between; align-items:flex-start; gap:6px">
@@ -1479,7 +1488,7 @@ function renderContractTabMain(c, dDate, dEnd) {
 
           <div class="card p" style="background:#fcfcfc; padding:12px">
             <div style="font-size:.7rem; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px">🏢 Сторона 2 (Исполнитель)</div>
-            <div style="font-weight:700; font-size:.88rem; color:var(--text)">${escHtml(c.our_entity_name || 'ООО «Ультима»')}</div>
+            <div data-prov="contract:${c.id}:our_entity_name" style="font-weight:700; font-size:.88rem; color:var(--text)">${escHtml(c.our_entity_name || 'ООО «Ультима»')}</div>
             <div style="font-size:.78rem; color:var(--text-2); margin-top:3px">Филиал: <b>${escHtml(c.our_entity_region || 'Не указан')}</b></div>
           </div>
         </div>
@@ -1487,23 +1496,23 @@ function renderContractTabMain(c, dDate, dEnd) {
         <!-- АДРЕС / МЕСТО ПОСТАВКИ -->
         <div class="card p" style="padding:12px">
           <div style="font-size:.7rem; color:var(--text-3); font-weight:700; text-transform:uppercase">📍 Место поставки / выполнения работ</div>
-          <div style="font-size:.9rem; font-weight:600; color:var(--text); margin-top:3px; line-height:1.35">${escHtml(c.delivery_place || 'По региону')}</div>
+          <div data-prov="contract:${c.id}:delivery_place" style="font-size:.9rem; font-weight:600; color:var(--text); margin-top:3px; line-height:1.35">${escHtml(c.delivery_place || 'По региону')}</div>
         </div>
 
         <!-- ДАТЫ И СУММА -->
         <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px">
           <div class="card p" style="padding:10px">
             <div style="font-size:.68rem; color:var(--text-3); font-weight:700">📅 Заключение</div>
-            <div style="font-size:.85rem; font-weight:700; color:var(--text); margin-top:3px">${dDate}</div>
+            <div data-prov="contract:${c.id}:contract_date" style="font-size:.85rem; font-weight:700; color:var(--text); margin-top:3px">${dDate}</div>
           </div>
           <div class="card p" style="padding:10px">
             <div style="font-size:.68rem; color:var(--text-3); font-weight:700">⏳ Окончание</div>
-            <div style="font-size:.85rem; font-weight:700; color:var(--text); margin-top:3px">${dEnd}</div>
+            <div data-prov="contract:${c.id}:deadline_date" style="font-size:.85rem; font-weight:700; color:var(--text); margin-top:3px">${dEnd}</div>
             ${c.deadline_raw && dEnd.startsWith('до ') ? `<div style="font-size:.68rem; color:var(--text-3); margin-top:2px">${escHtml(c.deadline_raw)}</div>` : ''}
           </div>
           <div class="card p" style="padding:10px">
             <div style="font-size:.68rem; color:var(--text-3); font-weight:700">💰 Сумма</div>
-            <div style="font-size:.95rem; font-weight:800; color:var(--green); margin-top:2px">${fmtMoney(c.amount)}</div>
+            <div data-prov="contract:${c.id}:amount" style="font-size:.95rem; font-weight:800; color:var(--green); margin-top:2px">${fmtMoney(c.amount)}</div>
             ${c.platform ? `<div style="font-size:.66rem; color:var(--text-3)">${escHtml(c.platform)}</div>` : ''}
           </div>
         </div>

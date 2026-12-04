@@ -4,6 +4,14 @@ import { pool } from '../config/db.js';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
 import { syncContractorsFromPOA } from '../services/directoriesImporter.js';
 import { findSuggestedUserForSpecialist } from '../services/helpers.js';
+import { recordEntityFieldDiff } from '../services/provenanceService.js';
+
+const CONTRACTOR_TRACKED_KEYS = [
+  'inn', 'kpp', 'ogrn', 'name_short', 'name_full', 'legal_form',
+  'address_legal', 'address_postal', 'director', 'signer_name', 'signer_position',
+  'bank_name', 'bik', 'account_pay', 'account_corr', 'phone', 'email',
+  'tax_system', 'contract_number', 'status', 'type'
+];
 
 const OFFICE_PRESERVED_ROLES = new Set(['admin', 'director', 'manager', 'to_engineer', 'logistics', 'accountant', 'designer']);
 
@@ -661,6 +669,30 @@ router.post('/contractors', authenticateToken, async (req, res) => {
       d.comment || null, d.is_own === true || d.is_own === 'true',
       d.tax_system || d.taxSystem || 'usn'
     ]);
+    if (rows[0]) {
+      try {
+        const actorName = req.user?.fullName || req.user?.username || 'Пользователь';
+        const dadataSet = Array.isArray(d._prov_dadata_fields) ? d._prov_dadata_fields : [];
+        const overrides = {};
+        for (const df of dadataSet) {
+          overrides[String(df)] = { sourceType: 'dadata', sourceLabel: 'ФНС / DaData' };
+        }
+        await recordEntityFieldDiff(pool, {
+          entityType: 'contractor',
+          entityId: String(rows[0].id),
+          prevObj: null,
+          nextObj: rows[0],
+          trackedKeys: CONTRACTOR_TRACKED_KEYS,
+          actorId: req.user?.id || null,
+          actorName,
+          sourceType: 'manual',
+          sourceLabel: 'Создание контрагента',
+          fieldSourceOverrides: overrides
+        });
+      } catch (provErr) {
+        console.warn('[PROVENANCE] POST /contractors warning:', provErr.message);
+      }
+    }
     res.json(rows[0]);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -673,7 +705,9 @@ router.put('/contractors/:id', authenticateToken, async (req, res) => {
   }
   try {
     const d = req.body;
-    await pool.query(`
+    const { rows: prevRows } = await pool.query('SELECT * FROM contractors WHERE id = $1', [req.params.id]);
+    const prevContractor = prevRows[0] || null;
+    const { rows: updRows } = await pool.query(`
       UPDATE contractors SET
         inn = COALESCE($2, inn),
         kpp = COALESCE($3, kpp),
@@ -705,6 +739,7 @@ router.put('/contractors/:id', authenticateToken, async (req, res) => {
         tax_system = COALESCE($29, tax_system),
         updated_at = NOW()
       WHERE id = $1
+      RETURNING *
     `, [
       req.params.id, d.inn, d.kpp, d.name_short, d.name_full, d.address_legal, d.director,
       d.bank_name, d.bik, d.account_corr, d.account_pay, d.phone, d.email, d.status, d.type,
@@ -713,7 +748,31 @@ router.put('/contractors/:id', authenticateToken, async (req, res) => {
       d.is_own != null ? (d.is_own === true || d.is_own === 'true') : null,
       d.tax_system || d.taxSystem || null
     ]);
-    res.json({ success: true });
+    if (updRows[0]) {
+      try {
+        const actorName = req.user?.fullName || req.user?.username || 'Пользователь';
+        const dadataSet = Array.isArray(d._prov_dadata_fields) ? d._prov_dadata_fields : [];
+        const overrides = {};
+        for (const df of dadataSet) {
+          overrides[String(df)] = { sourceType: 'dadata', sourceLabel: 'ФНС / DaData' };
+        }
+        await recordEntityFieldDiff(pool, {
+          entityType: 'contractor',
+          entityId: String(updRows[0].id),
+          prevObj: prevContractor,
+          nextObj: updRows[0],
+          trackedKeys: CONTRACTOR_TRACKED_KEYS,
+          actorId: req.user?.id || null,
+          actorName,
+          sourceType: 'manual',
+          sourceLabel: 'Правка контрагента',
+          fieldSourceOverrides: overrides
+        });
+      } catch (provErr) {
+        console.warn('[PROVENANCE] PUT /contractors warning:', provErr.message);
+      }
+    }
+    res.json({ success: true, contractor: updRows[0] || null });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 

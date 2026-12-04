@@ -6,6 +6,14 @@ import { authenticateToken } from '../middleware/auth.js';
 import { uploadAttachment, UPLOADS_DIR, fixUtf8Filename } from '../middleware/upload.js';
 import { importContractsFromExcel, computeDeadlineDate } from '../services/contractsImporter.js';
 import { resolveCityCoordinates } from '../services/cityCoordinates.js';
+import { recordEntityFieldDiff } from '../services/provenanceService.js';
+
+const CONTRACT_TRACKED_KEYS = [
+  'internal_number', 'contract_number', 'contract_date', 'contract_type_summary',
+  'customer_name', 'our_entity_name', 'delivery_place', 'subject',
+  'deadline_raw', 'deadline_date', 'payment_terms', 'security_amount',
+  'amount', 'status', 'manager_name', 'closing_priority', 'contract_law_type', 'purchase_id'
+];
 
 const router = express.Router();
 
@@ -400,7 +408,7 @@ router.patch('/contracts/:id/checklist', authenticateToken, async (req, res) => 
 /**
  * Загрузить файлы / приложения к договору
  */
-router.post('/contracts/:id/attachments', authenticateToken, uploadAttachment.array('files', 10), async (req, res) => {
+router.post('/contracts/:id/attachments', authenticateToken, uploadAttachment.array('files', 50), async (req, res) => {
   try {
     const { id } = req.params;
     if (!req.files || !req.files.length) {
@@ -578,6 +586,25 @@ router.post('/contracts', authenticateToken, async (req, res) => {
       purchase_id || null
     ]);
 
+    if (rows[0]) {
+      try {
+        const actorName = req.user?.fullName || req.user?.username || 'Пользователь';
+        await recordEntityFieldDiff(pool, {
+          entityType: 'contract',
+          entityId: String(rows[0].id),
+          prevObj: null,
+          nextObj: rows[0],
+          trackedKeys: CONTRACT_TRACKED_KEYS,
+          actorId: req.user?.id || null,
+          actorName,
+          sourceType: 'manual',
+          sourceLabel: 'Создание договора'
+        });
+      } catch (provErr) {
+        console.warn('[PROVENANCE] POST /contracts warning:', provErr.message);
+      }
+    }
+
     res.status(201).json(rows[0]);
   } catch (err) {
     console.error('Error creating contract:', err);
@@ -651,6 +678,9 @@ router.put('/contracts/:id', authenticateToken, async (req, res) => {
       finalCustomerName = custRows[0].name_short || custRows[0].name_full || customer_name;
     }
 
+    const { rows: prevContractRows } = await pool.query('SELECT * FROM contracts WHERE id = $1', [id]);
+    const prevContract = prevContractRows[0] || null;
+
     const { rows } = await pool.query(`
       UPDATE contracts SET
         internal_number = COALESCE($1, internal_number),
@@ -709,6 +739,23 @@ router.put('/contracts/:id', authenticateToken, async (req, res) => {
 
     if (!rows.length) {
       return res.status(404).json({ error: 'Договор не найден' });
+    }
+
+    try {
+      const actorName = req.user?.fullName || req.user?.username || 'Пользователь';
+      await recordEntityFieldDiff(pool, {
+        entityType: 'contract',
+        entityId: String(rows[0].id),
+        prevObj: prevContract,
+        nextObj: rows[0],
+        trackedKeys: CONTRACT_TRACKED_KEYS,
+        actorId: req.user?.id || null,
+        actorName,
+        sourceType: 'manual',
+        sourceLabel: 'Правка договора'
+      });
+    } catch (provErr) {
+      console.warn('[PROVENANCE] PUT /contracts warning:', provErr.message);
     }
 
     res.json(rows[0]);

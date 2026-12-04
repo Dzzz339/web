@@ -334,6 +334,7 @@ function renderNav() {
   if (!S.token) {
     if (sb) sb.style.display = 'none';
     if (topbar) topbar.style.display = 'none';
+    if (typeof window.syncProvenanceTopbar === 'function') window.syncProvenanceTopbar();
     return;
   }
 
@@ -341,6 +342,7 @@ function renderNav() {
   if (sb) sb.style.display = 'flex';
   if (topbar) topbar.style.display = 'flex';
   if (notifContainer) notifContainer.style.display = 'block';
+  if (typeof window.syncProvenanceTopbar === 'function') window.syncProvenanceTopbar();
   updateNetworkStatusUI();
 
   // Восстанавливаем сохраненное состояние сворачивания сайдбара
