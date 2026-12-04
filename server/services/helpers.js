@@ -77,6 +77,10 @@ export function rowToTask(r) {
     contract_agreement_id: r.contract_agreement_id ? Number(r.contract_agreement_id) : null,
     contractorId:          r.contractor_id ? Number(r.contractor_id) : null,
     contractor_id:         r.contractor_id ? Number(r.contractor_id) : null,
+    parentTaskId:          r.parent_task_id || null,
+    parent_task_id:        r.parent_task_id || null,
+    splitPart:             r.split_part ? Number(r.split_part) : null,
+    split_part:            r.split_part ? Number(r.split_part) : null,
     importSource:  r.import_source || null,
     createdAt:       r.created_at ? new Date(r.created_at).toISOString() : null,
     firstImportedAt: r.first_imported_at ? new Date(r.first_imported_at).toISOString() : (r.created_at ? new Date(r.created_at).toISOString() : null),
@@ -85,6 +89,38 @@ export function rowToTask(r) {
     openRemarksCount: Number(r.open_remarks_count) || 0,
     statusSmr:    r.status_smr || 'pending',
     statusSupply: r.status_supply || 'none',
+    status_supply: r.status_supply || 'none',
+    supply_tk:     r.supply_tk || null,
+    supply_track:  r.supply_track || null,
+    supply_date:   r.supply_date ? new Date(r.supply_date).toLocaleDateString('en-CA') : null,
+    shipmentsTotal:    Number(r.shipments_total) || 0,
+    shipmentsDraft:    Number(r.shipments_draft) || 0,
+    shipmentsShipped:  Number(r.shipments_shipped) || 0,
+    shipmentsAccepted: Number(r.shipments_accepted) || 0,
+    shipmentsCarriers: Array.isArray(r.shipments_carriers) ? r.shipments_carriers : [],
+    shipmentsTracks:   Array.isArray(r.shipments_tracks) ? r.shipments_tracks : [],
+    shipmentsDeliveryTotal: Number(r.shipments_delivery_total) || 0,
+    shipmentsLastDate: r.shipments_last_date ? new Date(r.shipments_last_date).toLocaleDateString('en-CA') : null,
+    shipmentsTmcSum:   Number(r.shipments_tmc_sum) || 0,
+    tmcItemsCount:     Math.max(Number(r.ti_tmc_count) || 0, Number(r.tm_tmc_count) || 0),
+    tmcRealTotal:      (Number(r.tm_tmc_total) > 0 ? Number(r.tm_tmc_total) : (Number(r.ti_tmc_total) > 0 ? Number(r.ti_tmc_total) : (Number(r.shipments_tmc_sum) > 0 ? Number(r.shipments_tmc_sum) : (Number(r.tmc) || 0)))),
+    tmcSuppliers:      Array.isArray(r.tmc_suppliers) ? r.tmc_suppliers : [],
+    effectiveSupplyStatus: (function() {
+      const stTot = Number(r.shipments_total) || 0;
+      const stAcc = Number(r.shipments_accepted) || 0;
+      const stShip = Number(r.shipments_shipped) || 0;
+      const stDraft = Number(r.shipments_draft) || 0;
+      if (stTot > 0) {
+        if (stAcc === stTot) return 'delivered';
+        if (stShip > 0 || stAcc > 0) return 'shipped';
+        if (stDraft > 0) return 'pending';
+      }
+      if (r.status_supply && r.status_supply !== 'none') return r.status_supply;
+      if ((Number(r.ti_tmc_count) || 0) > 0 || (Number(r.tm_tmc_count) || 0) > 0 || (Number(r.tm_tmc_total) || 0) > 0 || (Number(r.ti_tmc_total) || 0) > 0) {
+        return 'pending';
+      }
+      return 'none';
+    })(),
     statusId:     r.status_id || 'pending',
     idModerationStatus: r.id_moderation_status || 'pending',
     id_moderation_status: r.id_moderation_status || 'pending',
@@ -315,4 +351,106 @@ export function buildAct(task, contractorName = null) {
   const data=[...actRows,['─────────────────────── линия отреза ───────────────────────'],[],[...actRows]];
   const ws=XLSX.utils.aoa_to_sheet(data); ws['!cols']=[{wch:12},{wch:60},{wch:8},{wch:14},{wch:14}];
   XLSX.utils.book_append_sheet(wb,ws,'АКТ'); return wb;
+}
+
+/**
+ * Единый предикат разделения: относится ли строка task_items к СМР-работам (а не к ТМЦ/материалам).
+ */
+export function isWorkTaskItem(it) {
+  if (!it) return false;
+  const src = String(it.source || '').trim().toLowerCase();
+  if (src === 'excel_summary_work' || it.item_type === 'work') return true;
+  const hasMaterialMarker = Boolean(
+    it.material_id ||
+    (it.article_plan && String(it.article_plan).trim()) ||
+    (it.article && String(it.article).trim()) ||
+    (it.supplier && String(it.supplier).trim()) ||
+    it.supplier_contractor_id ||
+    ['items_excel', 'spec_excel', 'typical', 'task_materials', 'manual_material', 'installer_purchased'].includes(src)
+  );
+  if (hasMaterialMarker) return false;
+  const wt = String(it.work_type || it.title || '').toLowerCase();
+  const looksLikeWork = /(?:^|[^а-яёa-z0-9])(скс|ткш|пнр|вос|волс|лвс)(?:$|[^а-яёa-z0-9])|демонтаж|монтаж|обследован|пусконалад|перемещен|восстановлен|работ|порт/i.test(wt);
+  return Boolean(looksLikeWork && (it.contractor_name || Number(it.price_customer) > 0 || Number(it.amount_customer) > 0));
+}
+
+/**
+ * Дедупликация строк работ (защита от legacy-дублей task_items <-> task_materials).
+ */
+export function dedupeWorkTaskItems(rows = []) {
+  const seen = new Set();
+  const out = [];
+  for (const r of (Array.isArray(rows) ? rows : [])) {
+    if (!r) continue;
+    const wt = String(r.work_type || r.title || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const q = Number(r.quantity ?? r.qty ?? 0);
+    const key = `${wt}::${isFinite(q) ? q : 0}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(r);
+  }
+  return out;
+}
+
+/**
+ * Безопасный подбор непривязанного аккаунта (users.specialist_id IS NULL) по полному ФИО / инициалам.
+ */
+export function findSuggestedUserForSpecialist(specFullName, unlinkedUsers = []) {
+  const normTokens = (str) => String(str || '')
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/\./g, ' ')
+    .replace(/[^а-яa-z0-9\s-]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  const specParts = normTokens(specFullName);
+  if (specParts.length < 2 || !Array.isArray(unlinkedUsers)) return null;
+
+  for (const u of unlinkedUsers) {
+    if (!u || !u.full_name) continue;
+    const uParts = normTokens(u.full_name);
+    if (uParts.length < 2) continue;
+    if (specParts.join(' ') === uParts.join(' ')) return u;
+    if (specParts[0] !== uParts[0]) continue;
+    const fnMatch =
+      specParts[1] === uParts[1] ||
+      (uParts[1].length === 1 && specParts[1].startsWith(uParts[1])) ||
+      (specParts[1].length === 1 && uParts[1].startsWith(specParts[1]));
+    if (!fnMatch) continue;
+    if (specParts[2] && uParts[2]) {
+      const patMatch =
+        specParts[2] === uParts[2] ||
+        (uParts[2].length === 1 && specParts[2].startsWith(uParts[2])) ||
+        (specParts[2].length === 1 && uParts[2].startsWith(specParts[2]));
+      if (!patMatch) continue;
+    }
+    return u;
+  }
+  return null;
+}
+
+/**
+ * Возвращает информацию о группе разделённого объекта (родительская + все дочерние части).
+ * Глубина всегда 1 уровень: rootId = task.parent_task_id || task.id.
+ */
+export async function getTaskGroupInfo(activePool, taskId) {
+  const { rows: curRows } = await activePool.query('SELECT * FROM tasks WHERE id = $1', [taskId]);
+  if (!curRows.length) return null;
+  const task = curRows[0];
+  const rootId = task.parent_task_id || task.id;
+  const { rows: groupTasks } = await activePool.query(
+    `SELECT * FROM tasks
+     WHERE id = $1 OR parent_task_id = $1
+     ORDER BY CASE WHEN id = $1 THEN 0 ELSE 1 END ASC, COALESCE(split_part, 1) ASC, created_at ASC`,
+    [rootId]
+  );
+  const groupIds = groupTasks.map(t => t.id);
+  if (!groupIds.includes(rootId)) groupIds.unshift(rootId);
+  return {
+    task,
+    rootId,
+    isChild: Boolean(task.parent_task_id),
+    groupTasks,
+    groupIds
+  };
 }

@@ -24,6 +24,17 @@ import {
 } from '../services/docxGenerator.js';
 import { htmlToDocxBuffer } from '../services/htmlDocxConverter.js';
 import { collectDocumentContext, renderTemplateHtml, formatDateRu } from '../services/documentContext.js';
+import { getTaskGroupInfo } from '../services/helpers.js';
+import xlsxPkg from 'xlsx';
+import multer from 'multer';
+import JSZip from 'jszip';
+import { generateKs2Ks3Excel } from '../services/ks2Ks3ExcelGenerator.js';
+
+const XLSX = xlsxPkg.default || xlsxPkg;
+const uploadTemplateFile = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 }
+});
 
 const router = express.Router();
 const DOCS_DIR = path.join(UPLOADS_DIR, 'documents');
@@ -38,14 +49,28 @@ router.get('/tasks/:taskId/documents', authenticateToken, async (req, res) => {
   try {
     const { taskId } = req.params;
     const { subcontractId } = req.query;
+    const workerMode = isWorkerRole(req.user);
+
+    let filterTaskIds = [taskId];
+    if (!workerMode) {
+      const grp = await getTaskGroupInfo(pool, taskId);
+      if (grp && grp.groupIds.length > 1 && taskId === grp.rootId) {
+        filterTaskIds = grp.groupIds;
+      }
+    }
 
     let query = `
-      SELECT d.*, u.full_name AS created_by_name
+      SELECT d.*, u.full_name AS created_by_name,
+             d.task_id AS source_task_id,
+             COALESCE(NULLIF(TRIM(s.contractor_name), ''), t.contractor, '') AS contractor_label,
+             t.split_part
       FROM task_documents d
       LEFT JOIN users u ON d.created_by = u.id
-      WHERE d.task_id = $1
+      LEFT JOIN tasks t ON d.task_id = t.id
+      LEFT JOIN task_subcontracts s ON d.subcontract_id = s.id
+      WHERE d.task_id = ANY($1::text[])
     `;
-    const params = [taskId];
+    const params = [filterTaskIds];
 
     if (subcontractId) {
       params.push(subcontractId);
@@ -741,17 +766,19 @@ router.post('/documents/:id/upload-scan', authenticateToken, uploadAttachment.si
 });
 
 
-// 4. Прямой просмотр / скачивание альбома ИД в .PDF
+// 4. Прямой просмотр / скачивание альбома ИД в .PDF (общая ИД объекта от rootId)
 router.get('/tasks/:taskId/id-album.pdf', authenticateToken, async (req, res) => {
   if (isWorkerRole(req.user)) {
     return res.status(403).json({ error: 'Альбом ИД недоступен для монтажника' });
   }
   try {
     const { taskId } = req.params;
+    const grp = await getTaskGroupInfo(pool, taskId);
+    const rootId = grp ? grp.rootId : taskId;
     // Ищем существующий альбом в task_documents
     const docRes = await pool.query(
       "SELECT * FROM task_documents WHERE task_id = $1 AND doc_type = 'id_album' ORDER BY id DESC LIMIT 1",
-      [taskId]
+      [rootId]
     );
 
     let fileUrl = docRes.rows[0]?.file_url;
@@ -759,16 +786,16 @@ router.get('/tasks/:taskId/id-album.pdf', authenticateToken, async (req, res) =>
 
         if (!diskPath || !fs.existsSync(diskPath)) {
       // Генерируем альбом на лету с учетом чек-листа
-      const taskRes = await pool.query('SELECT * FROM tasks WHERE id = $1', [taskId]);
+      const taskRes = await pool.query('SELECT * FROM tasks WHERE id = $1', [rootId]);
       const task = taskRes.rows[0];
       const checklist = task ? resolveTaskChecklist(task) : undefined;
-      const genRes = await generateIdPdfAlbum({ taskId, pool, checklist });
+      const genRes = await generateIdPdfAlbum({ taskId: rootId, pool, checklist });
       fileUrl = genRes.fileUrl;
       diskPath = path.join(UPLOADS_DIR, fileUrl.replace(/^\/uploads\//, ''));
     }
 
-    const safeAscii = 'id_album_' + encodeURIComponent(taskId).replace(/%/g, '_') + '.pdf';
-    const utf8Filename = 'id_album_' + taskId + '.pdf';
+    const safeAscii = 'id_album_' + encodeURIComponent(rootId).replace(/%/g, '_') + '.pdf';
+    const utf8Filename = 'id_album_' + rootId + '.pdf';
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename="${safeAscii}"; filename*=UTF-8''${encodeURIComponent(utf8Filename)}`);
     res.sendFile(diskPath);
@@ -785,10 +812,12 @@ router.get('/tasks/:taskId/id-album.xlsx', authenticateToken, async (req, res) =
   }
   try {
     const { taskId } = req.params;
-    const excelBuffer = await generateIdExcelAlbum(taskId);
+    const grp = await getTaskGroupInfo(pool, taskId);
+    const rootId = grp ? grp.rootId : taskId;
+    const excelBuffer = await generateIdExcelAlbum(rootId);
 
-    const safeAscii = 'ID_Album_' + encodeURIComponent(taskId).replace(/%/g, '_') + '.xlsx';
-    const utf8Filename = 'ID_Album_' + taskId + '.xlsx';
+    const safeAscii = 'ID_Album_' + encodeURIComponent(rootId).replace(/%/g, '_') + '.xlsx';
+    const utf8Filename = 'ID_Album_' + rootId + '.xlsx';
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${safeAscii}"; filename*=UTF-8''${encodeURIComponent(utf8Filename)}`);
     res.send(excelBuffer);
@@ -802,9 +831,11 @@ router.get('/tasks/:taskId/id-album.xlsx', authenticateToken, async (req, res) =
 router.get('/tasks/:taskId/cable-journal.xlsx', authenticateToken, async (req, res) => {
   try {
     const { taskId } = req.params;
-    const excelBuffer = await generateCableJournalExcel(taskId);
-    const safeAscii = 'KZh_' + encodeURIComponent(taskId).replace(/%/g, '_') + '.xlsx';
-    const utf8Filename = `${taskId}_Кабельный_журнал.xlsx`;
+    const grp = await getTaskGroupInfo(pool, taskId);
+    const rootId = grp ? grp.rootId : taskId;
+    const excelBuffer = await generateCableJournalExcel(rootId);
+    const safeAscii = 'KZh_' + encodeURIComponent(rootId).replace(/%/g, '_') + '.xlsx';
+    const utf8Filename = `${rootId}_Кабельный_журнал.xlsx`;
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${safeAscii}"; filename*=UTF-8''${encodeURIComponent(utf8Filename)}`);
     res.send(excelBuffer);
@@ -821,9 +852,11 @@ router.get('/tasks/:taskId/fluke-protocol.xlsx', authenticateToken, async (req, 
       return res.status(403).json({ error: 'Протокол Fluke недоступен для роли монтажника' });
     }
     const { taskId } = req.params;
-    const excelBuffer = await generateFlukeProtocolExcel(taskId);
-    const safeAscii = 'Fluke_' + encodeURIComponent(taskId).replace(/%/g, '_') + '.xlsx';
-    const utf8Filename = `${taskId}_Протокол_измерений_Fluke.xlsx`;
+    const grp = await getTaskGroupInfo(pool, taskId);
+    const rootId = grp ? grp.rootId : taskId;
+    const excelBuffer = await generateFlukeProtocolExcel(rootId);
+    const safeAscii = 'Fluke_' + encodeURIComponent(rootId).replace(/%/g, '_') + '.xlsx';
+    const utf8Filename = `${rootId}_Протокол_измерений_Fluke.xlsx`;
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader('Content-Disposition', `attachment; filename="${safeAscii}"; filename*=UTF-8''${encodeURIComponent(utf8Filename)}`);
     res.send(excelBuffer);
@@ -837,11 +870,12 @@ router.get('/tasks/:taskId/fluke-protocol.xlsx', authenticateToken, async (req, 
 router.post('/tasks/:taskId/id-album/generate', authenticateToken, requireRole('admin', 'director', 'manager', 'to_engineer'), async (req, res) => {
   try {
     const { taskId } = req.params;
-    const taskRes = await pool.query('SELECT * FROM tasks WHERE id = $1', [taskId]);
-    if (!taskRes.rows.length) return res.status(404).json({ error: 'Задача не найдена' });
-    const task = taskRes.rows[0];
+    const grp = await getTaskGroupInfo(pool, taskId);
+    if (!grp) return res.status(404).json({ error: 'Задача не найдена' });
+    const rootId = grp.rootId;
+    const task = grp.groupTasks.find(t => t.id === rootId) || grp.task;
     const checklist = resolveTaskChecklist(task);
-    const result = await generateIdPdfAlbum({ taskId, pool, checklist });
+    const result = await generateIdPdfAlbum({ taskId: rootId, pool, checklist });
     res.json(result);
   } catch (err) {
     console.error('Error generating ID album:', err);
@@ -1043,29 +1077,31 @@ function getModerationAvailability(docKey, documents, attachments) {
   return isAlbumFileOnDisk;
 }
 
-// 6. Получить состояние модерации комплекта ИД по задаче
+// 6. Получить состояние модерации комплекта ИД по задаче (единая ИД на rootId)
 router.get('/tasks/:taskId/id-moderation', authenticateToken, async (req, res) => {
   if (isWorkerRole(req.user)) {
     return res.status(403).json({ error: 'Модерация ИД недоступна для монтажника' });
   }
   try {
     const { taskId } = req.params;
-    const taskRes = await pool.query('SELECT * FROM tasks WHERE id = $1', [taskId]);
-    if (!taskRes.rows.length) return res.status(404).json({ error: 'Задача не найдена' });
-    const task = taskRes.rows[0];
+    const grp = await getTaskGroupInfo(pool, taskId);
+    if (!grp) return res.status(404).json({ error: 'Задача не найдена' });
+    const rootId = grp.rootId;
+    const groupIds = grp.groupIds;
+    const task = grp.groupTasks.find(t => t.id === rootId) || grp.task;
 
     const subRes = await pool.query(`
       SELECT s.*, c.name_short AS contractor_name, c.inn AS contractor_inn
       FROM task_subcontracts s
       LEFT JOIN contractors c ON s.contractor_id = c.id
-      WHERE s.task_id = $1
-      ORDER BY s.id DESC LIMIT 1
-    `, [taskId]);
+      WHERE s.task_id = ANY($1::text[]) AND COALESCE(s.status, '') NOT IN ('cancelled', 'replaced')
+      ORDER BY s.id ASC LIMIT 1
+    `, [groupIds]);
     const sub = subRes.rows[0] || {};
 
-    const docsRes = await pool.query('SELECT * FROM task_documents WHERE task_id = $1 ORDER BY id ASC', [taskId]);
-    const attRes = await pool.query('SELECT * FROM task_attachments WHERE task_id = $1 ORDER BY id ASC', [taskId]);
-    const portsRes = await pool.query('SELECT * FROM task_ports WHERE task_id = $1 ORDER BY id ASC', [taskId]);
+    const docsRes = await pool.query('SELECT * FROM task_documents WHERE task_id = ANY($1::text[]) ORDER BY id ASC', [groupIds]);
+    const attRes = await pool.query('SELECT * FROM task_attachments WHERE task_id = ANY($1::text[]) ORDER BY id ASC', [groupIds]);
+    const portsRes = await pool.query('SELECT * FROM task_ports WHERE task_id = ANY($1::text[]) ORDER BY id ASC', [groupIds]);
 
     const rawMeta = (task.raw_data && task.raw_data.id_moderation) || {};
     const checklist = resolveTaskChecklist(task);
@@ -1101,7 +1137,7 @@ router.get('/tasks/:taskId/id-moderation', authenticateToken, async (req, res) =
       if (checklist[spec.key] !== true) continue;
 
       const targetPage = specPages[spec.key] || (spec.alias ? specPages[spec.alias] : null) || 2;
-      let fileUrl = `/api/tasks/${taskId}/id-album.pdf#page=${targetPage}`;
+      let fileUrl = `/api/tasks/${rootId}/id-album.pdf#page=${targetPage}`;
       let fileType = 'pdf';
       let title = spec.title;
 
@@ -1166,7 +1202,7 @@ router.get('/tasks/:taskId/id-moderation', authenticateToken, async (req, res) =
       checklist,
       availableChecklistItems,
       documents: activeDocs,
-      fullAlbumUrl: `/api/tasks/${taskId}/id-album.pdf`,
+      fullAlbumUrl: `/api/tasks/${rootId}/id-album.pdf`,
       approvedCount,
       rejectedCount,
       totalCount: activeDocs.length,
@@ -1184,9 +1220,10 @@ router.get('/tasks/:taskId/id-moderation', authenticateToken, async (req, res) =
 router.put('/tasks/:taskId/id-moderation/checklist', authenticateToken, requireRole('admin', 'director', 'manager', 'to_engineer'), async (req, res) => {
   try {
     const { taskId } = req.params;
-    const taskRes = await pool.query('SELECT * FROM tasks WHERE id = $1', [taskId]);
-    if (!taskRes.rows.length) return res.status(404).json({ error: 'Задача не найдена' });
-    const task = taskRes.rows[0];
+    const grp = await getTaskGroupInfo(pool, taskId);
+    if (!grp) return res.status(404).json({ error: 'Задача не найдена' });
+    const rootId = grp.rootId;
+    const task = grp.groupTasks.find(t => t.id === rootId) || grp.task;
 
     if (task.id_moderation_status === 'approved') {
       return res.status(409).json({ error: 'Нельзя изменять состав чек-листа: комплект ИД уже финализирован и отправлен на Портал' });
@@ -1218,7 +1255,7 @@ router.put('/tasks/:taskId/id-moderation/checklist', authenticateToken, requireR
     rawData.idChecklist = updated;
     rawData.id_checklist = updated;
 
-    await pool.query('UPDATE tasks SET raw_data = $1 WHERE id = $2', [JSON.stringify(rawData), taskId]);
+    await pool.query('UPDATE tasks SET raw_data = $1 WHERE id = $2', [JSON.stringify(rawData), rootId]);
     res.json({ success: true, checklist: updated });
   } catch (err) {
     console.error('Error updating ID checklist:', err);
@@ -1240,9 +1277,11 @@ router.post('/tasks/:taskId/id-moderation/status', authenticateToken, requireRol
       return res.status(400).json({ success: false, error: 'Укажите причину отклонения документа' });
     }
 
-    const taskRes = await pool.query('SELECT raw_data, id_moderation_status FROM tasks WHERE id = $1', [taskId]);
-    if (!taskRes.rows.length) return res.status(404).json({ error: 'Задача не найдена' });
-    const task = taskRes.rows[0];
+    const grp = await getTaskGroupInfo(pool, taskId);
+    if (!grp) return res.status(404).json({ error: 'Задача не найдена' });
+    const rootId = grp.rootId;
+    const groupIds = grp.groupIds;
+    const task = grp.groupTasks.find(t => t.id === rootId) || grp.task;
 
     if (task.id_moderation_status === 'approved') {
       return res.status(409).json({ success: false, error: 'Нельзя изменить статус документа: комплект ИД уже финализирован и отправлен на Портал' });
@@ -1250,8 +1289,8 @@ router.post('/tasks/:taskId/id-moderation/status', authenticateToken, requireRol
 
     if (status === 'approved') {
       const [docsRes, attRes] = await Promise.all([
-        pool.query('SELECT * FROM task_documents WHERE task_id = $1 ORDER BY id ASC', [taskId]),
-        pool.query('SELECT * FROM task_attachments WHERE task_id = $1 ORDER BY id ASC', [taskId])
+        pool.query('SELECT * FROM task_documents WHERE task_id = ANY($1::text[]) ORDER BY id ASC', [groupIds]),
+        pool.query('SELECT * FROM task_attachments WHERE task_id = ANY($1::text[]) ORDER BY id ASC', [groupIds])
       ]);
       if (!getModerationAvailability(canonicalKey, docsRes.rows, attRes.rows)) {
         return res.status(409).json({ success: false, error: 'Документ не сформирован или недоступен для одобрения' });
@@ -1272,7 +1311,7 @@ router.post('/tasks/:taskId/id-moderation/status', authenticateToken, requireRol
       rawData.id_moderation.act = modEntry;
     }
 
-    await pool.query('UPDATE tasks SET raw_data = $1 WHERE id = $2', [JSON.stringify(rawData), taskId]);
+    await pool.query('UPDATE tasks SET raw_data = $1 WHERE id = $2', [JSON.stringify(rawData), rootId]);
     res.json({ success: true, docKey, canonicalKey, status, rejectionReason: modEntry.rejection_reason, comment });
   } catch (err) {
     console.error('Error updating document moderation status:', err);
@@ -1286,17 +1325,19 @@ router.post('/tasks/:taskId/id-moderation/finalize', authenticateToken, requireR
     const { taskId } = req.params;
     const { action, notes } = req.body; // 'return_rework' | 'send_portal'
 
-    const taskRes = await pool.query('SELECT * FROM tasks WHERE id = $1', [taskId]);
-    if (!taskRes.rows.length) return res.status(404).json({ error: 'Задача не найдена' });
-    const task = taskRes.rows[0];
+    const grp = await getTaskGroupInfo(pool, taskId);
+    if (!grp) return res.status(404).json({ error: 'Задача не найдена' });
+    const rootId = grp.rootId;
+    const groupIds = grp.groupIds;
+    const task = grp.groupTasks.find(t => t.id === rootId) || grp.task;
 
     const checklist = resolveTaskChecklist(task);
     const rawData = task.raw_data || {};
     const rawMeta = rawData.id_moderation || {};
 
     const [docsRes, attRes] = await Promise.all([
-      pool.query('SELECT * FROM task_documents WHERE task_id = $1 ORDER BY id ASC', [taskId]),
-      pool.query('SELECT * FROM task_attachments WHERE task_id = $1 ORDER BY id ASC', [taskId])
+      pool.query('SELECT * FROM task_documents WHERE task_id = ANY($1::text[]) ORDER BY id ASC', [groupIds]),
+      pool.query('SELECT * FROM task_attachments WHERE task_id = ANY($1::text[]) ORDER BY id ASC', [groupIds])
     ]);
 
     if (action === 'send_portal') {
@@ -1324,7 +1365,7 @@ router.post('/tasks/:taskId/id-moderation/finalize', authenticateToken, requireR
 
       await pool.query(
         "UPDATE tasks SET status_smr = 'done', stage_num = 4, id_moderation_status = 'approved', id_moderation_notes = $1 WHERE id = $2",
-        [notes || 'Комплект ИД успешно проверен и отправлен на Портал поставщиков', taskId]
+        [notes || 'Комплект ИД успешно проверен и отправлен на Портал поставщиков', rootId]
       );
       return res.json({ success: true, message: 'Комплект ИД одобрен и отправлен на Портал поставщиков', status: 'approved' });
     }
@@ -1344,7 +1385,7 @@ router.post('/tasks/:taskId/id-moderation/finalize', authenticateToken, requireR
 
       await pool.query(
         "UPDATE tasks SET status_smr = 'issues', id_moderation_status = 'rejected', id_moderation_notes = $1 WHERE id = $2",
-        [notes || 'ИД возвращена на доработку подрядчику', taskId]
+        [notes || 'ИД возвращена на доработку подрядчику', rootId]
       );
       return res.json({ success: true, message: 'Комплект ИД возвращен подрядчику на доработку', status: 'rejected' });
     }
@@ -2025,7 +2066,9 @@ router.post('/tasks/:taskId/id-moderation/rollback', authenticateToken, requireR
       return res.status(400).json({ error: 'При откате необходимо указать причину' });
     }
 
-    const { rows: taskRows } = await client.query('SELECT id_moderation_status, raw_data FROM tasks WHERE id = $1 FOR UPDATE', [taskId]);
+    const { rows: curRows } = await client.query('SELECT id, parent_task_id FROM tasks WHERE id = $1', [taskId]);
+    const rootId = (curRows[0] && curRows[0].parent_task_id) ? curRows[0].parent_task_id : taskId;
+    const { rows: taskRows } = await client.query('SELECT id_moderation_status, raw_data FROM tasks WHERE id = $1 FOR UPDATE', [rootId]);
     if (!taskRows.length) {
       await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Задача не найдена' });
@@ -2063,7 +2106,7 @@ router.post('/tasks/:taskId/id-moderation/rollback', authenticateToken, requireR
         raw_data = $1,
         updated_at = NOW()
       WHERE id = $2
-    `, [JSON.stringify(rawData), taskId]);
+    `, [JSON.stringify(rawData), rootId]);
 
     await client.query('COMMIT');
     res.json({ success: true, id_moderation_status: 'pending', rollbackVisa });
@@ -2074,5 +2117,196 @@ router.post('/tasks/:taskId/id-moderation/rollback', authenticateToken, requireR
     client.release();
   }
 });
+
+function escapeHtmlBasic(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function transliterateForCode(str) {
+  const map = {
+    'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'e','ж':'zh','з':'z','и':'i','й':'y',
+    'к':'k','л':'l','м':'m','н':'n','о':'o','п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f',
+    'х':'h','ц':'c','ч':'ch','ш':'sh','щ':'sch','ъ':'','ы':'y','ь':'','э':'e','ю':'yu','я':'ya'
+  };
+  return String(str || '').toLowerCase().split('').map((ch) => map[ch] ?? ch).join('')
+    .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40) || 'imported_template';
+}
+
+function docxXmlToCleanHtml(xml) {
+  const bodyMatch = xml.match(/<w:body\b[^>]*>([\s\S]*)<\/w:body>/);
+  const body = bodyMatch ? bodyMatch[1] : xml;
+  const blocks = [];
+  let pos = 0;
+  while (pos < body.length) {
+    const nextTbl = body.indexOf('<w:tbl', pos);
+    const nextP = body.indexOf('<w:p', pos);
+    if (nextTbl === -1 && nextP === -1) break;
+    const isTbl = nextTbl !== -1 && (nextP === -1 || nextTbl < nextP);
+    if (isTbl) {
+      const endTbl = body.indexOf('</w:tbl>', nextTbl);
+      if (endTbl === -1) break;
+      const tblXml = body.slice(nextTbl, endTbl + 8);
+      const rowsHtml = [];
+      const rowMatches = tblXml.match(/<w:tr\b[\s\S]*?<\/w:tr>/g) || [];
+      for (const rXml of rowMatches) {
+        const cellMatches = rXml.match(/<w:tc\b[\s\S]*?<\/w:tc>/g) || [];
+        const tds = cellMatches.map((cXml) => {
+          const texts = [...cXml.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g)].map((m) => m[1]);
+          const val = texts.join('').trim();
+          return `<td style="border:1px solid #cbd5e1;padding:4px 6px">${escapeHtmlBasic(val) || '&nbsp;'}</td>`;
+        });
+        if (tds.length) rowsHtml.push(`<tr>${tds.join('')}</tr>`);
+      }
+      if (rowsHtml.length) {
+        blocks.push(`<table style="border-collapse:collapse;width:100%;margin:8px 0">${rowsHtml.join('')}</table>`);
+      }
+      pos = endTbl + 8;
+    } else {
+      const endP = body.indexOf('</w:p>', nextP);
+      if (endP === -1) break;
+      const pXml = body.slice(nextP, endP + 6);
+      const texts = [...pXml.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g)].map((m) => m[1]);
+      const pText = texts.join('').trim();
+      if (pText) blocks.push(`<p>${escapeHtmlBasic(pText)}</p>`);
+      pos = endP + 6;
+    }
+  }
+  return blocks.join('\n') || '<p>Пустой документ Word</p>';
+}
+
+// 10. Генерация КС-2 + КС-3 (.xlsx) для заявки
+router.post(
+  '/tasks/:taskId/ks2-ks3.xlsx',
+  authenticateToken,
+  requireRole('admin', 'director', 'manager', 'to_engineer', 'accountant'),
+  async (req, res) => {
+    try {
+      const { taskId } = req.params;
+      const {
+        direction = 'us_to_customer',
+        docNumber = '',
+        docDate = '',
+        periodStart = '',
+        periodEnd = '',
+        materialSource = 'auto',
+        vatRate = null,
+        subcontractId = null
+      } = req.body || {};
+
+      if (!['us_to_customer', 'subcontractor_to_us'].includes(String(direction))) {
+        return res.status(400).json({ error: 'Некорректное направление акта КС-2/КС-3' });
+      }
+
+      const { buffer, meta } = await generateKs2Ks3Excel({
+        taskId,
+        direction,
+        docNumber,
+        docDate,
+        periodStart,
+        periodEnd,
+        materialSource,
+        vatRate,
+        subcontractId
+      });
+
+      const safeTask = String(meta.taskId).replace(/[^a-zA-Z0-9_-]/g, '_');
+      const dirSuffix = direction === 'subcontractor_to_us' ? 'sub' : 'cust';
+      const fileName = `ks2_ks3_${safeTask}_${dirSuffix}_${Date.now()}.xlsx`;
+      fs.writeFileSync(path.join(DOCS_DIR, fileName), buffer);
+
+      const dirLabel = direction === 'subcontractor_to_us' ? 'Подрядчик → Нам' : 'Мы → Заказчику';
+      const title = `КС-2 / КС-3 №${meta.docNumber} (${dirLabel})`;
+      const ins = await pool.query(
+        `INSERT INTO task_documents
+           (task_id, subcontract_id, doc_type, doc_number, doc_date, title, file_url, file_type, doc_format, meta, status, created_by)
+         VALUES ($1, $2, 'ks2_ks3', $3, NOW(), $4, $5, 'xlsx', 'excel', $6, 'draft', $7)
+         RETURNING id`,
+        [
+          meta.taskId,
+          subcontractId ? Number(subcontractId) : null,
+          meta.docNumber,
+          title,
+          `/uploads/documents/${fileName}`,
+          JSON.stringify(meta),
+          req.user.id
+        ]
+      );
+
+      const safeAscii = `KS2_KS3_${encodeURIComponent(safeTask)}.xlsx`;
+      const utf8Filename = `КС-2_КС-3_${meta.taskId}_${meta.docNumber}.xlsx`;
+      res.setHeader('X-Document-Id', String(ins.rows[0].id));
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeAscii}"; filename*=UTF-8''${encodeURIComponent(utf8Filename)}`);
+      res.send(buffer);
+    } catch (err) {
+      console.error('Error generating KS-2/KS-3 Excel:', err);
+      res.status(500).json({ error: 'Ошибка генерации КС-2 / КС-3: ' + err.message });
+    }
+  }
+);
+
+// 11. Импорт шаблона документа из файла (.xlsx, .xls, .docx, .html)
+router.post(
+  '/document-templates/import-file',
+  authenticateToken,
+  requireRole('admin', 'director'),
+  uploadTemplateFile.single('file'),
+  async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: 'Файл не передан' });
+      }
+      const origName = fixUtf8Filename(req.file.originalname || 'template');
+      const ext = path.extname(origName).toLowerCase();
+      const baseName = path.basename(origName, ext).trim() || 'Импортированный шаблон';
+      const suggestedCode = transliterateForCode(baseName);
+
+      let html = '';
+      let docFormat = 'word';
+
+      if (ext === '.xlsx' || ext === '.xls') {
+        const wb = XLSX.read(req.file.buffer, { type: 'buffer' });
+        const parts = wb.SheetNames.map((sheetName) => {
+          const rawHtml = XLSX.utils.sheet_to_html(wb.Sheets[sheetName]);
+          const tableMatch = rawHtml.match(/<table[\s\S]*?<\/table>/i);
+          const tableHtml = tableMatch ? tableMatch[0] : rawHtml;
+          return `<div class="imported-sheet">\n  <h3>Лист: ${escapeHtmlBasic(sheetName)}</h3>\n  ${tableHtml}\n</div>`;
+        });
+        html = parts.join('\n<hr />\n');
+        docFormat = 'excel';
+      } else if (ext === '.docx') {
+        const zip = await JSZip.loadAsync(req.file.buffer);
+        const docFile = zip.file('word/document.xml');
+        if (!docFile) {
+          return res.status(400).json({ error: 'Некорректный .docx: не найден word/document.xml' });
+        }
+        const xml = await docFile.async('string');
+        html = docxXmlToCleanHtml(xml);
+        docFormat = 'word';
+      } else if (ext === '.html' || ext === '.htm') {
+        html = req.file.buffer.toString('utf8')
+          .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+          .replace(/\son[a-z]+\s*=\s*(['"])[\s\S]*?\1/gi, '');
+        docFormat = 'word';
+      } else {
+        return res.status(400).json({ error: `Неподдерживаемый формат файла: ${ext}. Разрешены .xlsx, .xls, .docx, .html` });
+      }
+
+      res.json({
+        html,
+        suggestedName: baseName,
+        suggestedCode,
+        docFormat
+      });
+    } catch (err) {
+      console.error('Error importing document template file:', err);
+      res.status(500).json({ error: 'Ошибка импорта шаблона: ' + err.message });
+    }
+  }
+);
 
 export default router;

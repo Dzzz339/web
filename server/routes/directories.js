@@ -13,6 +13,7 @@ import {
   execPython,
   generateAccessLetterDocxPureJs
 } from '../services/directoriesImporter.js';
+import { findSuggestedUserForSpecialist } from '../services/helpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -34,12 +35,13 @@ router.get('/specialists', authenticateToken, async (req, res) => {
         c.name_short AS contractor_name,
         COALESCE(s.user_id, u.id) AS user_id,
         u.username AS user_username,
+        u.role AS user_role,
         COALESCE(poa.active_poa_count, 0) AS active_poa_count,
         COALESCE(poa.active_poas, '[]'::jsonb) AS active_poas
       FROM specialists s
       LEFT JOIN contractors c ON c.id = s.contractor_id
       LEFT JOIN LATERAL (
-        SELECT id, username
+        SELECT id, username, role
         FROM users
         WHERE id = s.user_id OR specialist_id = s.id
         ORDER BY (id = s.user_id) DESC, id ASC
@@ -88,11 +90,20 @@ router.get('/specialists', authenticateToken, async (req, res) => {
 
     const { rows } = await pool.query(query, params);
 
+    const { rows: unlinkedUsers } = await pool.query(
+      'SELECT id, username, role, full_name FROM users WHERE specialist_id IS NULL ORDER BY id ASC'
+    );
+
     // Защита персональных данных: маскируем паспортные данные для не-административных ролей
     const role = String(req.user?.role || '').toLowerCase();
     const canSeePassports = ['admin', 'director', 'manager'].includes(role);
-    if (!canSeePassports) {
-      for (const s of rows) {
+    for (const s of rows) {
+      if (!s.user_id && !s.user_username) {
+        s.suggested_user = findSuggestedUserForSpecialist(s.full_name, unlinkedUsers);
+      } else {
+        s.suggested_user = null;
+      }
+      if (!canSeePassports) {
         if (s.passport_series_number) {
           s.passport_series_number = s.passport_series_number.replace(/\d(?=\d{2})/g, '*');
         }

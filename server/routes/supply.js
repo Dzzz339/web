@@ -8,6 +8,7 @@ import { authenticateToken, requireRole } from '../middleware/auth.js';
 import { uploadAttachment, fixUtf8Filename } from '../middleware/upload.js';
 import { parseMaterialSpecExcel, saveImportedMaterials } from '../services/materialSpecParser.js';
 import { generateShipmentExcel } from '../services/materialSpecExcelGenerator.js';
+import { isWorkTaskItem } from '../services/helpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -515,21 +516,6 @@ router.get('/tasks/:id/materials', authenticateToken, async (req, res) => {
     // Исключаем строки работ Заказчика (excel_summary_work или legacy-работы СКС/монтажа/демонтажа без артикула и поставщика)
     if (!rows.length) {
       const { rows: items } = await pool.query(`SELECT * FROM task_items WHERE task_id = $1 ORDER BY id ASC`, [req.params.id]);
-      const isWorkTaskItem = (it) => {
-        const src = String(it.source || '').trim().toLowerCase();
-        if (src === 'excel_summary_work') return true;
-        const hasMaterialMarker = Boolean(
-          it.material_id ||
-          (it.article_plan && String(it.article_plan).trim()) ||
-          (it.article && String(it.article).trim()) ||
-          (it.supplier && String(it.supplier).trim()) ||
-          src === 'items_excel' || src === 'spec_excel' || src === 'typical' || src === 'task_materials'
-        );
-        if (hasMaterialMarker) return false;
-        const wt = String(it.work_type || '').toLowerCase();
-        const looksLikeWork = /(?:^|[^а-яёa-z0-9])(скс|ткш|пнр|вос|волс|лвс)(?:$|[^а-яёa-z0-9])|демонтаж|монтаж|обследован|пусконалад|перемещен|восстановлен|работ|порт/i.test(wt);
-        return Boolean(looksLikeWork && (it.contractor_name || Number(it.price_customer) > 0));
-      };
       const materialItems = items.filter((it) => !isWorkTaskItem(it));
       if (materialItems.length) {
         for (let idx = 0; idx < materialItems.length; idx++) {
@@ -2469,6 +2455,46 @@ function getSnapshotPrice(it, tiRow, tmRow) {
   return null;
 }
 
+async function syncTaskSupplyStatusFromShipments(db, taskId) {
+  const { rows } = await db.query(
+    `SELECT status, carrier, waybill_number, shipment_date
+     FROM material_shipments
+     WHERE task_id = $1 AND COALESCE(status, '') <> 'cancelled'
+     ORDER BY shipment_date DESC NULLS LAST, id DESC`,
+    [taskId]
+  );
+  if (!rows.length) {
+    await db.query(
+      `UPDATE tasks SET status_supply = 'none', supply_tk = NULL, supply_track = NULL, updated_at = NOW() WHERE id = $1`,
+      [taskId]
+    );
+    return;
+  }
+  const accCnt = rows.filter(r => ['accepted', 'accepted_discrepancy'].includes(r.status)).length;
+  const shipCnt = rows.filter(r => ['shipped', 'in_transit', 'delivered'].includes(r.status)).length;
+  const statusSupply = (accCnt === rows.length) ? 'delivered' : ((shipCnt > 0 || accCnt > 0) ? 'shipped' : 'pending');
+  const carriers = Array.from(new Set(rows.map(r => String(r.carrier || '').trim()).filter(Boolean)));
+  const tracks = Array.from(new Set(rows.map(r => String(r.waybill_number || '').trim()).filter(Boolean)));
+  const lastDate = rows.find(r => r.shipment_date)?.shipment_date || null;
+
+  await db.query(
+    `UPDATE tasks
+     SET status_supply = $1,
+         supply_tk = $2,
+         supply_track = $3,
+         supply_date = COALESCE($4, supply_date),
+         updated_at = NOW()
+     WHERE id = $5`,
+    [
+      statusSupply,
+      carriers.length ? carriers.join(', ') : null,
+      tracks.length ? tracks.join(', ') : null,
+      lastDate,
+      taskId
+    ]
+  );
+}
+
 // POST /api/tasks/:id/shipments
 router.post('/tasks/:id/shipments', authenticateToken, requireRole('admin', 'director', 'manager', 'logistics', 'to_engineer'), async (req, res) => {
   const client = await pool.connect();
@@ -2648,6 +2674,7 @@ router.post('/tasks/:id/shipments', authenticateToken, requireRole('admin', 'dir
       createdItems.push(siRows[0]);
     }
 
+    await syncTaskSupplyStatusFromShipments(client, taskId);
     await client.query('COMMIT');
     res.status(201).json({
       success: true,
@@ -2867,6 +2894,7 @@ router.put('/tasks/:id/shipments/:shipmentId', authenticateToken, requireRole('a
       ORDER BY si.id ASC
     `, [shipmentId]);
 
+    await syncTaskSupplyStatusFromShipments(client, taskId);
     await client.query('COMMIT');
     res.json({
       success: true,
@@ -2902,6 +2930,7 @@ router.delete('/tasks/:id/shipments/:shipmentId', authenticateToken, requireRole
     }
 
     await pool.query('DELETE FROM material_shipments WHERE id = $1 AND task_id = $2', [shipmentId, taskId]);
+    await syncTaskSupplyStatusFromShipments(pool, taskId);
     res.json({ success: true, message: 'Черновик отгрузки удален' });
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -3048,6 +3077,7 @@ router.post('/tasks/:id/shipments/:shipmentId/accept', authenticateToken, async 
       [shipmentId]
     );
 
+    await syncTaskSupplyStatusFromShipments(client, taskId);
     await client.query('COMMIT');
     res.json({
       success: true,
@@ -3239,6 +3269,7 @@ router.post('/tasks/:id/shipments/:shipmentId/rollback', authenticateToken, requ
     }
 
     await client.query('UPDATE tasks SET raw_data = $1, updated_at = NOW() WHERE id = $2', [JSON.stringify(rawData), taskId]);
+    await syncTaskSupplyStatusFromShipments(client, taskId);
 
     await client.query('COMMIT');
     res.json({ success: true, shipment_id: shipmentId, status: targetStatus, rollbackVisa });

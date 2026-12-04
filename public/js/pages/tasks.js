@@ -1106,9 +1106,41 @@ window.toggleQuickSupplyStatus = function(taskId, nextStatus) {
   });
 };
 
+window.getTaskSupplyView = function(t) {
+  if (!t) return { status: 'none', carriers: [], tracks: [], suppliers: [], tmcSum: 0, shipmentsTotal: 0, shipmentsDraft: 0, shipmentsShipped: 0, shipmentsAccepted: 0, deliveryTotal: 0, lastDate: null };
+  var sTot = Number(t.shipmentsTotal) || 0;
+  var sDraft = Number(t.shipmentsDraft) || 0;
+  var sShip = Number(t.shipmentsShipped) || 0;
+  var sAcc = Number(t.shipmentsAccepted) || 0;
+  var eff = t.effectiveSupplyStatus || (sTot > 0 ? (sAcc === sTot ? 'delivered' : (sShip > 0 || sAcc > 0 ? 'shipped' : 'pending')) : (t.status_supply || 'none'));
+  var carriers = Array.isArray(t.shipmentsCarriers) && t.shipmentsCarriers.length
+    ? t.shipmentsCarriers
+    : (t.supply_tk ? String(t.supply_tk).split(',').map(function(s){ return s.trim(); }).filter(Boolean) : []);
+  var tracks = Array.isArray(t.shipmentsTracks) && t.shipmentsTracks.length
+    ? t.shipmentsTracks
+    : (t.supply_track ? String(t.supply_track).split(',').map(function(s){ return s.trim(); }).filter(Boolean) : []);
+  var suppliers = Array.isArray(t.tmcSuppliers) && t.tmcSuppliers.length
+    ? t.tmcSuppliers
+    : (t.supplier_name ? [t.supplier_name] : []);
+  var tmcSum = Number(t.tmcRealTotal) > 0 ? Number(t.tmcRealTotal) : (Number(t.tmc) || 0);
+  return {
+    status: eff,
+    carriers: carriers,
+    tracks: tracks,
+    suppliers: suppliers,
+    tmcSum: tmcSum,
+    shipmentsTotal: sTot,
+    shipmentsDraft: sDraft,
+    shipmentsShipped: sShip,
+    shipmentsAccepted: sAcc,
+    deliveryTotal: Number(t.shipmentsDeliveryTotal) || 0,
+    lastDate: t.shipmentsLastDate || t.supply_date || null
+  };
+};
+
 window.openQuickSupplyModal = function(taskId) {
   var t = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); }) || {};
-  var curTk = t.supply_tk || 'СДЭК';
+  var curTk = t.supply_tk || '';
   var curTrack = t.supply_track || '';
   var newTk = prompt('Укажите транспортную компанию (ТК):', curTk);
   if (newTk === null) return;
@@ -1509,12 +1541,15 @@ function pageTasks() {
 
   var sumSubcontractsRemaining = Math.max(0, sumSubcontractsTotal - sumSubcontractsPaid);
 
-  // Контекстные метрики: Логистика и ТМЦ
-  var cntSupplyDelivered = filtered.filter(function(t) { return t.status_supply === 'delivered'; }).length;
-  var cntSupplyShipped = filtered.filter(function(t) { return t.status_supply === 'shipped'; }).length;
-  var cntSupplyPending = filtered.filter(function(t) { return !t.status_supply || t.status_supply === 'pending' || t.status_supply === 'none'; }).length;
+  // Контекстные метрики: Логистика и ТМЦ (по реальным отгрузкам и спекам ТМЦ)
+  var cntSupplyDelivered = filtered.filter(function(t) { return window.getTaskSupplyView(t).status === 'delivered'; }).length;
+  var cntSupplyShipped = filtered.filter(function(t) { return window.getTaskSupplyView(t).status === 'shipped'; }).length;
+  var cntSupplyPending = filtered.filter(function(t) {
+    var st = window.getTaskSupplyView(t).status;
+    return !st || st === 'pending' || st === 'draft' || st === 'none';
+  }).length;
   var cntSupplierSigned = filtered.filter(function(t) { return !!t.supplierOrderSigned; }).length;
-  var sumTmc = filtered.reduce(function(s, t) { return s + (Number(t.tmc) || 0); }, 0);
+  var sumTmc = filtered.reduce(function(s, t) { return s + window.getTaskSupplyView(t).tmcSum; }, 0);
 
   // Контекстные метрики: Проектирование и ИД
   var cntIdDone = filtered.filter(function(t) { return t.status_id === 'done' || t.status_id === 'accepted'; }).length;
@@ -2031,8 +2066,14 @@ function pageTasks() {
         return 'Новая';
       })(t.status);
 
+      var splitChildsCount = (S.tasks || []).filter(function(x) { return String(x.parentTaskId || x.parent_task_id || '') === String(t.id); }).length;
+      var splitListBadge = (t.parentTaskId || t.parent_task_id)
+        ? '<div style="margin-top:2px"><span class="badge b-gray" style="font-size:.64rem">↳ часть ' + escHtml(t.parentTaskId || t.parent_task_id) + '</span></div>'
+        : (splitChildsCount > 0 ? '<div style="margin-top:2px"><span class="badge b-blue" style="font-size:.64rem">🔀 ' + (splitChildsCount + 1) + ' исп.</span></div>' : '');
+
       var colNumber = '<td style="vertical-align:top;max-width:130px">' +
         '<div style="font-weight:700;font-size:.85rem"><button class="btn-link" onclick="openCard(\'' + tid + '\')">⇒ ' + highlight(t.id, q) + '</button></div>' +
+        splitListBadge +
         (t.edoNumber ? '<div style="font-size:.72rem;color:var(--text-3)" title="Номер в ЭДО">ЭДО: ' + escHtml(t.edoNumber) + '</div>' : '') +
         '<div style="margin-top:3px"><span class="badge ' + stCls + '" style="font-size:.68rem">' + escHtml(stLabel) + '</span></div>' +
       '</td>';
@@ -2179,15 +2220,48 @@ function pageTasks() {
     }
 
     if (appMode === 'supply') {
-      var sStatus = t.status_supply === 'delivered' 
-        ? '<button type="button" class="badge b-green" style="cursor:pointer;padding:4px 8px;font-size:.76rem;border:none" onclick="window.toggleQuickSupplyStatus(\'' + tid + '\', \'pending\')" title="Нажмите для смены статуса">🟢 Доставлено ▾</button>'
-        : (t.status_supply === 'shipped'
-          ? '<button type="button" class="badge b-blue" style="cursor:pointer;padding:4px 8px;font-size:.76rem;border:none" onclick="window.toggleQuickSupplyStatus(\'' + tid + '\', \'delivered\')" title="Нажмите, чтобы отметить «Доставлено»">🟡 Отправлено ▾</button>'
-          : '<button type="button" class="badge b-yellow" style="cursor:pointer;padding:4px 8px;font-size:.76rem;border:none" onclick="window.toggleQuickSupplyStatus(\'' + tid + '\', \'shipped\')" title="Нажмите, чтобы отметить «Отправлено»">🔴 Ожидает ▾</button>');
+      var sv = window.getTaskSupplyView(t);
+      var sStatus;
+      if (sv.status === 'delivered') {
+        var delLbl = sv.shipmentsTotal > 0 ? ('🟢 Доставлено (' + sv.shipmentsAccepted + '/' + sv.shipmentsTotal + ')') : '🟢 Доставлено';
+        sStatus = '<button type="button" class="badge b-green" style="cursor:pointer;padding:4px 8px;font-size:.76rem;border:none" onclick="' + (sv.shipmentsTotal > 0 ? 'location.hash=\'#card/' + tid + '?tab=items\'' : 'window.toggleQuickSupplyStatus(\'' + tid + '\', \'pending\')') + '" title="' + (sv.shipmentsTotal > 0 ? 'Открыть отгрузки в карточке' : 'Нажмите для смены статуса') + '">' + delLbl + '</button>';
+      } else if (sv.status === 'shipped') {
+        var shipLbl = sv.shipmentsTotal > 0 ? ('🟡 Отгружено (' + (sv.shipmentsShipped + sv.shipmentsAccepted) + '/' + sv.shipmentsTotal + ')') : '🟡 Отправлено';
+        sStatus = '<button type="button" class="badge b-blue" style="cursor:pointer;padding:4px 8px;font-size:.76rem;border:none" onclick="' + (sv.shipmentsTotal > 0 ? 'location.hash=\'#card/' + tid + '?tab=items\'' : 'window.toggleQuickSupplyStatus(\'' + tid + '\', \'delivered\')') + '" title="' + (sv.shipmentsTotal > 0 ? 'Открыть отгрузки в карточке' : 'Нажмите, чтобы отметить «Доставлено»') + '">' + shipLbl + '</button>';
+        if (sv.shipmentsDraft > 0) {
+          sStatus += '<div style="font-size:.7rem;color:var(--text-3);margin-top:2px">+ ' + sv.shipmentsDraft + ' черн.</div>';
+        }
+      } else if (sv.status === 'pending' || sv.shipmentsTotal > 0 || Number(t.tmcItemsCount) > 0) {
+        var pendLbl = sv.shipmentsDraft > 0 ? ('📝 Черновики (' + sv.shipmentsDraft + ')') : '🔴 Ожидает';
+        sStatus = '<button type="button" class="badge b-yellow" style="cursor:pointer;padding:4px 8px;font-size:.76rem;border:none" onclick="' + (sv.shipmentsTotal > 0 ? 'location.hash=\'#card/' + tid + '?tab=items\'' : 'window.toggleQuickSupplyStatus(\'' + tid + '\', \'shipped\')') + '" title="' + (sv.shipmentsTotal > 0 ? 'Открыть отгрузки в карточке' : 'Нажмите, чтобы отметить «Отправлено»') + '">' + pendLbl + '</button>';
+      } else {
+        sStatus = '<span class="badge b-gray" style="font-size:.74rem">Нет ТМЦ</span>';
+      }
 
-      var sTk = t.supply_tk || 'СДЭК';
-      var sTrack = t.supply_track || '— указать';
-      var sDate = t.supply_date ? safeDateRu(t.supply_date) : (t.deadline ? safeDateRu(t.deadline) : '—');
+      var supplierTitleHtml = sv.suppliers.length
+        ? ('<div style="font-weight:600;color:var(--text)">' + escHtml(sv.suppliers.join(', ')) + '</div>')
+        : (sv.shipmentsTotal > 0
+            ? ('<div style="font-weight:600;color:var(--text)">По отгрузкам (' + sv.shipmentsTotal + ')</div>')
+            : '<div class="t3">—</div>');
+      var supplierSubHtml = sv.tmcSum > 0
+        ? ('<div style="font-size:.73rem;color:var(--blue);font-weight:600;margin-top:2px">ТМЦ: ' + fmtMoney(sv.tmcSum) + '</div>')
+        : (Number(t.tmcItemsCount) > 0
+            ? ('<div style="font-size:.72rem;color:var(--text-3)">Позиций ТМЦ: ' + t.tmcItemsCount + '</div>')
+            : '<div style="font-size:.72rem;color:var(--text-3)">Спека не заполнена</div>');
+
+      var tkHtml = '';
+      if (sv.carriers.length || sv.tracks.length) {
+        tkHtml =
+          (sv.carriers.length ? ('<div>🚚 <b>' + escHtml(sv.carriers.join(', ')) + '</b></div>') : '') +
+          (sv.tracks.length ? ('<div style="font-size:.73rem;color:var(--blue);margin-top:2px">Трек: ' + escHtml(sv.tracks.join(', ')) + '</div>') : '');
+      } else if (sv.shipmentsTotal > 0) {
+        tkHtml = '<span class="t3" style="font-size:.76rem">В черновиках без ТК</span>';
+      } else {
+        tkHtml = '<span class="t3" style="font-size:.76rem">— не отгружалось ✏️</span>';
+      }
+      var tkAction = sv.shipmentsTotal > 0 ? ('location.hash=\'#card/' + tid + '?tab=items\'') : ('window.openQuickSupplyModal(\'' + tid + '\')');
+      var sDate = sv.lastDate ? safeDateRu(sv.lastDate) : (t.deadline ? safeDateRu(t.deadline) : '—');
+      var sDateLbl = sv.lastDate ? 'дата отгрузки' : (t.deadline ? 'дедлайн объекта' : '');
 
       tableRows += '<tr id="task_row_' + tid + '" data-tid="' + tid + '" style="transition:background .2s">' +
         colChk +
@@ -2197,24 +2271,23 @@ function pageTasks() {
           '<div style="font-size:.78rem;color:var(--text-2);margin-top:2px;line-height:1.25" title="' + escHtml(t.address || '') + '">' + highlight(t.address || 'Адрес не указан', q) + '</div>' +
           (t.region ? '<span class="badge b-gray" style="font-size:.65rem;margin-top:3px">' + escHtml(t.region) + '</span>' : '') +
         '</td>' +
-        // 2. Поставщик / Склад
-        '<td style="vertical-align:top;font-size:.82rem">' +
-          '<div style="font-weight:600;color:var(--text)">' + escHtml(t.supplier_name || 'Склад: Ультима') + '</div>' +
-          '<div style="font-size:.72rem;color:var(--text-3)">Склад отгрузки</div>' +
+        // 2. Поставщик / Склад + стоимость ТМЦ
+        '<td style="vertical-align:top;font-size:.82rem;max-width:220px">' +
+          supplierTitleHtml +
+          supplierSubHtml +
         '</td>' +
-        // 3. Статус ТМЦ в 1 клик
+        // 3. Статус ТМЦ по реальным отгрузкам
         '<td style="vertical-align:top;white-space:nowrap">' + sStatus + '</td>' +
         // 4. ТК и трек-номер
-        '<td style="vertical-align:top;font-size:.8rem">' +
-          '<div style="cursor:pointer" onclick="window.openQuickSupplyModal(\'' + tid + '\')" title="Кликните для редактирования ТК и трек-номера">' +
-            '🚚 <b>' + escHtml(sTk) + '</b>' +
-            '<div style="font-size:.74rem;color:var(--blue);margin-top:2px">Трек: ' + escHtml(sTrack) + ' ✏️</div>' +
+        '<td style="vertical-align:top;font-size:.8rem;max-width:220px">' +
+          '<div style="cursor:pointer" onclick="' + tkAction + '" title="' + (sv.shipmentsTotal > 0 ? 'Открыть отгрузки в карточке' : 'Указать ТК и трек-номер') + '">' +
+            tkHtml +
           '</div>' +
         '</td>' +
-        // 5. Срок доставки
+        // 5. Срок / Дата отгрузки
         '<td style="vertical-align:top;font-size:.8rem">' +
           '<div style="font-weight:600;color:var(--text)">' + sDate + '</div>' +
-          '<div style="font-size:.7rem;color:var(--text-3)">план прибытия</div>' +
+          (sDateLbl ? ('<div style="font-size:.7rem;color:var(--text-3)">' + sDateLbl + '</div>') : '') +
         '</td>' +
         // 6. Спецификация
         '<td style="vertical-align:top;text-align:right;white-space:nowrap">' +
@@ -2278,8 +2351,14 @@ function pageTasks() {
     var edoBadge = t.edoNumber
       ? '<div class="t3" style="font-size:.68rem;color:var(--blue);margin-top:2px;font-family:monospace" title="Номер документа в ЭДО Заказчика">ЭДО: ' + highlight(t.edoNumber, q) + '</div>'
       : '';
+    var splitChildsCount = (S.tasks || []).filter(function(x) { return String(x.parentTaskId || x.parent_task_id || '') === String(t.id); }).length;
+    var splitRegBadge = (t.parentTaskId || t.parent_task_id)
+      ? '<div style="margin-top:2px"><span class="badge b-gray" style="font-size:.64rem" title="Дочерняя часть разделённого объекта">↳ часть ' + escHtml(t.parentTaskId || t.parent_task_id) + '</span></div>'
+      : (splitChildsCount > 0 ? '<div style="margin-top:2px"><span class="badge b-blue" style="font-size:.64rem" title="Объект разделён на нескольких исполнителей">🔀 ' + (splitChildsCount + 1) + ' исп.</span></div>' : '');
+
     var colNumber = '<td style="vertical-align:top;white-space:nowrap">' +
       prMark + '<button class="btn-link" style="font-weight:700;font-size:.84rem" onclick="openCard(\'' + tid + '\')">⇒ ' + highlight(t.id, q) + '</button>' +
+      splitRegBadge +
       edoBadge +
       stBdg +
     '</td>';
@@ -2392,8 +2471,11 @@ function pageTasks() {
       } else {
         roadLine = '<div style="font-size:.68rem;color:var(--text-3);margin-top:2px;cursor:pointer" onclick="openQuickRouteMapModal(\'' + tid + '\')" title="Указать километраж по навигатору">+ дорога (км)</div>';
       }
+      var isChildSplit = Boolean(t.parentTaskId || t.parent_task_id);
       colTotal = '<td style="vertical-align:top;white-space:nowrap">' +
-        '<div style="font-weight:700;color:var(--blue);font-size:.84rem">' + fmtMoney(fin.total) + '</div>' +
+        (isChildSplit && fin.total === 0
+          ? '<div style="color:var(--text-3);font-size:.76rem" title="Выручка от Заказчика учитывается в основной заявке ' + escHtml(t.parentTaskId || t.parent_task_id) + '">— <span style="font-size:.68rem">(в осн. заявке)</span></div>'
+          : '<div style="font-weight:700;color:var(--blue);font-size:.84rem">' + fmtMoney(fin.total) + '</div>') +
         roadLine +
       '</td>';
     } else if (appMode === 'contractor') {
@@ -2428,10 +2510,12 @@ function pageTasks() {
         '</td>';
       }
     } else if (appMode === 'supply') {
-      var supplyStatus = t.status_supply === 'delivered' ? '<span class="badge b-green">Доставлено</span>' : (t.status_supply === 'shipped' ? '<span class="badge b-blue">Отправлено</span>' : '<span class="badge b-gray">Ожидает отправки</span>');
-      var trackNo = t.supply_track || '—';
+      var sv2 = window.getTaskSupplyView(t);
+      var supplyStatus = sv2.status === 'delivered' ? '<span class="badge b-green">Доставлено</span>' : (sv2.status === 'shipped' ? '<span class="badge b-blue">Отгружено</span>' : (sv2.status === 'pending' ? '<span class="badge b-yellow">Ожидает отправки</span>' : '<span class="badge b-gray">Нет ТМЦ</span>'));
+      var trackNo = sv2.tracks.length ? sv2.tracks.join(', ') : '—';
+      var supLabel = sv2.suppliers.length ? sv2.suppliers.join(', ') : (sv2.carriers.length ? sv2.carriers.join(', ') : '—');
       colPrice = '<td style="vertical-align:top;font-size:.8rem">' + supplyStatus + '</td>';
-      colTotal = '<td style="vertical-align:top;font-size:.8rem"><div style="color:var(--text-2)">Склад: Ультима</div><div style="font-size:.75rem;color:var(--blue);margin-top:2px">Трек: ' + trackNo + '</div></td>';
+      colTotal = '<td style="vertical-align:top;font-size:.8rem"><div style="color:var(--text-2)">' + escHtml(supLabel) + '</div><div style="font-size:.75rem;color:var(--blue);margin-top:2px">Трек: ' + escHtml(trackNo) + '</div></td>';
     } else if (appMode === 'docs') {
       var idStatus = (t.status_id === 'done' || t.status_id === 'accepted') ? '<span class="badge b-green">Принята</span>' : (t.status_id === 'review' ? '<span class="badge b-blue">На проверке</span>' : '<span class="badge b-gray">Не начата</span>');
       var portalCheck = (t.rawData && (t.rawData['загружено на портал'] || '').toString().trim().toLowerCase() === 'да') ? '✅ Загружен' : '❌ Не загружен';

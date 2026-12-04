@@ -5,7 +5,7 @@ import XLSX from 'xlsx';
 import { pool } from '../config/db.js';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
 import { uploadAttachment, UPLOADS_DIR, fixUtf8Filename } from '../middleware/upload.js';
-import { rowToTask, safeDate, calcPricePerPort, calcTransport, calcTotal, fmtDate, numToWords, buildApp2, buildInvoice, buildAct } from '../services/helpers.js';
+import { rowToTask, safeDate, calcPricePerPort, calcTransport, calcTotal, fmtDate, numToWords, buildApp2, buildInvoice, buildAct, isWorkTaskItem, dedupeWorkTaskItems, getTaskGroupInfo } from '../services/helpers.js';
 import { ID_ROLES, ID_STEPS, ID_STAGES, businessDue, hasRole, canStep, canUndo } from '../services/pipeline.js';
 import { createNotification, sendEmail } from '../services/notifications.js';
 import { cleanAddressDaData } from '../services/dadata.js';
@@ -16,7 +16,7 @@ import { generateMaterialSpecExcel } from '../services/materialSpecExcelGenerato
 
 const router = express.Router();
 
-const WORKER_ROLES_SET = new Set(['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master']);
+const WORKER_ROLES_SET = new Set(['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin']);
 function isWorkerRole(user) {
   return Boolean(user && WORKER_ROLES_SET.has(String(user.role || '').toLowerCase()));
 }
@@ -56,7 +56,21 @@ router.get('/tasks', authenticateToken, async (req, res) => {
         COALESCE(sub_agg.subcontracts_count, 0)::integer AS subcontracts_count,
         COALESCE(sub_agg.subcontracts_total_price, 0)::numeric AS subcontracts_total_price,
         COALESCE(sub_agg.subcontracts_ports_sum, 0)::integer AS subcontracts_ports_sum,
-        COALESCE(sub_agg.subcontracts_summary, '[]'::json) AS subcontracts_summary
+        COALESCE(sub_agg.subcontracts_summary, '[]'::json) AS subcontracts_summary,
+        COALESCE(ship_agg.shipments_total, 0)::integer AS shipments_total,
+        COALESCE(ship_agg.shipments_draft, 0)::integer AS shipments_draft,
+        COALESCE(ship_agg.shipments_shipped, 0)::integer AS shipments_shipped,
+        COALESCE(ship_agg.shipments_accepted, 0)::integer AS shipments_accepted,
+        COALESCE(ship_agg.shipments_carriers, ARRAY[]::text[]) AS shipments_carriers,
+        COALESCE(ship_agg.shipments_tracks, ARRAY[]::text[]) AS shipments_tracks,
+        COALESCE(ship_agg.shipments_delivery_total, 0)::numeric AS shipments_delivery_total,
+        ship_agg.shipments_last_date,
+        COALESCE(ship_val_agg.shipments_tmc_sum, 0)::numeric AS shipments_tmc_sum,
+        COALESCE(tm_agg.tm_tmc_count, 0)::integer AS tm_tmc_count,
+        COALESCE(tm_agg.tm_tmc_total, 0)::numeric AS tm_tmc_total,
+        COALESCE(ti_agg.ti_tmc_count, 0)::integer AS ti_tmc_count,
+        COALESCE(ti_agg.ti_tmc_total, 0)::numeric AS ti_tmc_total,
+        COALESCE(ti_agg.tmc_suppliers, tm_agg.tm_suppliers, ARRAY[]::text[]) AS tmc_suppliers
       FROM tasks t
       LEFT JOIN (
         SELECT task_id, COUNT(*) AS cnt
@@ -89,6 +103,66 @@ router.get('/tasks', authenticateToken, async (req, res) => {
         WHERE COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced')
         GROUP BY ts.task_id
       ) sub_agg ON sub_agg.task_id = t.id
+      LEFT JOIN (
+        SELECT
+          ms.task_id,
+          COUNT(*)::integer AS shipments_total,
+          COUNT(*) FILTER (WHERE ms.status = 'draft')::integer AS shipments_draft,
+          COUNT(*) FILTER (WHERE ms.status IN ('shipped', 'in_transit', 'delivered'))::integer AS shipments_shipped,
+          COUNT(*) FILTER (WHERE ms.status IN ('accepted', 'accepted_discrepancy'))::integer AS shipments_accepted,
+          ARRAY_AGG(DISTINCT NULLIF(TRIM(ms.carrier), '')) FILTER (WHERE NULLIF(TRIM(ms.carrier), '') IS NOT NULL) AS shipments_carriers,
+          ARRAY_AGG(DISTINCT NULLIF(TRIM(ms.waybill_number), '')) FILTER (WHERE NULLIF(TRIM(ms.waybill_number), '') IS NOT NULL) AS shipments_tracks,
+          COALESCE(SUM(ms.delivery_cost), 0)::numeric AS shipments_delivery_total,
+          MAX(ms.shipment_date) AS shipments_last_date
+        FROM material_shipments ms
+        WHERE COALESCE(ms.status, '') <> 'cancelled'
+        GROUP BY ms.task_id
+      ) ship_agg ON ship_agg.task_id = t.id
+      LEFT JOIN (
+        SELECT
+          ms.task_id,
+          COALESCE(SUM(COALESCE(si.shipped_qty, 0) * COALESCE(si.price_snapshot, 0)), 0)::numeric AS shipments_tmc_sum
+        FROM material_shipment_items si
+        JOIN material_shipments ms ON ms.id = si.shipment_id
+        WHERE COALESCE(ms.status, '') <> 'cancelled'
+        GROUP BY ms.task_id
+      ) ship_val_agg ON ship_val_agg.task_id = t.id
+      LEFT JOIN (
+        SELECT
+          tm.task_id,
+          COUNT(*)::integer AS tm_tmc_count,
+          COALESCE(SUM(COALESCE(NULLIF(tm.fact_qty, 0), tm.plan_qty, 0) * COALESCE(tm.price, 0)), 0)::numeric AS tm_tmc_total,
+          ARRAY_AGG(DISTINCT NULLIF(TRIM(COALESCE(sc.name_short, tm.supplier)), '')) FILTER (WHERE NULLIF(TRIM(COALESCE(sc.name_short, tm.supplier)), '') IS NOT NULL) AS tm_suppliers
+        FROM task_materials tm
+        LEFT JOIN contractors sc ON sc.id = tm.supplier_contractor_id
+        WHERE LOWER(COALESCE(tm.source, '')) <> 'excel_summary_work'
+          AND (
+            tm.material_id IS NOT NULL
+            OR NULLIF(TRIM(COALESCE(tm.article, '')), '') IS NOT NULL
+            OR NULLIF(TRIM(COALESCE(tm.supplier, '')), '') IS NOT NULL
+            OR tm.supplier_contractor_id IS NOT NULL
+            OR LOWER(COALESCE(tm.source, '')) IN ('items_excel', 'spec_excel', 'typical', 'task_materials', 'manual_material', 'installer_purchased')
+          )
+        GROUP BY tm.task_id
+      ) tm_agg ON tm_agg.task_id = t.id
+      LEFT JOIN (
+        SELECT
+          ti.task_id,
+          COUNT(*)::integer AS ti_tmc_count,
+          COALESCE(SUM(COALESCE(ti.quantity, 0) * COALESCE(NULLIF(ti.price_contractor, 0), ti.price_customer, 0)), 0)::numeric AS ti_tmc_total,
+          ARRAY_AGG(DISTINCT NULLIF(TRIM(COALESCE(sc.name_short, ti.supplier)), '')) FILTER (WHERE NULLIF(TRIM(COALESCE(sc.name_short, ti.supplier)), '') IS NOT NULL) AS tmc_suppliers
+        FROM task_items ti
+        LEFT JOIN contractors sc ON sc.id = ti.supplier_contractor_id
+        WHERE LOWER(COALESCE(ti.source, '')) <> 'excel_summary_work'
+          AND (
+            ti.material_id IS NOT NULL
+            OR NULLIF(TRIM(COALESCE(ti.article_plan, ti.article)), '') IS NOT NULL
+            OR NULLIF(TRIM(COALESCE(sc.name_short, ti.supplier)), '') IS NOT NULL
+            OR ti.supplier_contractor_id IS NOT NULL
+            OR LOWER(COALESCE(ti.source, '')) IN ('items_excel', 'spec_excel', 'typical', 'task_materials', 'manual_material', 'installer_purchased')
+          )
+        GROUP BY ti.task_id
+      ) ti_agg ON ti_agg.task_id = t.id
     `;
     let params = [];
 
@@ -224,6 +298,10 @@ router.get('/tasks', authenticateToken, async (req, res) => {
       if (isWorker) {
         task.amount = 0;
         task.tmc = 0;
+        task.tmcRealTotal = 0;
+        task.shipmentsTmcSum = 0;
+        task.shipmentsDeliveryTotal = 0;
+        task.tmcSuppliers = [];
         task.extras = 0;
         task.pricePerUnit = 0;
         task.price_per_unit = 0;
@@ -1736,12 +1814,14 @@ router.post('/tasks/:id/cancel', authenticateToken, async (req, res) => {
   }
 });
 
-// Замечания Сбера: список замечаний
+// Замечания Сбера: список замечаний (общие по группе разделённого объекта на rootId)
 router.get('/tasks/:id/remarks', authenticateToken, async (req, res) => {
   try {
+    const grp = await getTaskGroupInfo(pool, req.params.id);
+    const groupIds = grp ? grp.groupIds : [req.params.id];
     const { rows } = await pool.query(
-      'SELECT * FROM remarks WHERE task_id = $1 ORDER BY created_at DESC',
-      [req.params.id]
+      'SELECT * FROM remarks WHERE task_id = ANY($1::text[]) ORDER BY created_at DESC',
+      [groupIds]
     );
     const remarks = rows.map(r => ({
       id: r.id,
@@ -1766,7 +1846,7 @@ router.get('/tasks/:id/remarks', authenticateToken, async (req, res) => {
   }
 });
 
-// Замечания Сбера: добавить новое замечание
+// Замечания Сбера: добавить новое замечание (сохраняется на rootId)
 router.post('/tasks/:id/remarks', authenticateToken, async (req, res) => {
   try {
     const text = (req.body?.text || req.body?.body || '').trim();
@@ -1774,6 +1854,8 @@ router.post('/tasks/:id/remarks', authenticateToken, async (req, res) => {
     if (!text) {
       return res.status(400).json({ error: 'Текст замечания обязателен' });
     }
+    const grp = await getTaskGroupInfo(pool, req.params.id);
+    const rootId = grp ? grp.rootId : req.params.id;
 
     const id = crypto.randomUUID();
     const { rows } = await pool.query(`
@@ -1782,7 +1864,7 @@ router.post('/tasks/:id/remarks', authenticateToken, async (req, res) => {
       RETURNING *
     `, [
       id,
-      req.params.id,
+      rootId,
       text,
       link,
       req.user.id,
@@ -1803,18 +1885,18 @@ router.post('/tasks/:id/remarks', authenticateToken, async (req, res) => {
     };
 
     // Уведомление проектировщику
-    pool.query('SELECT designer_id FROM tasks WHERE id=$1', [req.params.id]).then(({ rows: tRows }) => {
+    pool.query('SELECT designer_id FROM tasks WHERE id=$1', [rootId]).then(({ rows: tRows }) => {
       if (tRows[0] && tRows[0].designer_id) {
         createNotification(
           tRows[0].designer_id,
-          `⚠️ Замечание Сбера: ${req.params.id}`,
+          `⚠️ Замечание Сбера: ${rootId}`,
           text.slice(0, 100),
-          req.params.id
+          rootId
         );
       }
     }).catch(e => console.error('Remark notify error:', e.message));
 
-    io.emit('task-remarks-updated', { taskId: req.params.id, remark });
+    io.emit('task-remarks-updated', { taskId: rootId, remark });
     res.json({ success: true, remark, id: remark.id, text: remark.text });
   } catch(e) {
     res.status(500).json({ error: e.message });
@@ -1829,6 +1911,8 @@ router.post('/tasks/:id/remarks/:remarkId/resolve', authenticateToken, async (re
     if (!resolution) {
       return res.status(400).json({ error: 'Укажите, как было устранено замечание' });
     }
+    const grp = await getTaskGroupInfo(pool, req.params.id);
+    const groupIds = grp ? grp.groupIds : [req.params.id];
 
     const { rows } = await pool.query(`
       UPDATE remarks SET
@@ -1837,7 +1921,7 @@ router.post('/tasks/:id/remarks/:remarkId/resolve', authenticateToken, async (re
         resolved_at     = NOW(),
         resolved_by     = $3,
         resolved_name   = $4
-      WHERE id = $5 AND task_id = $6
+      WHERE id = $5 AND task_id = ANY($6::text[])
       RETURNING *
     `, [
       resolution,
@@ -1845,7 +1929,7 @@ router.post('/tasks/:id/remarks/:remarkId/resolve', authenticateToken, async (re
       req.user.id,
       req.user.fullName || req.user.username,
       req.params.remarkId,
-      req.params.id
+      groupIds
     ]);
 
     if (!rows[0]) return res.status(404).json({ error: 'Замечание не найдено' });
@@ -2042,10 +2126,51 @@ router.get('/tasks/:id/attachments', authenticateToken, async (req, res) => {
     if (!(await canAccessTaskAttachments(req.user, req.params.id))) {
       return res.status(403).json({ error: 'Нет доступа к этой заявке' });
     }
-    const { rows } = await pool.query(
-      'SELECT id, type, original_name, mime_type, size_bytes, comment, created_at, false AS from_contract, NULL::integer AS contract_id FROM task_attachments WHERE task_id = $1 ORDER BY created_at DESC',
-      [req.params.id]
-    );
+    const workerMode = isWorkerRole(req.user);
+    const grp = await getTaskGroupInfo(pool, req.params.id);
+    const rootId = grp ? grp.rootId : req.params.id;
+    const isRootGroupView = !workerMode && grp && grp.groupIds.length > 1 && req.params.id === rootId;
+
+    let rows;
+    if (isRootGroupView) {
+      const resAtt = await pool.query(
+        `SELECT a.id, a.type, a.original_name, a.mime_type, a.size_bytes, a.comment, a.created_at,
+                a.task_id AS source_task_id, t.contractor AS task_contractor_name, t.split_part,
+                false AS from_contract, NULL::integer AS contract_id
+         FROM task_attachments a
+         LEFT JOIN tasks t ON t.id = a.task_id
+         WHERE a.task_id = ANY($1::text[])
+         ORDER BY a.created_at DESC`,
+        [grp.groupIds]
+      );
+      rows = resAtt.rows;
+    } else if (workerMode && grp && grp.isChild) {
+      const resAtt = await pool.query(
+        `SELECT a.id, a.type, a.original_name, a.mime_type, a.size_bytes, a.comment, a.created_at,
+                a.task_id AS source_task_id, t.contractor AS task_contractor_name, t.split_part,
+                (a.task_id = $2) AS from_root_shared,
+                false AS from_contract, NULL::integer AS contract_id
+         FROM task_attachments a
+         LEFT JOIN tasks t ON t.id = a.task_id
+         WHERE a.task_id = $1 OR (a.task_id = $2 AND a.type = 'scheme')
+         ORDER BY a.created_at DESC`,
+        [req.params.id, rootId]
+      );
+      rows = resAtt.rows;
+    } else {
+      const resAtt = await pool.query(
+        `SELECT a.id, a.type, a.original_name, a.mime_type, a.size_bytes, a.comment, a.created_at,
+                a.task_id AS source_task_id, t.contractor AS task_contractor_name, t.split_part,
+                false AS from_contract, NULL::integer AS contract_id
+         FROM task_attachments a
+         LEFT JOIN tasks t ON t.id = a.task_id
+         WHERE a.task_id = $1
+         ORDER BY a.created_at DESC`,
+        [req.params.id]
+      );
+      rows = resAtt.rows;
+    }
+
     for (const a of rows) {
       const fixedName = fixUtf8Filename(a.original_name);
       if (fixedName && fixedName !== a.original_name) {
@@ -2055,7 +2180,7 @@ router.get('/tasks/:id/attachments', authenticateToken, async (req, res) => {
     }
 
     // Подтягиваем вложения Генерального контракта (ТЗ, проект, смета)
-    const { rows: tRows } = await pool.query('SELECT contract_id FROM tasks WHERE id = $1', [req.params.id]);
+    const { rows: tRows } = await pool.query('SELECT contract_id FROM tasks WHERE id = $1', [rootId]);
     if (tRows.length && tRows[0].contract_id) {
       const cId = tRows[0].contract_id;
       const { rows: cAtts } = await pool.query(`
@@ -2103,7 +2228,17 @@ router.get('/attachments/:attachmentId/file', authenticateToken, async (req, res
     const { rows } = await pool.query('SELECT * FROM task_attachments WHERE id = $1', [req.params.attachmentId])
     const att = rows[0]
     if (!att) return res.status(404).json({ error: 'Файл не найден' })
-    if (!(await canAccessTaskAttachments(req.user, att.task_id))) {
+    let hasAccess = await canAccessTaskAttachments(req.user, att.task_id);
+    if (!hasAccess && att.type === 'scheme') {
+      const { rows: childRows } = await pool.query('SELECT id FROM tasks WHERE parent_task_id = $1', [att.task_id]);
+      for (const cr of childRows) {
+        if (await canAccessTaskAttachments(req.user, cr.id)) {
+          hasAccess = true;
+          break;
+        }
+      }
+    }
+    if (!hasAccess) {
       return res.status(403).json({ error: 'Нет доступа' })
     }
     const cleanName = fixUtf8Filename(att.original_name || att.file_path);
@@ -2129,37 +2264,128 @@ router.delete('/attachments/:attachmentId', authenticateToken, async (req, res) 
   } catch(e) { res.status(500).json({ error: e.message }) }
 });
 
+// ─── Хелперы общего Кабельного журнала (КЖ) с привязкой к исполнителю ───────
+async function resolvePortOwner(taskId) {
+  const grp = await getTaskGroupInfo(pool, taskId);
+  const rootId = grp ? grp.rootId : taskId;
+  const groupIds = grp ? grp.groupIds : [taskId];
+  const curTask = grp ? grp.task : null;
+  let contractorId = curTask?.contractor_id ? Number(curTask.contractor_id) : null;
+  let contractorName = (curTask?.contractor || '').trim();
+
+  if (!contractorId || !contractorName) {
+    const { rows: subRows } = await pool.query(
+      `SELECT contractor_id, contractor_name
+       FROM task_subcontracts
+       WHERE task_id = $1 AND COALESCE(status, '') NOT IN ('cancelled', 'replaced', 'closed')
+       ORDER BY id DESC LIMIT 1`,
+      [taskId]
+    );
+    if (subRows[0]) {
+      if (!contractorId && subRows[0].contractor_id) contractorId = Number(subRows[0].contractor_id);
+      if (!contractorName && subRows[0].contractor_name) contractorName = String(subRows[0].contractor_name).trim();
+    }
+  }
+  return { grp, rootId, groupIds, sourceTaskId: taskId, contractorId, contractorName };
+}
+
+async function getUserEffectiveContractorId(user) {
+  if (!user || !user.id) return user?.contractorId ? Number(user.contractorId) : null;
+  const { rows } = await pool.query(
+    `SELECT COALESCE(u.contractor_id, s.contractor_id) AS eff_cid
+     FROM users u
+     LEFT JOIN specialists s ON s.id = u.specialist_id OR s.user_id = u.id
+     WHERE u.id = $1 LIMIT 1`,
+    [user.id]
+  );
+  return rows[0]?.eff_cid ? Number(rows[0].eff_cid) : (user.contractorId ? Number(user.contractorId) : null);
+}
+
 // ─── API: ПРОТОКОЛ ИЗМЕРЕНИЙ (КЖ/ПИ) ─────────────────────────────────────────
 router.get('/tasks/:id/ports', authenticateToken, async (req, res) => {
   try {
     if (!(await canAccessTaskAttachments(req.user, req.params.id))) {
-      return res.status(403).json({ error: 'Нет доступа к этой заявке' })
+      return res.status(403).json({ error: 'Нет доступа к этой заявке' });
     }
+    const { groupIds } = await resolvePortOwner(req.params.id);
     const { rows } = await pool.query(
-      'SELECT * FROM task_ports WHERE task_id = $1 ORDER BY id ASC',
-      [req.params.id]
-    )
-    res.json(rows)
-  } catch(e) { res.status(500).json({ error: e.message }) }
+      `SELECT p.*,
+              COALESCE(NULLIF(TRIM(p.contractor_name), ''), t.contractor, '') AS resolved_contractor_name,
+              COALESCE(p.source_task_id, p.task_id) AS effective_source_task_id
+       FROM task_ports p
+       LEFT JOIN tasks t ON t.id = COALESCE(p.source_task_id, p.task_id)
+       WHERE p.task_id = ANY($1::text[])
+       ORDER BY p.id ASC`,
+      [groupIds]
+    );
+    const workerMode = isWorkerRole(req.user);
+    let workerAllowedTasks = null;
+    let workerCid = null;
+    if (workerMode) {
+      workerAllowedTasks = new Set();
+      workerCid = await getUserEffectiveContractorId(req.user);
+      for (const gid of groupIds) {
+        if (await canAccessTaskAttachments(req.user, gid)) {
+          workerAllowedTasks.add(gid);
+        }
+      }
+    }
+
+    const enriched = rows.map(r => {
+      const ownerTaskId = r.effective_source_task_id || r.task_id;
+      let canEdit = true;
+      if (workerMode) {
+        const ownsTask = workerAllowedTasks.has(ownerTaskId);
+        const mismatchContr = Boolean(workerCid && r.contractor_id && Number(r.contractor_id) !== workerCid);
+        canEdit = Boolean(ownsTask && !mismatchContr);
+      }
+      return {
+        ...r,
+        source_task_id: ownerTaskId,
+        contractor_name: r.resolved_contractor_name || r.contractor_name || '',
+        can_edit: canEdit
+      };
+    });
+    res.json(enriched);
+  } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
 router.post('/tasks/:id/ports', authenticateToken, async (req, res) => {
   try {
     if (!(await canAccessTaskAttachments(req.user, req.params.id))) {
-      return res.status(403).json({ error: 'Нет доступа к этой заявке' })
+      return res.status(403).json({ error: 'Нет доступа к этой заявке' });
     }
-    const { 
+    const owner = await resolvePortOwner(req.params.id);
+    const workerMode = isWorkerRole(req.user);
+    const {
       portNumber, patchPanel, room, marking, cableLength, cabinet, unit, crimping, testingStatus,
-      building, floor, cableMark, outletMarking, notes
+      building, floor, cableMark, outletMarking, notes,
+      contractorId, contractorName, sourceTaskId
     } = req.body;
+
+    let rowSourceTaskId = owner.sourceTaskId;
+    let rowContractorId = owner.contractorId;
+    let rowContractorName = owner.contractorName;
+    if (!workerMode) {
+      if (sourceTaskId && owner.groupIds.includes(String(sourceTaskId))) {
+        rowSourceTaskId = String(sourceTaskId);
+      }
+      if (contractorId !== undefined) rowContractorId = contractorId ? parseInt(contractorId, 10) : null;
+      if (contractorName !== undefined) rowContractorName = String(contractorName || '').trim();
+    }
+
     const { rows } = await pool.query(
       `INSERT INTO task_ports (
-        task_id, port_number, patch_panel, room, marking, cable_length, cabinet, unit, crimping, testing_status,
+        task_id, source_task_id, contractor_id, contractor_name,
+        port_number, patch_panel, room, marking, cable_length, cabinet, unit, crimping, testing_status,
         building, floor, cable_mark, outlet_marking, notes
       )
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
       [
-        req.params.id,
+        owner.rootId,
+        rowSourceTaskId,
+        rowContractorId,
+        rowContractorName || null,
         portNumber || null,
         patchPanel || null,
         room || null,
@@ -2175,9 +2401,9 @@ router.post('/tasks/:id/ports', authenticateToken, async (req, res) => {
         outletMarking || null,
         notes || null
       ]
-    )
-    res.json(rows[0])
-  } catch(e) { res.status(500).json({ error: e.message }) }
+    );
+    res.json({ ...rows[0], can_edit: true });
+  } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
 router.post('/tasks/:id/ports/batch', authenticateToken, async (req, res) => {
@@ -2185,23 +2411,50 @@ router.post('/tasks/:id/ports/batch', authenticateToken, async (req, res) => {
     if (!(await canAccessTaskAttachments(req.user, req.params.id))) {
       return res.status(403).json({ error: 'Нет доступа к этой заявке' });
     }
-    const { ports, replaceExisting } = req.body;
+    const { ports, replaceExisting, replaceAllGroup } = req.body;
     if (!Array.isArray(ports)) return res.status(400).json({ error: 'ports must be an array' });
 
+    const owner = await resolvePortOwner(req.params.id);
+    const workerMode = isWorkerRole(req.user);
+
     if (replaceExisting) {
-      await pool.query('DELETE FROM task_ports WHERE task_id = $1', [req.params.id]);
+      if (!workerMode && owner.groupIds.length <= 1 && replaceAllGroup !== false) {
+        await pool.query('DELETE FROM task_ports WHERE task_id = ANY($1::text[])', [owner.groupIds]);
+      } else if (!workerMode && replaceAllGroup === true) {
+        await pool.query('DELETE FROM task_ports WHERE task_id = ANY($1::text[])', [owner.groupIds]);
+      } else {
+        // Удаляем строго строки только текущей части заявки (не затрагивая строки другого подрядчика)
+        await pool.query(
+          'DELETE FROM task_ports WHERE task_id = ANY($1::text[]) AND COALESCE(source_task_id, task_id) = $2',
+          [owner.groupIds, req.params.id]
+        );
+      }
     }
 
     const inserted = [];
     for (const p of ports) {
+      const rowCid = (!workerMode && p.contractorId !== undefined)
+        ? (p.contractorId ? parseInt(p.contractorId, 10) : null)
+        : owner.contractorId;
+      const rowCname = (!workerMode && p.contractorName !== undefined)
+        ? String(p.contractorName || '').trim()
+        : owner.contractorName;
+      const rowSrc = (!workerMode && p.sourceTaskId && owner.groupIds.includes(String(p.sourceTaskId)))
+        ? String(p.sourceTaskId)
+        : owner.sourceTaskId;
+
       const { rows } = await pool.query(
         `INSERT INTO task_ports (
-          task_id, port_number, patch_panel, room, marking, cable_length, cabinet, unit, crimping, testing_status,
+          task_id, source_task_id, contractor_id, contractor_name,
+          port_number, patch_panel, room, marking, cable_length, cabinet, unit, crimping, testing_status,
           building, floor, cable_mark, outlet_marking, notes
         )
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
         [
-          req.params.id,
+          owner.rootId,
+          rowSrc,
+          rowCid,
+          rowCname || null,
           p.portNumber || p.port_number || null,
           p.patchPanel || p.patch_panel || null,
           p.room || null,
@@ -2218,7 +2471,7 @@ router.post('/tasks/:id/ports/batch', authenticateToken, async (req, res) => {
           p.notes || null
         ]
       );
-      if (rows[0]) inserted.push(rows[0]);
+      if (rows[0]) inserted.push({ ...rows[0], can_edit: true });
     }
     res.json({ success: true, count: inserted.length, rows: inserted });
   } catch(e) { res.status(500).json({ error: e.message }); }
@@ -2226,14 +2479,31 @@ router.post('/tasks/:id/ports/batch', authenticateToken, async (req, res) => {
 
 router.put('/ports/:rowId', authenticateToken, async (req, res) => {
   try {
-    const { rows: existing } = await pool.query('SELECT task_id FROM task_ports WHERE id=$1', [req.params.rowId]);
+    const { rows: existing } = await pool.query(
+      'SELECT task_id, source_task_id, contractor_id FROM task_ports WHERE id=$1',
+      [req.params.rowId]
+    );
     if (!existing[0]) return res.status(404).json({ error: 'Строка не найдена' });
-    if (!(await canAccessTaskAttachments(req.user, existing[0].task_id))) {
-      return res.status(403).json({ error: 'Нет доступа' })
+    const portRow = existing[0];
+    const ownerTaskId = portRow.source_task_id || portRow.task_id;
+    const workerMode = isWorkerRole(req.user);
+
+    if (workerMode) {
+      if (!(await canAccessTaskAttachments(req.user, ownerTaskId))) {
+        return res.status(403).json({ error: 'Нельзя изменять строки КЖ другого исполнителя' });
+      }
+      const wCid = await getUserEffectiveContractorId(req.user);
+      if (wCid && portRow.contractor_id && Number(portRow.contractor_id) !== wCid) {
+        return res.status(403).json({ error: 'Нельзя изменять строки КЖ другого исполнителя' });
+      }
+    } else if (!(await canAccessTaskAttachments(req.user, portRow.task_id))) {
+      return res.status(403).json({ error: 'Нет доступа' });
     }
-    const { 
+
+    const {
       portNumber, patchPanel, room, marking, cableLength, cabinet, unit, crimping, testingStatus,
-      building, floor, cableMark, outletMarking, notes
+      building, floor, cableMark, outletMarking, notes,
+      contractorId, contractorName, sourceTaskId
     } = req.body;
     const { rows } = await pool.query(
       `UPDATE task_ports SET
@@ -2250,7 +2520,10 @@ router.put('/ports/:rowId', authenticateToken, async (req, res) => {
         floor         = CASE WHEN $22::boolean THEN $23 ELSE floor END,
         cable_mark    = CASE WHEN $24::boolean THEN $25 ELSE cable_mark END,
         outlet_marking= CASE WHEN $26::boolean THEN $27 ELSE outlet_marking END,
-        notes         = CASE WHEN $28::boolean THEN $29 ELSE notes END
+        notes         = CASE WHEN $28::boolean THEN $29 ELSE notes END,
+        contractor_id = CASE WHEN $30::boolean THEN $31::integer ELSE contractor_id END,
+        contractor_name = CASE WHEN $32::boolean THEN $33 ELSE contractor_name END,
+        source_task_id = CASE WHEN $34::boolean THEN $35 ELSE source_task_id END
        WHERE id=$1 RETURNING *`,
       [
         req.params.rowId,
@@ -2267,30 +2540,49 @@ router.put('/ports/:rowId', authenticateToken, async (req, res) => {
         floor !== undefined, floor || null,
         cableMark !== undefined, cableMark || null,
         outletMarking !== undefined, outletMarking || null,
-        notes !== undefined, notes || null
+        notes !== undefined, notes || null,
+        !workerMode && contractorId !== undefined, contractorId ? parseInt(contractorId, 10) : null,
+        !workerMode && contractorName !== undefined, contractorName ? String(contractorName).trim() : null,
+        !workerMode && sourceTaskId !== undefined, sourceTaskId || null
       ]
-    )
-    res.json(rows[0])
-  } catch(e) { res.status(500).json({ error: e.message }) }
+    );
+    res.json({ ...rows[0], can_edit: true });
+  } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
 router.delete('/ports/:rowId', authenticateToken, async (req, res) => {
   try {
-    const { rows: existing } = await pool.query('SELECT task_id FROM task_ports WHERE id=$1', [req.params.rowId]);
+    const { rows: existing } = await pool.query(
+      'SELECT task_id, source_task_id, contractor_id FROM task_ports WHERE id=$1',
+      [req.params.rowId]
+    );
     if (!existing[0]) return res.status(404).json({ error: 'Строка не найдена' });
-    if (!(await canAccessTaskAttachments(req.user, existing[0].task_id))) {
-      return res.status(403).json({ error: 'Нет доступа' })
+    const portRow = existing[0];
+    const ownerTaskId = portRow.source_task_id || portRow.task_id;
+    const workerMode = isWorkerRole(req.user);
+
+    if (workerMode) {
+      if (!(await canAccessTaskAttachments(req.user, ownerTaskId))) {
+        return res.status(403).json({ error: 'Нельзя удалять строки КЖ другого исполнителя' });
+      }
+      const wCid = await getUserEffectiveContractorId(req.user);
+      if (wCid && portRow.contractor_id && Number(portRow.contractor_id) !== wCid) {
+        return res.status(403).json({ error: 'Нельзя удалять строки КЖ другого исполнителя' });
+      }
+    } else if (!(await canAccessTaskAttachments(req.user, portRow.task_id))) {
+      return res.status(403).json({ error: 'Нет доступа' });
     }
+
     await pool.query('DELETE FROM task_ports WHERE id=$1', [req.params.rowId]);
     const { rows: updatedRows } = await pool.query(`
       SELECT t.*,
-        (SELECT COUNT(*) FROM remarks rm WHERE rm.task_id = t.id AND rm.resolved_at IS NULL)::integer AS open_remarks_count
+        (SELECT COUNT(*) FROM remarks rm WHERE rm.task_id = COALESCE(t.parent_task_id, t.id) AND rm.resolved_at IS NULL)::integer AS open_remarks_count
       FROM tasks t WHERE t.id = $1
-    `, [req.params.id]);
+    `, [portRow.task_id]);
 
     const fullTask = updatedRows[0] ? rowToTask(updatedRows[0]) : null;
     res.json({ success: true, task: fullTask });
-  } catch(e) { res.status(500).json({ error: e.message }) }
+  } catch(e) { res.status(500).json({ error: e.message }); }
 });
 
 // ─── API: ЧЕК-ЛИСТ ОБСЛЕДОВАНИЯ ОБЪЕКТА (ТМЦ И ХАРАКТЕРИСТИКИ СКС) ───────────
@@ -2299,9 +2591,11 @@ router.get('/tasks/:id/checklist', authenticateToken, async (req, res) => {
     if (!(await canAccessTaskAttachments(req.user, req.params.id))) {
       return res.status(403).json({ error: 'Нет доступа к этой заявке' });
     }
+    const grp = await getTaskGroupInfo(pool, req.params.id);
+    const rootId = grp ? grp.rootId : req.params.id;
     const { rows } = await pool.query(
       'SELECT * FROM task_checklists WHERE task_id = $1 ORDER BY id DESC LIMIT 1',
-      [req.params.id]
+      [rootId]
     );
     res.json(rows[0] || null);
   } catch(e) { res.status(500).json({ error: e.message }); }
@@ -2312,14 +2606,16 @@ router.post('/tasks/:id/checklist', authenticateToken, async (req, res) => {
     if (!(await canAccessTaskAttachments(req.user, req.params.id))) {
       return res.status(403).json({ error: 'Нет доступа к этой заявке' });
     }
+    const grp = await getTaskGroupInfo(pool, req.params.id);
+    const rootId = grp ? grp.rootId : req.params.id;
 
     const b = req.body || {};
-    const { rows: existing } = await pool.query('SELECT id FROM task_checklists WHERE task_id = $1', [req.params.id]);
+    const { rows: existing } = await pool.query('SELECT id FROM task_checklists WHERE task_id = $1', [rootId]);
 
     const params = [
-      req.params.id,
+      rootId,
       b.inspectionDate || null,
-      b.znoNumber || req.params.id,
+      b.znoNumber || rootId,
       b.address || null,
       b.roomName || null,
       b.inspectorName || req.user.fullName || null,
@@ -2491,6 +2787,7 @@ router.get('/export/:type/:id', authenticateToken, async (req, res) => {
 // ─── API: ПОДТАБЛИЦА СОСТАВА РАБОТ (TASK_ITEMS) ──────────────────────────────
 router.get('/tasks/:id/items', authenticateToken, async (req, res) => {
   try {
+    const kind = String(req.query.kind || 'materials').toLowerCase();
     let { rows } = await pool.query(
       `SELECT ti.*, c.name_short AS contractor_short_name, c.inn AS contractor_inn,
               sc.name_short AS supplier_contractor_name
@@ -2502,8 +2799,24 @@ router.get('/tasks/:id/items', authenticateToken, async (req, res) => {
       [req.params.id]
     );
 
-    // Если в task_items пусто, но есть task_materials — авто-синхронизируем для совместимости
-    if (!rows.length) {
+    if (kind === 'works') {
+      const workRows = dedupeWorkTaskItems(rows.filter(isWorkTaskItem));
+      return res.json(isWorkerRole(req.user) ? workRows.map(it => ({
+        ...it,
+        price_customer: null,
+        amount_customer: null,
+        price_contractor: null,
+        amount_contractor: null
+      })) : workRows);
+    }
+
+    // По умолчанию ('materials') скрываем строки СМР-работ из блока «Материалы и оборудование»
+    if (kind !== 'all') {
+      rows = rows.filter(it => !isWorkTaskItem(it));
+    }
+
+    // Если материалов в task_items нет, но есть task_materials — авто-синхронизируем для совместимости
+    if (!rows.length && kind !== 'works') {
       const { rows: mats } = await pool.query(
         `SELECT tm.*, sc.name_short AS supplier_contractor_name
          FROM task_materials tm
@@ -2547,7 +2860,7 @@ router.get('/tasks/:id/items', authenticateToken, async (req, res) => {
            ORDER BY COALESCE(ti.sort_order, ti.id::numeric) ASC, ti.id ASC`,
           [req.params.id]
         );
-        rows = recheck.rows;
+        rows = kind === 'all' ? recheck.rows : recheck.rows.filter(it => !isWorkTaskItem(it));
       }
     }
 
@@ -3217,6 +3530,425 @@ router.get('/tasks/:id/materials/export-excel', authenticateToken, handleMateria
 router.get('/tasks/:id/specification.xlsx', authenticateToken, handleMaterialSpecExport);
 router.get('/export/app2/:id', authenticateToken, handleMaterialSpecExport);
 router.get('/export/:id', authenticateToken, (req, res) => res.redirect('/api/tasks/' + req.params.id + '/materials/export-excel'))
+
+// ─── РАЗДЕЛЕНИЕ ОБЪЕКТА НА ДОЧЕРНЮЮ ЗАЯВКУ И СВОДНАЯ ЭКОНОМИКА ─────────────
+router.post('/tasks/:id/split', authenticateToken, requireRole('admin', 'director', 'manager', 'to_engineer', 'logistics'), async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const sourceTaskId = req.params.id;
+    const grp = await getTaskGroupInfo(client, sourceTaskId);
+    if (!grp) {
+      return res.status(404).json({ error: 'Заявка не найдена' });
+    }
+    const rootId = grp.rootId;
+    const rootTask = grp.groupTasks.find(t => t.id === rootId) || grp.task;
+    const sourceTask = grp.task;
+
+    // Выбираем следующий свободный номер части и ID (<rootId>_2, <rootId>_3, ...)
+    const usedParts = grp.groupTasks
+      .map(t => Number(t.split_part) || 1)
+      .filter(n => Number.isFinite(n));
+    let nextPart = Math.max(1, ...usedParts) + 1;
+    let newTaskId = `${rootId}_${nextPart}`;
+    while (true) {
+      const { rows: dup } = await client.query('SELECT 1 FROM tasks WHERE id = $1 LIMIT 1', [newTaskId]);
+      if (!dup.length) break;
+      nextPart += 1;
+      newTaskId = `${rootId}_${nextPart}`;
+    }
+
+    const body = req.body || {};
+    const transferList = Array.isArray(body.materialTransfers) ? body.materialTransfers : [];
+    const transferByItemId = new Map();
+    const transferByMatId = new Map();
+    for (const tr of transferList) {
+      if (!tr) continue;
+      const qty = Math.max(0, Number(tr.transfer_qty ?? tr.qty ?? 0) || 0);
+      if (tr.task_item_id) transferByItemId.set(Number(tr.task_item_id), qty);
+      if (tr.task_material_id) transferByMatId.set(Number(tr.task_material_id), qty);
+    }
+
+    const childInOrder = Math.max(0, parseInt(body.in_order ?? body.ports ?? 0, 10) || 0);
+    const nowIso = new Date().toISOString();
+    const actorName = req.user?.fullName || req.user?.username || 'Система';
+
+    await client.query('BEGIN');
+
+    const childHistory = [{
+      date: nowIso,
+      user: actorName,
+      action: `Создана дочерняя заявка (часть ${nextPart}) при разделении объекта ${rootId}`
+    }];
+    const childRawData = {
+      splitFromTaskId: rootId,
+      splitSourceTaskId: sourceTaskId,
+      splitPart: nextPart,
+      splitCreatedAt: nowIso,
+      isSplitPart: true
+    };
+
+    await client.query(
+      `INSERT INTO tasks (
+        id, parent_task_id, split_part, sheet,
+        customer, customer_id, contract_id, contract_lot, contract_agreement_id, own_company_id,
+        region, address, clean_address, geo_lat, geo_lon, tip_obj, gosb, vsp, work_type,
+        date_zayavki, deadline, date_vnesen, manager, manager_id, designer_id, contact,
+        tech_link, id_link, materials_link, status_id, id_moderation_status,
+        priority, stage, stage_num, macro_status, active_processes,
+        status, contractor, contractor_id, assignee, assignment_status,
+        amount, in_order, fact, price_per_unit, distance_km, extras, tmc,
+        history, raw_data, comment
+      ) VALUES (
+        $1, $2, $3, $4,
+        $5, $6, $7, $8, $9, $10,
+        $11, $12, $13, $14, $15, $16, $17, $18, $19,
+        $20, $21, $22, $23, $24, $25, $26,
+        $27, $28, $29, $30, $31,
+        $32, $33, $34, $35, $36,
+        'new', NULL, NULL, NULL, 'pending',
+        0, $37, NULL, 0, 0, 0, 0,
+        $38, $39, $40
+      )`,
+      [
+        newTaskId, rootId, nextPart, rootTask.sheet || null,
+        rootTask.customer || 'ПАО Сбербанк', rootTask.customer_id || null, rootTask.contract_id || null,
+        rootTask.contract_lot || null, rootTask.contract_agreement_id || null, rootTask.own_company_id || null,
+        rootTask.region || null, rootTask.address || null, rootTask.clean_address || null,
+        rootTask.geo_lat || null, rootTask.geo_lon || null, rootTask.tip_obj || null,
+        rootTask.gosb || null, rootTask.vsp || null, rootTask.work_type || null,
+        rootTask.date_zayavki || null, rootTask.deadline || null, rootTask.date_vnesen || null,
+        rootTask.manager || null, rootTask.manager_id || null, rootTask.designer_id || null, rootTask.contact || null,
+        rootTask.tech_link || null, rootTask.id_link || '', rootTask.materials_link || '',
+        rootTask.status_id || 'pending', rootTask.id_moderation_status || 'pending',
+        rootTask.priority || 'normal', 'Заявка', 0, 'new', JSON.stringify(['0']),
+        childInOrder,
+        JSON.stringify(childHistory), JSON.stringify(childRawData),
+        body.comment ? String(body.comment).trim() : `Разделение объекта ${rootId} (часть ${nextPart})`
+      ]
+    );
+
+    // Если передано количество портов для 2-й заявки и у источника были плановые порты — по желанию уменьшаем in_order у источника
+    if (childInOrder > 0 && body.subtractPortsFromSource) {
+      await client.query(
+        'UPDATE tasks SET in_order = GREATEST(0, COALESCE(in_order, 0) - $1) WHERE id = $2',
+        [childInOrder, sourceTaskId]
+      );
+    }
+
+    // Дописываем запись в историю родительской/исходной заявки
+    const existingHist = Array.isArray(rootTask.history) ? rootTask.history : [];
+    const nextHist = existingHist.concat([{
+      date: nowIso,
+      user: actorName,
+      action: `Объект разделён: создана дочерняя заявка ${newTaskId} (часть ${nextPart})`
+    }]).slice(-500);
+    await client.query('UPDATE tasks SET history = $1, updated_at = NOW() WHERE id = $2', [JSON.stringify(nextHist), rootId]);
+
+    // Копируем спецификацию ТМЦ (строго БЕЗ СМР-работ) из sourceTaskId в newTaskId
+    const { rows: srcItems } = await client.query(
+      'SELECT * FROM task_items WHERE task_id = $1 ORDER BY COALESCE(sort_order, id::numeric) ASC, id ASC',
+      [sourceTaskId]
+    );
+    const tmcItems = srcItems.filter(it => !isWorkTaskItem(it));
+
+    const { rows: srcMats } = await client.query(
+      'SELECT * FROM task_materials WHERE task_id = $1 ORDER BY id ASC',
+      [sourceTaskId]
+    );
+    const tmcMats = srcMats.filter(m => !isWorkTaskItem({ ...m, work_type: m.item_name }));
+
+    const itemIdMap = new Map();
+    const itemTransferApplied = new Map();
+    let copiedItemsCount = 0;
+
+    for (const it of tmcItems) {
+      const srcQty = Math.max(0, Number(it.quantity) || 0);
+      // Проверяем перенос по task_item_id или связанному task_material
+      let reqQty = transferByItemId.has(Number(it.id)) ? transferByItemId.get(Number(it.id)) : null;
+      if (reqQty === null) {
+        const linkedMat = tmcMats.find(m => Number(m.task_item_id) === Number(it.id));
+        if (linkedMat && transferByMatId.has(Number(linkedMat.id))) {
+          reqQty = transferByMatId.get(Number(linkedMat.id));
+        }
+      }
+      const transferQty = Math.min(srcQty, Math.max(0, Number(reqQty || 0) || 0));
+      const remainQty = Math.max(0, Math.round((srcQty - transferQty) * 1000) / 1000);
+      const priceCust = Number(it.price_customer) || 0;
+      const priceContr = Number(it.price_contractor) || 0;
+
+      const { rows: insTi } = await client.query(
+        `INSERT INTO task_items (
+          task_id, work_type, quantity, unit,
+          price_customer, amount_customer,
+          price_contractor, amount_contractor,
+          status, comment, article, supplier,
+          article_plan, article_fact, shipment_method,
+          manufacturer, supplier_contractor_id, source,
+          demand_name, sort_order, pos_label, material_id
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'pending',$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+        RETURNING id`,
+        [
+          newTaskId, it.work_type, transferQty, it.unit || 'шт.',
+          priceCust, Math.round(transferQty * priceCust * 100) / 100,
+          priceContr, Math.round(transferQty * priceContr * 100) / 100,
+          it.comment || null, it.article || null, it.supplier || null,
+          it.article_plan || it.article || null, it.article_fact || null, it.shipment_method || null,
+          it.manufacturer || null, it.supplier_contractor_id || null, it.source || null,
+          it.demand_name || it.work_type || null, it.sort_order || null, it.pos_label || null, it.material_id || null
+        ]
+      );
+      if (insTi[0]) {
+        itemIdMap.set(Number(it.id), insTi[0].id);
+        itemTransferApplied.set(Number(it.id), transferQty);
+        copiedItemsCount++;
+      }
+
+      if (transferQty > 0) {
+        await client.query(
+          `UPDATE task_items
+           SET quantity = $1,
+               amount_customer = $2,
+               amount_contractor = $3,
+               updated_at = NOW()
+           WHERE id = $4`,
+          [
+            remainQty,
+            Math.round(remainQty * priceCust * 100) / 100,
+            Math.round(remainQty * priceContr * 100) / 100,
+            it.id
+          ]
+        );
+      }
+    }
+
+    let copiedMaterialsCount = 0;
+    for (const m of tmcMats) {
+      const srcQty = Math.max(0, Number(m.plan_qty) || 0);
+      let reqQty = transferByMatId.has(Number(m.id)) ? transferByMatId.get(Number(m.id)) : null;
+      if (reqQty === null && m.task_item_id && itemTransferApplied.has(Number(m.task_item_id))) {
+        reqQty = itemTransferApplied.get(Number(m.task_item_id));
+      }
+      const transferQty = Math.min(srcQty, Math.max(0, Number(reqQty || 0) || 0));
+      const remainQty = Math.max(0, Math.round((srcQty - transferQty) * 1000) / 1000);
+      const priceVal = Number(m.price) || 0;
+      const mappedTiId = m.task_item_id ? (itemIdMap.get(Number(m.task_item_id)) || null) : null;
+
+      await client.query(
+        `INSERT INTO task_materials (
+          task_id, material_id, plan_qty, fact_qty, calc_details, source,
+          is_written_off, written_off_at, supplier, pos_num, item_name, model,
+          article, unit, price, total_price, mass_kg, note,
+          supplier_contractor_id, manufacturer, shipment_method, demand_name,
+          task_item_id, is_equipment
+        ) VALUES ($1,$2,$3,0,$4,$5,false,NULL,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
+        [
+          newTaskId, m.material_id || null, transferQty, m.calc_details || null, m.source || null,
+          m.supplier || null, m.pos_num || null, m.item_name || null, m.model || null,
+          m.article || null, m.unit || 'шт.', priceVal, Math.round(transferQty * priceVal * 100) / 100,
+          m.mass_kg || null, m.note || null,
+          m.supplier_contractor_id || null, m.manufacturer || null, m.shipment_method || null, m.demand_name || null,
+          mappedTiId, Boolean(m.is_equipment)
+        ]
+      );
+      copiedMaterialsCount++;
+
+      if (transferQty > 0) {
+        await client.query(
+          `UPDATE task_materials SET plan_qty = $1, total_price = $2 WHERE id = $3`,
+          [remainQty, Math.round(remainQty * priceVal * 100) / 100, m.id]
+        );
+      }
+    }
+
+    // Пересчитываем tasks.tmc для источника и новой дочерней заявки
+    for (const tid of [sourceTaskId, newTaskId]) {
+      const { rows: matRows } = await client.query(
+        'SELECT plan_qty, fact_qty, price, item_name, source, article, supplier_contractor_id, material_id FROM task_materials WHERE task_id = $1',
+        [tid]
+      );
+      let tmcSum = 0;
+      const pureMats = matRows.filter(mr => !isWorkTaskItem({ ...mr, work_type: mr.item_name }));
+      if (pureMats.length > 0) {
+        for (const mr of pureMats) {
+          const q = Number(mr.fact_qty) > 0 ? Number(mr.fact_qty) : (Number(mr.plan_qty) || 0);
+          tmcSum += q * (Number(mr.price) || 0);
+        }
+      } else {
+        const { rows: tiRows } = await client.query('SELECT * FROM task_items WHERE task_id = $1', [tid]);
+        for (const ti of tiRows.filter(it => !isWorkTaskItem(it))) {
+          tmcSum += (Number(ti.quantity) || 0) * (Number(ti.price_contractor) || Number(ti.price_customer) || 0);
+        }
+      }
+      await client.query('UPDATE tasks SET tmc = $1 WHERE id = $2', [Math.round(tmcSum * 100) / 100, tid]);
+    }
+
+    const { rows: createdRows } = await client.query('SELECT * FROM tasks WHERE id = $1', [newTaskId]);
+    await client.query('COMMIT');
+
+    const newTask = rowToTask(createdRows[0]);
+    if (io) io.emit('task-updated', { taskId: rootId });
+
+    res.json({
+      success: true,
+      rootId,
+      task: newTask,
+      copiedItemsCount,
+      copiedMaterialsCount
+    });
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Error splitting task:', e);
+    res.status(500).json({ error: e.message });
+  } finally {
+    client.release();
+  }
+});
+
+router.get('/tasks/:id/split-summary', authenticateToken, async (req, res) => {
+  if (isWorkerRole(req.user)) {
+    return res.status(403).json({ error: 'Сводная экономика объекта недоступна для монтажника' });
+  }
+  try {
+    const grp = await getTaskGroupInfo(pool, req.params.id);
+    if (!grp) return res.status(404).json({ error: 'Заявка не найдена' });
+    const { rootId, groupTasks, groupIds } = grp;
+    const rootTask = groupTasks.find(t => t.id === rootId) || grp.task;
+
+    const [subsRes, matsRes, itemsRes, shipsRes] = await Promise.all([
+      pool.query(
+        `SELECT * FROM task_subcontracts
+         WHERE task_id = ANY($1::text[]) AND COALESCE(status, '') NOT IN ('cancelled', 'replaced')
+         ORDER BY id DESC`,
+        [groupIds]
+      ),
+      pool.query(
+        `SELECT tm.*, COALESCE(tm.price, m.price_default, 0) AS eff_price
+         FROM task_materials tm
+         LEFT JOIN materials m ON tm.material_id = m.id
+         WHERE tm.task_id = ANY($1::text[])`,
+        [groupIds]
+      ),
+      pool.query(
+        `SELECT * FROM task_items WHERE task_id = ANY($1::text[])`,
+        [groupIds]
+      ),
+      pool.query(
+        `SELECT task_id, COUNT(*)::int AS cnt, COALESCE(SUM(delivery_cost), 0)::numeric AS delivery_sum
+         FROM material_shipments
+         WHERE task_id = ANY($1::text[]) AND COALESCE(status, '') <> 'cancelled'
+         GROUP BY task_id`,
+        [groupIds]
+      )
+    ]);
+
+    const customerRevenue = Number(rootTask.amount) || 0;
+    let vatRate = 0;
+    if (rootTask.own_company_id) {
+      const { rows: ocRows } = await pool.query('SELECT vat_rate FROM own_companies WHERE id = $1 LIMIT 1', [rootTask.own_company_id]);
+      if (ocRows[0]) vatRate = Number(ocRows[0].vat_rate) || 0;
+    }
+    const vatAmount = vatRate > 0 ? Math.round(customerRevenue * (vatRate / (100 + vatRate))) : 0;
+
+    const shipByTask = new Map(shipsRes.rows.map(r => [r.task_id, { cnt: Number(r.cnt) || 0, deliverySum: Number(r.delivery_sum) || 0 }]));
+
+    let totalSmr = 0;
+    let totalTmc = 0;
+    let totalDelivery = 0;
+    let totalExtrasDirect = 0;
+    let totalPaid = 0;
+    let totalRemaining = 0;
+
+    const parts = groupTasks.map((t, idx) => {
+      const raw = (t.raw_data && typeof t.raw_data === 'object') ? t.raw_data : {};
+      const sub = subsRes.rows.find(s => s.task_id === t.id) || null;
+      const tMats = matsRes.rows.filter(m => m.task_id === t.id && !isWorkTaskItem({ ...m, work_type: m.item_name }));
+      const tItems = itemsRes.rows.filter(it => it.task_id === t.id && !isWorkTaskItem(it));
+
+      let tmcTotal = 0;
+      if (tMats.length > 0) {
+        tmcTotal = tMats.reduce((sum, m) => {
+          const q = Number(m.fact_qty) > 0 ? Number(m.fact_qty) : (Number(m.plan_qty) || 0);
+          return sum + q * (Number(m.eff_price) || 0);
+        }, 0);
+      } else if (tItems.length > 0) {
+        tmcTotal = tItems.reduce((sum, it) => {
+          return sum + (Number(it.quantity) || 0) * (Number(it.price_contractor) || Number(it.price_customer) || 0);
+        }, 0);
+      } else {
+        tmcTotal = Number(t.tmc) || 0;
+      }
+      tmcTotal = Math.round(tmcTotal * 100) / 100;
+
+      const smrTotal = sub && Number(sub.price_agreed) > 0
+        ? Math.round(Number(sub.price_agreed) * 100) / 100
+        : Math.round(((Number(t.fact ?? t.in_order ?? 0) * Number(t.price_per_unit || 0)) + Number(t.distance_km || 0) + Number(t.extras || 0)) * 100) / 100;
+
+      const extraList = Array.isArray(raw.extraExpensesList) ? raw.extraExpensesList : [];
+      const extrasDirect = Math.round(extraList.filter(e => e.payer_mode === 'direct_third_party').reduce((a, b) => a + (Number(b.amount) || 0), 0) * 100) / 100;
+      const extrasThroughSub = Math.round(extraList.filter(e => e.payer_mode === 'through_contractor').reduce((a, b) => a + (Number(b.amount) || 0), 0) * 100) / 100;
+
+      const shipInfo = shipByTask.get(t.id) || { cnt: 0, deliverySum: 0 };
+      const payments = Array.isArray(raw.subPayments) ? raw.subPayments : [];
+      const paidTotal = Math.round(payments.reduce((a, p) => a + (Number(p.amount) || 0), 0) * 100) / 100;
+      const remainingToPay = Math.max(0, Math.round((smrTotal - paidTotal) * 100) / 100);
+
+      totalSmr += smrTotal;
+      totalTmc += tmcTotal;
+      totalDelivery += shipInfo.deliverySum;
+      totalExtrasDirect += extrasDirect;
+      totalPaid += paidTotal;
+      totalRemaining += remainingToPay;
+
+      return {
+        taskId: t.id,
+        splitPart: t.split_part ? Number(t.split_part) : (idx + 1),
+        isRoot: t.id === rootId,
+        contractor: t.contractor || sub?.contractor_name || 'Не назначен',
+        contractorId: t.contractor_id || sub?.contractor_id || null,
+        status: t.status || 'new',
+        inOrder: Number(t.in_order) || 0,
+        fact: t.fact !== null && t.fact !== undefined ? Number(t.fact) : null,
+        subcontractId: sub ? sub.id : null,
+        smrTotal,
+        tmcTotal,
+        shipmentsCount: shipInfo.cnt,
+        deliveryCost: Math.round(shipInfo.deliverySum * 100) / 100,
+        extrasDirect,
+        extrasThroughSub,
+        paidTotal,
+        remainingToPay,
+        paymentsCount: payments.length,
+        payments
+      };
+    });
+
+    const totalCost = Math.round((totalSmr + totalTmc + totalDelivery + totalExtrasDirect + vatAmount) * 100) / 100;
+    const netMargin = Math.round((customerRevenue - totalCost) * 100) / 100;
+    const netMarginPct = customerRevenue > 0 ? Math.round((netMargin / customerRevenue) * 1000) / 10 : 0;
+
+    res.json({
+      rootId,
+      isSplitGroup: groupIds.length > 1,
+      customer: rootTask.customer || 'ПАО Сбербанк',
+      customerRevenue,
+      vatRate,
+      vatAmount,
+      totalSmr: Math.round(totalSmr * 100) / 100,
+      totalTmc: Math.round(totalTmc * 100) / 100,
+      totalDelivery: Math.round(totalDelivery * 100) / 100,
+      totalExtrasDirect: Math.round(totalExtrasDirect * 100) / 100,
+      totalPaid: Math.round(totalPaid * 100) / 100,
+      totalRemaining: Math.round(totalRemaining * 100) / 100,
+      totalCost,
+      netMargin,
+      netMarginPct,
+      parts
+    });
+  } catch (e) {
+    console.error('Error computing split summary:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
 
 // ─── СТАРЫЕ ЭНДПОИНТЫ (для совместимости) ───────────────────────────────────
 router.get('/files', authenticateToken, (req, res) => res.json([]))

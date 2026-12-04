@@ -476,7 +476,7 @@ function parseDate(v) {
         var lineAmount = (inOrder > 0 && priceUnit > 0) ? Math.round(inOrder * priceUnit) : 0;
         var itemAmount = isAmountMergedBlock
           ? (lineAmount > 0 ? lineAmount : (isAmountMergedCont ? 0 : rowAmount))
-          : (rowAmount || lineAmount || 0);
+          : (lineAmount > 0 ? lineAmount : (rowAmount || 0));
         var itemPrice = priceUnit || (inOrder > 0 && itemAmount > 0 ? Math.round(itemAmount / inOrder) : 0);
         var effectiveRowAmountForTask = isAmountMergedCont ? 0 : rowAmount;
 
@@ -492,6 +492,14 @@ function parseDate(v) {
 
         if (sheetTasks[num]) {
           var existing = sheetTasks[num];
+          if (contractor && !existing.contractor) {
+            existing.contractor = contractor;
+            existing.items.forEach(function(prevIt) {
+              if (!prevIt.contractor) prevIt.contractor = contractor;
+            });
+          } else if (!itemObj.contractor && existing.contractor) {
+            itemObj.contractor = existing.contractor;
+          }
           existing.items.push(itemObj);
           existing.inOrder = (existing.inOrder || 0) + inOrder;
           if (hasFact) existing.fact = (existing.fact === null ? 0 : (Number(existing.fact) || 0)) + fact;

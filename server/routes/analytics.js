@@ -11,11 +11,11 @@ router.get('/stats', authenticateToken, async (req, res) => {
   try {
     const { rows } = await pool.query(`
       SELECT 
-        COUNT(*)::int AS total,
-        COUNT(CASE WHEN status = 'done' THEN 1 END)::int AS done,
-        COUNT(CASE WHEN status = 'cancelled' THEN 1 END)::int AS cancelled,
-        COUNT(CASE WHEN overdue_days > 0 THEN 1 END)::int AS overdue,
-        COALESCE(SUM(amount), 0)::numeric AS revenue
+        COUNT(*) FILTER (WHERE parent_task_id IS NULL)::int AS total,
+        COUNT(CASE WHEN status = 'done' AND parent_task_id IS NULL THEN 1 END)::int AS done,
+        COUNT(CASE WHEN status = 'cancelled' AND parent_task_id IS NULL THEN 1 END)::int AS cancelled,
+        COUNT(CASE WHEN overdue_days > 0 AND parent_task_id IS NULL THEN 1 END)::int AS overdue,
+        COALESCE(SUM(CASE WHEN parent_task_id IS NULL THEN amount ELSE 0 END), 0)::numeric AS revenue
       FROM tasks 
       WHERE archived = false
     `);
@@ -39,8 +39,21 @@ router.get('/stats', authenticateToken, async (req, res) => {
 // Сводная аналитика дашборда с группировками по Заказчикам, Исполнителям, Оплатам
 router.get('/stats/overview', authenticateToken, async (req, res) => {
   try {
-    const { rows } = await pool.query('SELECT * FROM tasks WHERE archived = false');
-    const tasks = rows.map(rowToTask);
+    const { rows } = await pool.query(`
+      SELECT t.*,
+             COALESCE((
+               SELECT SUM(COALESCE(ts.price_agreed, 0))
+               FROM task_subcontracts ts
+               WHERE ts.task_id = t.id AND COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced')
+             ), 0)::numeric AS sub_agreed_total
+      FROM tasks t
+      WHERE t.archived = false
+    `);
+    const tasks = rows.map(r => {
+      const t = rowToTask(r);
+      t._subAgreedTotal = Number(r.sub_agreed_total) || 0;
+      return t;
+    });
 
     // 1. По Заказчикам
     const byCustomer = {};
@@ -56,14 +69,29 @@ router.get('/stats/overview', authenticateToken, async (req, res) => {
     const calendarDeadlines = {};
 
     tasks.forEach(t => {
-      const cust = t.customer || 'ПАО Сбербанк';
-      if (!byCustomer[cust]) {
-        byCustomer[cust] = { name: cust, count: 0, done: 0, overdue: 0, totalAmount: 0 };
+      const isRootTask = !t.parentTaskId;
+      if (isRootTask) {
+        const cust = t.customer || 'ПАО Сбербанк';
+        if (!byCustomer[cust]) {
+          byCustomer[cust] = { name: cust, count: 0, done: 0, overdue: 0, totalAmount: 0 };
+        }
+        byCustomer[cust].count++;
+        if (t.status === 'done') byCustomer[cust].done++;
+        if (t.overdueDays > 0) byCustomer[cust].overdue++;
+        byCustomer[cust].totalAmount += (t.amount || 0);
+
+        totalRevenueFromCustomer += (t.amount || 0);
+        if (t.status === 'done' && (t.oplata || '').toLowerCase().includes('оплач')) {
+          totalPaidFromCustomer += (t.amount || 0);
+        }
+
+        if (t.deadline) {
+          const monthKey = t.deadline.slice(0, 7); // YYYY-MM
+          if (!calendarDeadlines[monthKey]) calendarDeadlines[monthKey] = { month: monthKey, total: 0, overdue: 0 };
+          calendarDeadlines[monthKey].total++;
+          if (t.overdueDays > 0) calendarDeadlines[monthKey].overdue++;
+        }
       }
-      byCustomer[cust].count++;
-      if (t.status === 'done') byCustomer[cust].done++;
-      if (t.overdueDays > 0) byCustomer[cust].overdue++;
-      byCustomer[cust].totalAmount += (t.amount || 0);
 
       const exec = t.assignee || t.contractor || 'Не назначен';
       if (!byExecutor[exec]) {
@@ -77,22 +105,11 @@ router.get('/stats/overview', authenticateToken, async (req, res) => {
       const workPay = Math.round((t.fact || t.inOrder || 0) * (t.pricePerUnit || 0));
       const transportPay = Number(t.distanceKm || 0);
       const extrasPay = Number(t.extras || 0);
-      const subTotal = workPay + transportPay + extrasPay;
+      const subTotal = t._subAgreedTotal > 0 ? t._subAgreedTotal : (workPay + transportPay + extrasPay);
       byExecutor[exec].pay += subTotal;
 
-      totalRevenueFromCustomer += (t.amount || 0);
-      if (t.status === 'done' && (t.oplata || '').toLowerCase().includes('оплач')) {
-        totalPaidFromCustomer += (t.amount || 0);
-      }
       totalPayToSubcontractors += subTotal;
       totalMaterialsTmc += (t.tmc || 0);
-
-      if (t.deadline) {
-        const monthKey = t.deadline.slice(0, 7); // YYYY-MM
-        if (!calendarDeadlines[monthKey]) calendarDeadlines[monthKey] = { month: monthKey, total: 0, overdue: 0 };
-        calendarDeadlines[monthKey].total++;
-        if (t.overdueDays > 0) calendarDeadlines[monthKey].overdue++;
-      }
     });
 
     res.json({

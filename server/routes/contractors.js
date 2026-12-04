@@ -3,6 +3,9 @@ import bcrypt from 'bcryptjs';
 import { pool } from '../config/db.js';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
 import { syncContractorsFromPOA } from '../services/directoriesImporter.js';
+import { findSuggestedUserForSpecialist } from '../services/helpers.js';
+
+const OFFICE_PRESERVED_ROLES = new Set(['admin', 'director', 'manager', 'to_engineer', 'logistics', 'accountant', 'designer']);
 
 const router = express.Router();
 
@@ -45,7 +48,7 @@ router.get('/contractors/:id/specialists', authenticateToken, async (req, res) =
   try {
     const { rows } = await pool.query(`
       SELECT s.*,
-        u.id AS user_id,
+        COALESCE(s.user_id, u.id) AS user_id,
         u.username AS user_username,
         u.role AS user_role,
         COALESCE(
@@ -57,14 +60,48 @@ router.get('/contractors/:id/specialists', authenticateToken, async (req, res) =
           )) FILTER (WHERE p.id IS NOT NULL), '[]'
         ) AS active_poas
       FROM specialists s
-      LEFT JOIN users u ON u.specialist_id = s.id OR u.id = s.user_id
+      LEFT JOIN LATERAL (
+        SELECT id, username, role
+        FROM users
+        WHERE id = s.user_id OR specialist_id = s.id
+        ORDER BY (id = s.user_id) DESC, id ASC
+        LIMIT 1
+      ) u ON true
       LEFT JOIN powers_of_attorney p ON p.specialist_id = s.id AND (p.valid_until IS NULL OR p.valid_until >= CURRENT_DATE)
       WHERE s.contractor_id = $1
       GROUP BY s.id, u.id, u.username, u.role
       ORDER BY s.full_name ASC
     `, [req.params.id]);
-    res.json(rows);
+
+    const { rows: unlinkedUsers } = await pool.query(
+      'SELECT id, username, role, full_name FROM users WHERE specialist_id IS NULL ORDER BY id ASC'
+    );
+
+    const enriched = rows.map(r => ({
+      ...r,
+      active_poa_count: Array.isArray(r.active_poas) ? r.active_poas.length : 0,
+      suggested_user: (!r.user_id && !r.user_username)
+        ? findSuggestedUserForSpecialist(r.full_name, unlinkedUsers)
+        : null
+    }));
+
+    res.json(enriched);
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// Непривязанные учётные записи пользователей (для привязки офисных/существующих ЛК в карточке подрядчика)
+router.get('/contractors/:id/unlinked-users', authenticateToken, requireRole('admin', 'director', 'manager', 'to_engineer'), async (req, res) => {
+  try {
+    const { rows } = await pool.query(`
+      SELECT id, username, role, full_name, contractor_id
+      FROM users
+      WHERE specialist_id IS NULL
+      ORDER BY COALESCE(NULLIF(TRIM(full_name), ''), username) ASC
+    `);
+    res.json(rows);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
 });
 
 // Добавить монтажника напрямую к подрядчику (или привязать существующего "покрасить")
@@ -280,15 +317,7 @@ router.post('/contractors/:id/specialists', authenticateToken, async (req, res) 
 });
 
 // Вспомогательная функция создания/настройки ЛК специалиста (переиспользуется админом и кабинетом подрядчика)
-async function upsertSpecialistAccount(contractorId, specId, { username, password, role = 'installer', forceInstallerOnly = false } = {}) {
-  if (!username || !String(username).trim()) {
-    const err = new Error('Необходимо указать имя пользователя (логин)');
-    err.status = 400;
-    throw err;
-  }
-  const cleanUsername = String(username).trim();
-  const targetRole = forceInstallerOnly ? 'installer' : (role ? String(role).trim().toLowerCase() : 'installer');
-
+async function upsertSpecialistAccount(contractorId, specId, { username, password, role = 'installer', forceInstallerOnly = false, linkUserId = null } = {}) {
   const { rows: spRows } = await pool.query(
     'SELECT * FROM specialists WHERE id = $1 AND contractor_id = $2',
     [specId, contractorId]
@@ -300,6 +329,49 @@ async function upsertSpecialistAccount(contractorId, specId, { username, passwor
   }
   const specialist = spRows[0];
 
+  // Привязка уже существующего аккаунта без изменения его роли и пароля
+  if (linkUserId) {
+    if (forceInstallerOnly) {
+      const err = new Error('Недостаточно прав для привязки существующего системного аккаунта');
+      err.status = 403;
+      throw err;
+    }
+    const uid = parseInt(linkUserId, 10);
+    const { rows: uRows } = await pool.query(
+      'SELECT id, username, role, specialist_id, contractor_id FROM users WHERE id = $1 LIMIT 1',
+      [uid]
+    );
+    if (!uRows.length) {
+      const err = new Error('Выбранный пользователь не найден');
+      err.status = 404;
+      throw err;
+    }
+    const existingU = uRows[0];
+    if (existingU.specialist_id && Number(existingU.specialist_id) !== Number(specId)) {
+      const err = new Error(`Аккаунт «${existingU.username}» уже привязан к другому специалисту`);
+      err.status = 409;
+      throw err;
+    }
+    const { rows: updU } = await pool.query(
+      `UPDATE users
+       SET specialist_id = $1,
+           contractor_id = COALESCE(contractor_id, $2)
+       WHERE id = $3
+       RETURNING id, username, role, contractor_id, specialist_id`,
+      [specId, contractorId, uid]
+    );
+    await pool.query('UPDATE specialists SET user_id = $1 WHERE id = $2', [uid, specId]);
+    return { ok: true, linked: true, user: updU[0] };
+  }
+
+  if (!username || !String(username).trim()) {
+    const err = new Error('Необходимо указать имя пользователя (логин)');
+    err.status = 400;
+    throw err;
+  }
+  const cleanUsername = String(username).trim();
+  const targetRole = forceInstallerOnly ? 'installer' : (role ? String(role).trim().toLowerCase() : 'installer');
+
   let targetUserId = specialist.user_id;
   if (!targetUserId) {
     const { rows: uBySpec } = await pool.query(
@@ -310,15 +382,14 @@ async function upsertSpecialistAccount(contractorId, specId, { username, passwor
   }
 
   if (targetUserId) {
-    if (forceInstallerOnly) {
-      const { rows: roleCheck } = await pool.query('SELECT role FROM users WHERE id = $1 LIMIT 1', [targetUserId]);
-      const curRole = String(roleCheck[0]?.role || '').toLowerCase();
-      if (curRole && !['installer', 'worker'].includes(curRole)) {
-        const err = new Error('Нельзя изменять учётную запись с другой ролью');
-        err.status = 403;
-        throw err;
-      }
+    const { rows: roleCheck } = await pool.query('SELECT role FROM users WHERE id = $1 LIMIT 1', [targetUserId]);
+    const curRole = String(roleCheck[0]?.role || '').toLowerCase();
+    if (forceInstallerOnly && curRole && !['installer', 'worker'].includes(curRole)) {
+      const err = new Error('Нельзя изменять учётную запись с другой ролью');
+      err.status = 403;
+      throw err;
     }
+    const preservedRole = OFFICE_PRESERVED_ROLES.has(curRole) ? curRole : targetRole;
 
     const { rows: dupRows } = await pool.query(
       'SELECT id FROM users WHERE LOWER(TRIM(username)) = LOWER($1) AND id <> $2',
@@ -346,7 +417,7 @@ async function upsertSpecialistAccount(contractorId, specId, { username, passwor
         username = $1,
         password_hash = COALESCE($2, password_hash),
         role = COALESCE($3, role),
-        contractor_id = $4,
+        contractor_id = CASE WHEN role IN ('admin', 'director', 'manager', 'to_engineer', 'logistics', 'accountant', 'designer') THEN COALESCE(contractor_id, $4) ELSE $4 END,
         specialist_id = $5,
         full_name = COALESCE(NULLIF(full_name, ''), $6),
         phone = COALESCE(NULLIF(phone, ''), $7),
@@ -357,7 +428,7 @@ async function upsertSpecialistAccount(contractorId, specId, { username, passwor
     `, [
       cleanUsername,
       newPasswordHash,
-      targetRole,
+      preservedRole,
       contractorId,
       specId,
       specialist.full_name || null,
@@ -967,6 +1038,9 @@ router.post('/contractor-portal/specialists/:specId/account', authenticateToken,
     if (!spCheck.length) return res.status(404).json({ error: 'Специалист не найден' });
     if (Number(spCheck[0].contractor_id) !== scope.contractorId) {
       return res.status(403).json({ error: 'Нельзя управлять доступом специалиста другой организации' });
+    }
+    if (req.body && req.body.linkUserId) {
+      return res.status(403).json({ error: 'Привязка существующих системных аккаунтов доступна только офисной администрации' });
     }
     const result = await upsertSpecialistAccount(scope.contractorId, specId, {
       username: req.body?.username,

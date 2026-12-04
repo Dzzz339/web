@@ -1,5 +1,6 @@
 import xlsxPkg from 'xlsx';
 import { pool } from '../config/db.js';
+import { getTaskGroupInfo } from './helpers.js';
 
 const XLSX = xlsxPkg.default || xlsxPkg;
 
@@ -11,20 +12,25 @@ const XLSX = xlsxPkg.default || xlsxPkg;
 // 1. Генерация Кабельного журнала по эталону KZh.xlsx
 export async function generateCableJournalExcel(taskId, customPool = null) {
   const activePool = customPool || pool;
-  const { rows: taskRows } = await activePool.query('SELECT * FROM tasks WHERE id = $1', [taskId]);
-  const task = taskRows[0] || { id: taskId };
+  const grp = await getTaskGroupInfo(activePool, taskId);
+  const rootId = grp ? grp.rootId : taskId;
+  const groupIds = grp ? grp.groupIds : [taskId];
+  const task = (grp && grp.groupTasks.find(t => t.id === rootId)) || (grp && grp.task) || { id: rootId };
 
   const { rows: ports } = await activePool.query(`
-    SELECT * FROM task_ports
-    WHERE task_id = $1
-    ORDER BY id ASC
-  `, [taskId]);
+    SELECT p.*, COALESCE(NULLIF(TRIM(p.contractor_name), ''), t.contractor, '') AS resolved_contractor_name
+    FROM task_ports p
+    LEFT JOIN tasks t ON t.id = COALESCE(p.source_task_id, p.task_id)
+    WHERE p.task_id = ANY($1::text[])
+    ORDER BY p.id ASC
+  `, [groupIds]);
 
   const wsData = [];
 
   // Заголовок листа
   wsData.push([
     '№ п/п',
+    'Исполнитель',
     'Шкаф (начало линии)',
     'Юнит',
     'Этаж шкафа',
@@ -45,6 +51,7 @@ export async function generateCableJournalExcel(taskId, customPool = null) {
     const cableLength = p.cable_length === null || p.cable_length === undefined || p.cable_length === '' ? '' : Number(p.cable_length);
     wsData.push([
       idx + 1,
+      p.resolved_contractor_name ?? '',
       p.cabinet ?? '',
       p.unit ?? '',
       p.floor ?? '',
@@ -67,6 +74,7 @@ export async function generateCableJournalExcel(taskId, customPool = null) {
 
   ws['!cols'] = [
     { wch: 6 },   // №
+    { wch: 24 },  // Исполнитель
     { wch: 28 },  // Шкаф
     { wch: 8 },   // Юнит
     { wch: 10 },  // Этаж шкафа
@@ -90,14 +98,16 @@ export async function generateCableJournalExcel(taskId, customPool = null) {
 // 2. Генерация официального Протокола испытаний Fluke MS2-100
 export async function generateFlukeProtocolExcel(taskId, customPool = null) {
   const activePool = customPool || pool;
-  const { rows: taskRows } = await activePool.query('SELECT * FROM tasks WHERE id = $1', [taskId]);
-  const task = taskRows[0] || { id: taskId };
+  const grp = await getTaskGroupInfo(activePool, taskId);
+  const rootId = grp ? grp.rootId : taskId;
+  const groupIds = grp ? grp.groupIds : [taskId];
+  const task = (grp && grp.groupTasks.find(t => t.id === rootId)) || (grp && grp.task) || { id: rootId };
 
   const { rows: ports } = await activePool.query(`
     SELECT * FROM task_ports
-    WHERE task_id = $1
+    WHERE task_id = ANY($1::text[])
     ORDER BY id ASC
-  `, [taskId]);
+  `, [groupIds]);
 
   const wsData = [];
 

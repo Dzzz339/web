@@ -152,8 +152,8 @@ export async function resolveSafeContractorAndSpecialist(pool, rawContr) {
   return { contrId, contrName, specId, specFio, specPhone, specPass, specAuto };
 }
 
-// Единая проверка и применение конфликта 2 подрядчиков (replace / split)
-export async function resolveSubcontractConflict(db, { taskId, cId, cName, conflictMode, splitAdjustments }) {
+// Единая проверка и применение конфликта 2 подрядчиков (только replace; разделение объекта выполняется через POST /api/tasks/:id/split)
+export async function resolveSubcontractConflict(db, { taskId, cId, cName, conflictMode }) {
   const { rows: activeRows } = await db.query(
     `SELECT id, contractor_id, contractor_name, ports_count, price_agreed, status
      FROM task_subcontracts
@@ -174,32 +174,19 @@ export async function resolveSubcontractConflict(db, { taskId, cId, cName, confl
     return { conflict: false, activeOtherSubs: [] };
   }
 
-  if (conflictMode !== 'replace' && conflictMode !== 'split') {
+  if (conflictMode !== 'replace') {
     return { conflict: true, activeOtherSubs };
   }
 
-  if (conflictMode === 'replace') {
-    const replaceIds = activeOtherSubs.map(r => r.id);
-    await db.query(
-      `UPDATE task_subcontracts
-       SET status = 'replaced',
-           comment = COALESCE(NULLIF(comment, '') || E'\n', '') || $2,
-           updated_at = NOW()
-       WHERE id = ANY($1::int[]) AND task_id = $3`,
-      [replaceIds, `Заменено на подрядчика: ${cName || cId}`, taskId]
-    );
-  } else if (conflictMode === 'split' && Array.isArray(splitAdjustments)) {
-    for (const adj of splitAdjustments) {
-      const adjId = parseInt(adj && adj.id, 10);
-      const adjPorts = Number(adj && adj.ports_count);
-      if (adjId > 0 && Number.isFinite(adjPorts) && adjPorts >= 0) {
-        await db.query(
-          `UPDATE task_subcontracts SET ports_count = $1, updated_at = NOW() WHERE id = $2 AND task_id = $3`,
-          [Math.round(adjPorts), adjId, taskId]
-        );
-      }
-    }
-  }
+  const replaceIds = activeOtherSubs.map(r => r.id);
+  await db.query(
+    `UPDATE task_subcontracts
+     SET status = 'replaced',
+         comment = COALESCE(NULLIF(comment, '') || E'\n', '') || $2,
+         updated_at = NOW()
+     WHERE id = ANY($1::int[]) AND task_id = $3`,
+    [replaceIds, `Заменено на подрядчика: ${cName || cId}`, taskId]
+  );
 
   return { conflict: false, activeOtherSubs, appliedMode: conflictMode };
 }

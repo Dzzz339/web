@@ -6,6 +6,7 @@
 import fs from 'fs';
 import XLSX from 'xlsx';
 import { pool } from '../config/db.js';
+import { isWorkTaskItem, dedupeWorkTaskItems } from './helpers.js';
 
 export async function initCustomerTariffsTable(dbPool = pool) {
   await dbPool.query(`
@@ -664,14 +665,20 @@ export function parseWorkLinesFromTask(task, taskItems = [], explicitLines = nul
       .filter(x => x.title);
   }
 
-  const workItems = (Array.isArray(taskItems) ? taskItems : []).filter(
-    it => it && it.title && (it.source === 'excel_summary_work' || it.item_type === 'work')
+  const workItems = dedupeWorkTaskItems(
+    (Array.isArray(taskItems) ? taskItems : []).filter(
+      it => it && (it.work_type || it.title) && isWorkTaskItem(it)
+    )
   );
   if (workItems.length > 0) {
-    return workItems.map(it => ({
-      title: cleanCellText(it.title),
-      qty: Number(it.qty || 0) > 0 ? Number(it.qty) : extractQtyFromTitle(it.title, Number(task?.in_order) || 1)
-    }));
+    return workItems.map(it => {
+      const text = cleanCellText(it.work_type || it.title || '');
+      const rawQty = Number(it.quantity ?? it.qty ?? 0);
+      return {
+        title: text,
+        qty: rawQty > 0 ? rawQty : extractQtyFromTitle(text, Number(task?.in_order) || 1)
+      };
+    });
   }
 
   const wt = cleanCellText(task?.work_type || '');

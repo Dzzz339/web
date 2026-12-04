@@ -934,8 +934,7 @@ router.post('/tasks/:taskId/subcontract-wizard', authenticateToken, async (req, 
       distance_km,
       comment,
       order_locked,
-      conflict_mode,
-      split_adjustments
+      conflict_mode
     } = req.body;
 
     if (!contractor_id && !contractor_name) {
@@ -982,12 +981,11 @@ router.post('/tasks/:taskId/subcontract-wizard', authenticateToken, async (req, 
         taskId,
         cId,
         cName,
-        conflictMode: conflict_mode,
-        splitAdjustments: split_adjustments
+        conflictMode: conflict_mode
       });
       if (conflictRes.conflict) {
         return res.status(409).json({
-          error: 'На заявке уже назначен активный подрядчик. Выберите режим: replace (заменить) или split (разделить объём).',
+          error: 'На заявке уже назначен активный подрядчик. Передайте conflict_mode: replace для замены или используйте «Разделить объект» (POST /api/tasks/:id/split) для добавления 2-го исполнителя в отдельной заявке.',
           code: 'ACTIVE_SUBCONTRACT_EXISTS',
           active_subcontracts: conflictRes.activeOtherSubs
         });
@@ -1073,7 +1071,7 @@ router.post('/tasks/:taskId/subcontract-wizard', authenticateToken, async (req, 
       }
     }
 
-    if (finalPortsCount <= 0 && conflict_mode !== 'split') {
+    if (finalPortsCount <= 0) {
       const tInOrderRes = await pool.query('SELECT in_order FROM tasks WHERE id = $1 LIMIT 1', [taskId]);
       finalPortsCount = parseInt(tInOrderRes.rows[0]?.in_order, 10) || 0;
     }
@@ -1084,6 +1082,28 @@ router.post('/tasks/:taskId/subcontract-wizard', authenticateToken, async (req, 
     let finalInstallerPhone = installer_phone || (existingRow ? existingRow.installer_phone : '') || '';
     let finalInstallerPass = installer_passport || (existingRow ? existingRow.installer_passport : '') || '';
     let finalAutoNumber = auto_number || (existingRow ? existingRow.auto_number : '') || '';
+
+    // Если передано ФИО монтажника вручную без specialist_id — находим или создаём специалиста в штате подрядчика
+    if (!finalSpecId && finalInstallerFio && finalInstallerFio.trim() && cId) {
+      const cleanFio = finalInstallerFio.trim();
+      const { rows: matchedByFio } = await pool.query(
+        `SELECT * FROM specialists
+         WHERE contractor_id = $1 AND LOWER(TRIM(full_name)) = LOWER($2)
+         ORDER BY id ASC LIMIT 1`,
+        [cId, cleanFio]
+      );
+      if (matchedByFio.length) {
+        finalSpecId = matchedByFio[0].id;
+      } else {
+        const { rows: insertedSpec } = await pool.query(
+          `INSERT INTO specialists (full_name, phone, passport_raw, auto_number, contractor_id, organization, position)
+           VALUES ($1, $2, $3, $4, $5, $6, 'Монтажник СКС')
+           RETURNING *`,
+          [cleanFio, finalInstallerPhone || null, finalInstallerPass || null, finalAutoNumber || null, cId, cName || null]
+        );
+        if (insertedSpec.length) finalSpecId = insertedSpec[0].id;
+      }
+    }
 
     if ((!finalSpecId || !finalInstallerFio) && cId) {
       const { rows: singleSpecs } = await pool.query(

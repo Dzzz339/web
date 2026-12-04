@@ -835,6 +835,12 @@ export async function initDB() {
   await pool.query(`ALTER TABLE task_ports ADD COLUMN IF NOT EXISTS notes TEXT`);
   await pool.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS smr_actual_end_date DATE`);
   await pool.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS contractor_id INTEGER`);
+  await pool.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS parent_task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL`);
+  await pool.query(`ALTER TABLE tasks ADD COLUMN IF NOT EXISTS split_part INTEGER DEFAULT NULL`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_tasks_parent_task_id ON tasks(parent_task_id)`);
+  await pool.query(`ALTER TABLE task_ports ADD COLUMN IF NOT EXISTS contractor_id INTEGER DEFAULT NULL`);
+  await pool.query(`ALTER TABLE task_ports ADD COLUMN IF NOT EXISTS contractor_name TEXT DEFAULT NULL`);
+  await pool.query(`ALTER TABLE task_ports ADD COLUMN IF NOT EXISTS source_task_id TEXT DEFAULT NULL`);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS task_checklists (

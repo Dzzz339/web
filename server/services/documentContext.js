@@ -341,7 +341,7 @@ export async function collectDocumentContext({ pool, taskId, contractId, subcont
     `, [taskId]);
     materials = mRes.rows;
 
-    const pRes = await pool.query('SELECT * FROM task_ports WHERE task_id = $1 ORDER BY id ASC', [taskId]);
+    const pRes = await pool.query('SELECT * FROM task_ports WHERE task_id = $1 OR task_id IN (SELECT id FROM tasks WHERE parent_task_id = $1) ORDER BY id ASC', [task?.parent_task_id || taskId]);
     ports = pRes.rows;
   }
 

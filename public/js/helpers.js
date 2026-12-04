@@ -877,7 +877,7 @@ function showModal(title, fields, onSave) {
   modal.innerHTML =
     '<div style="background:#fff;border-radius:14px;padding:1.5rem;width:100%;max-width:480px;box-shadow:0 12px 48px rgba(0,0,0,.22);max-height:90vh;overflow-y:auto">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem">' +
-        '<div style="font-weight:700;font-size:1.05rem">' + title + '</div>' +
+        '<div id="_mtitle" style="font-weight:700;font-size:1.05rem">' + title + '</div>' +
         '<button onclick="document.getElementById(\'_mmodal\').remove()" style="background:none;border:none;font-size:1.4rem;cursor:pointer;color:var(--text-3);line-height:1;padding:0 4px">×</button>' +
       '</div>' +
       rows +

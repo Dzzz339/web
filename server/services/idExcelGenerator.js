@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { pool } from '../config/db.js';
+import { getTaskGroupInfo, isWorkTaskItem } from './helpers.js';
 
 const XLSX = xlsxPkg.default || xlsxPkg;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -47,40 +48,48 @@ export async function generateIdExcelAlbum(taskId, customPool = null) {
 
   const activePool = customPool || pool;
 
-  // 1. Загрузка данных задачи
-  const { rows: taskRows } = await activePool.query(`SELECT * FROM tasks WHERE id = $1`, [taskId]);
-  if (taskRows.length === 0) {
+  // 1. Загрузка данных задачи (если объект разделён — собираем ИД по всей группе от rootId)
+  const grp = await getTaskGroupInfo(activePool, taskId);
+  if (!grp) {
     throw new Error(`Задача ${taskId} не найдена`);
   }
-  const task = taskRows[0];
+  const rootId = grp.rootId;
+  const groupIds = grp.groupIds;
+  const task = grp.groupTasks.find(t => t.id === rootId) || grp.task;
 
-  // 2. Загрузка портов / линий КЖ
+  // 2. Загрузка портов / линий КЖ (без внутренней колонки Исполнителя — чистый формат Заказчика)
   const { rows: ports } = await activePool.query(`
-    SELECT * FROM task_ports 
-    WHERE task_id = $1 
+    SELECT * FROM task_ports
+    WHERE task_id = ANY($1::text[])
     ORDER BY COALESCE(NULLIF(regexp_replace(port_number, '[^0-9]', '', 'g'), ''), '9999')::numeric, id ASC
-  `, [taskId]);
+  `, [groupIds]);
 
-  // 3. Загрузка спецификации материалов и оборудования ТМЦ
-  const { rows: materials } = await activePool.query(`
+  // 3. Загрузка спецификации материалов и оборудования ТМЦ по всем частям объекта
+  const { rows: rawMaterials } = await activePool.query(`
     SELECT 
       tm.id,
       tm.pos_num,
+      tm.source,
+      tm.article,
+      tm.supplier_contractor_id,
+      tm.material_id,
       COALESCE(tm.item_name, m.name) AS name,
+      COALESCE(tm.item_name, m.name) AS work_type,
       tm.model,
       COALESCE(tm.article, m.code) AS code,
       tm.supplier,
       COALESCE(tm.unit, m.unit) AS unit,
-      tm.fact_qty AS qty,
+      COALESCE(NULLIF(tm.fact_qty, 0), tm.plan_qty, 0) AS qty,
       COALESCE(tm.price, m.price_default) AS price,
       tm.mass_kg,
       tm.note,
       m.category
     FROM task_materials tm
     LEFT JOIN materials m ON tm.material_id = m.id
-    WHERE tm.task_id = $1
+    WHERE tm.task_id = ANY($1::text[])
     ORDER BY COALESCE(NULLIF(regexp_replace(tm.pos_num, '[^0-9.]', '', 'g'), ''), '9999')::numeric ASC NULLS LAST, tm.id ASC
-  `, [taskId]);
+  `, [groupIds]);
+  const materials = rawMaterials.filter(m => !isWorkTaskItem(m));
 
   // 4. Открываем эталонную книгу
   const wb = XLSX.readFile(TEMPLATE_PATH, { cellStyles: true });

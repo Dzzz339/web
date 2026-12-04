@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url';
 import puppeteer from 'puppeteer-core';
 import { UPLOADS_DIR } from '../middleware/upload.js';
 import { pool as defaultPool } from '../config/db.js';
+import { getTaskGroupInfo, isWorkTaskItem } from './helpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -173,26 +174,30 @@ export async function generateIdPdfAlbum(opts) {
     if (crRes.rows.length) contractor = crRes.rows[0];
   }
 
+  const grp = await getTaskGroupInfo(pool, taskId);
+  const rootId = grp ? grp.rootId : taskId;
+  const groupIds = grp ? grp.groupIds : [taskId];
+
   // 4. Порты (КЖ)
-  const portsRes = await pool.query('SELECT * FROM task_ports WHERE task_id = $1 ORDER BY id ASC', [taskId]);
+  const portsRes = await pool.query('SELECT * FROM task_ports WHERE task_id = ANY($1::text[]) ORDER BY id ASC', [groupIds]);
   const ports = portsRes.rows;
 
   // 5. Материалы
   const matRes = await pool.query(`
-    SELECT tm.*, COALESCE(tm.item_name, m.name) AS name, COALESCE(tm.unit, m.unit) AS unit, COALESCE(tm.article, m.code) AS code, COALESCE(tm.price, m.price_default) AS price
+    SELECT tm.*, COALESCE(tm.item_name, m.name) AS name, COALESCE(tm.item_name, m.name) AS work_type, COALESCE(tm.unit, m.unit) AS unit, COALESCE(tm.article, m.code) AS code, COALESCE(tm.price, m.price_default) AS price
     FROM task_materials tm
     LEFT JOIN materials m ON tm.material_id = m.id
-    WHERE tm.task_id = $1
+    WHERE tm.task_id = ANY($1::text[])
     ORDER BY tm.id ASC
-  `, [taskId]);
-  const materials = matRes.rows;
+  `, [groupIds]);
+  const materials = matRes.rows.filter(m => !isWorkTaskItem(m));
 
   // 6. Вложения (Исполнительная схема и сертификаты)
   const attRes = await pool.query(`
-    SELECT * FROM task_attachments 
-    WHERE task_id = $1 
+    SELECT * FROM task_attachments
+    WHERE task_id = ANY($1::text[])
     ORDER BY id DESC
-  `, [taskId]);
+  `, [groupIds]);
   
   let schemeBase64 = null;
   const certAttachments = [];
