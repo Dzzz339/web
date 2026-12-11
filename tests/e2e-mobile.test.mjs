@@ -80,7 +80,18 @@ function createMockServer() {
       openRemarksCount: 0,
       remarks_history: [],
       contract_id: 501,
+      contractor: 'ООО «МонтажСтрой»',
+      assignmentStatus: 'accepted',
+      amount: 185000,
       tmcAccepted: true,
+      rawData: {
+        smrSpecification: [
+          { name: 'Монтаж порта СКС кат.6', unit: 'порт', qty: 12, price: 3000 },
+        ],
+        smrThirdParty: [
+          { name: 'Проезд / ГСМ', performer: 'Бригада', payment_type: 'through_contractor', amount: 2500 },
+        ],
+      },
     },
     contract: {
       id: 501,
@@ -183,8 +194,71 @@ function createMockServer() {
       if (apiPath === '/contractors') return sendJson(res, 200, [{ id: 1, name_short: 'ООО «КабельСнаб»', type: 'supplier', status: 'active', is_own: false }, { id: 2, name_short: 'ООО «МонтажСтрой»', type: 'subcontractor', status: 'active', is_own: false }]);
       if (apiPath === '/specialists') return sendJson(res, 200, [{ id: 10, full_name: 'Алексеев С.В.', phone: '+79990001122', role: 'installer' }]);
       if (apiPath === '/users') return sendJson(res, 200, [{ id: 1, username: 'admin', fullName: 'Петров И.В.', role: 'admin' }]);
-      if (apiPath === '/own-companies') return sendJson(res, 200, [{ id: 1, name_short: 'ООО «СтокИзи»' }]);
-      if (apiPath === '/subcontract-contracts' || apiPath === '/subcontract-pricelists' || apiPath === '/customer-tariffs/regions' || apiPath === '/materials/catalog') {
+      if (apiPath === '/own-companies') return sendJson(res, 200, [{ id: 1, name_short: 'ООО «СтокИзи»', inn: '7701234567', director: 'Петров И.В.' }]);
+      if (apiPath === '/subcontract-pricelists') {
+        return sendJson(res, 200, [
+          {
+            id: 1,
+            name: 'Базовый прайс СМР',
+            is_base: true,
+            region: 'Москва',
+            customer_tag: 'Корпоративный заказчик',
+            items: [
+              { id: 101, work_name: 'Монтаж порта СКС кат.6', unit: 'порт', price_tier_1: 3000, price_tier_2: 2500, tier_threshold: 10 },
+            ],
+          },
+        ]);
+      }
+      if (apiPath === '/subcontract-contracts') {
+        return sendJson(res, 200, [
+          {
+            id: 11,
+            contractor_id: 2,
+            contractor_name: 'ООО «МонтажСтрой»',
+            own_company_id: 1,
+            contract_number: 'СП-2026-11',
+            status: 'created',
+            contract_date: '2026-03-01',
+          },
+        ]);
+      }
+      if (apiPath === '/document-templates') {
+        return sendJson(res, 200, [
+          {
+            id: 1,
+            code: 'subcontract_order',
+            name: 'Заказ-наряд (Приложение №1)',
+            category: 'orders',
+            doc_format: 'word',
+            description: 'Типовой заказ-наряд на монтаж СКС',
+            template_html: '<h2>Заказ-наряд №{{task.id}}</h2><p>Адрес: {{task.address}}</p>',
+            is_system: false,
+          },
+        ]);
+      }
+      if (apiPath === '/document-templates-variables') {
+        return sendJson(res, 200, [
+          {
+            group: 'Заявка',
+            vars: [
+              { code: 'task.id', label: 'Номер заявки' },
+              { code: 'task.address', label: 'Адрес объекта' },
+            ],
+          },
+        ]);
+      }
+      if (apiPath === '/documents/render' && req.method === 'POST') {
+        return sendJson(res, 200, {
+          title: 'Заказ-наряд №1001',
+          status: 'created',
+          is_locked: false,
+          doc_number: '11',
+          template: { code: 'subcontract_order', doc_format: 'word' },
+          rendered_html: '<h2>Заказ-наряд №1001</h2><p>Монтаж СКС: Москва, ул. Дыбенко, д. 2/4</p>',
+          context: { task: { id: '1001' } },
+        });
+      }
+      if (apiPath === '/customer-tariffs/regions' || apiPath === '/materials/catalog') {
         return sendJson(res, 200, []);
       }
       if (apiPath === '/notifications') return sendJson(res, 200, state.notifications);
@@ -503,10 +577,10 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     await cdp.screenshot('e2e_v14_fo_checklist.png');
 
     // 3. Test all remaining modals at 360x800 (assert zero right-edge clipping on footer buttons & close cleanly)
-    async function verifyAndCloseModal(openExpr, selector, screenshotName = null) {
+    async function verifyAndCloseModal(openExpr, selector, screenshotName = null, closeExpr = null) {
       await cdp.eval(openExpr);
-      await waitFor(() => cdp.eval(`Boolean(document.querySelector(${JSON.stringify(selector)}))`), 6000);
-      await new Promise((r) => setTimeout(r, 120));
+      await waitFor(() => cdp.eval(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); return Boolean(el && getComputedStyle(el).display !== 'none'); })()`), 6000);
+      await new Promise((r) => setTimeout(r, 150));
       if (screenshotName) await cdp.screenshot(screenshotName);
       const metrics = await cdp.eval(`(() => {
         const root = document.querySelector(${JSON.stringify(selector)});
@@ -526,7 +600,11 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       })()`);
       assert.deepEqual(metrics.clipped, [], `Clipped modal buttons in ${selector}: ${metrics.clipped.join(', ')}`);
       assert.ok(metrics.boxRight <= metrics.winWidth + 1, `Modal ${selector} overflows width: ${metrics.boxRight} > ${metrics.winWidth}`);
-      await cdp.eval(`document.querySelector(${JSON.stringify(selector)})?.remove()`);
+      if (closeExpr) {
+        await cdp.eval(closeExpr);
+      } else {
+        await cdp.eval(`document.querySelector(${JSON.stringify(selector)})?.remove()`);
+      }
     }
 
     await verifyAndCloseModal(`openAddItemModal('1001')`, '#modal_item_add', 'e2e_v14_modal_add_item.png');
@@ -554,6 +632,106 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
 
     // showModal (#_mmodal) via real specialist creation modal in users.js
     await verifyAndCloseModal('window.openAddSpecialistModal()', '#_mmodal');
+
+    // 3.5 Full Mobile Editing (v1.5.0): SMR calculator, contracts form, subcontracts/pricelists, users, templates, A4 editor
+    // Ensure zero desktop-only readonly banners exist
+    const readonlyCount = await cdp.eval(`document.querySelectorAll('.mobile-readonly-note').length`);
+    assert.equal(readonlyCount, 0, 'Zero .mobile-readonly-note banners expected on mobile full-edit mode');
+
+    // A) SMR Calculator (#cardSmrCalculatorBlock)
+    await cdp.eval(`setCardTab('items')`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#cardSmrCalculatorBlock .smr-spec-row input'))`), 6000);
+    const smrCheck = await cdp.eval(`(() => {
+      const beforeRows = document.querySelectorAll('#cardSmrCalculatorBlock .smr-spec-row').length;
+      const firstInp = document.querySelector('#cardSmrCalculatorBlock .smr-spec-row input');
+      const editable = Boolean(firstInp && !firstInp.readOnly && !firstInp.disabled);
+      window._addCustomCardSmrLine('1001');
+      const afterRows = document.querySelectorAll('#cardSmrCalculatorBlock .smr-spec-row').length;
+      document.querySelector('#cardSmrCalculatorBlock')?.scrollIntoView({ block: 'start' });
+      return {
+        beforeRows,
+        afterRows,
+        editable,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        noteCount: document.querySelectorAll('#cardSmrCalculatorBlock .mobile-readonly-note').length,
+      };
+    })()`);
+    assert.equal(smrCheck.editable, true, 'SMR calculator inputs must be editable on mobile');
+    assert.equal(smrCheck.afterRows, smrCheck.beforeRows + 1, 'Adding SMR custom line must add row');
+    assert.equal(smrCheck.noteCount, 0);
+    assert.ok(smrCheck.scrollWidth <= smrCheck.innerWidth + 2, `SMR horizontal overflow: ${smrCheck.scrollWidth} > ${smrCheck.innerWidth}`);
+    await cdp.eval(`document.querySelector('#cardSmrCalculatorBlock')?.scrollIntoView({ block: 'start' })`);
+    await cdp.screenshot('e2e_v15_smr_header.png');
+    await cdp.eval(`document.querySelector('#cardSmrCalculatorBlock .smr-spec-table')?.scrollIntoView({ block: 'start' })`);
+    await cdp.screenshot('e2e_v15_smr_calc.png');
+
+    // B) Contracts page + openContractForm(501)
+    await cdp.eval(`go('contracts')`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('contract_form_modal_backdrop'))`), 6000);
+    await verifyAndCloseModal(`openContractForm(501)`, '#contract_form_modal_backdrop', 'e2e_v15_contract_form.png', `closeContractFormModal()`);
+    const contractFormEditable = await cdp.eval(`(() => {
+      openContractForm(501);
+      const inp = document.getElementById('cf_purchase_id') || document.getElementById('cf_terms_text');
+      const notes = document.querySelectorAll('.mobile-readonly-note').length;
+      const ok = Boolean(inp && !inp.readOnly && !inp.disabled);
+      closeContractFormModal();
+      return { ok, notes };
+    })()`);
+    assert.equal(contractFormEditable.ok, true, 'Contract form fields must be editable on mobile');
+    assert.equal(contractFormEditable.notes, 0);
+
+    // C) Subcontract Price List Items & Subcontract Contract Modals
+    await cdp.eval(`go('sub_pricelists')`);
+    await waitFor(() => cdp.eval(`typeof window.openSubPriceListItemsModal === 'function'`), 6000);
+    await verifyAndCloseModal(`window.openSubPriceListItemsModal(1)`, '#_sub_items_modal_backdrop', 'e2e_v15_sub_items.png');
+    await verifyAndCloseModal(`window.openSubContractModal(null)`, '#_sub_contract_modal_backdrop');
+
+    // D) Templates Modal
+    await cdp.eval(`go('templates')`);
+    await waitFor(() => cdp.eval(`typeof window.openCreateTemplateModal === 'function'`), 6000);
+    await verifyAndCloseModal(`window.openCreateTemplateModal()`, '#_edit_tmpl_modal', 'e2e_v15_template_modal.png');
+
+    // E) Users Add Form (#user_add_card)
+    await cdp.eval(`go('users'); toggleUserForm(true);`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('nu_name'))`), 6000);
+    const userAddOk = await cdp.eval(`(() => {
+      const inp = document.getElementById('nu_name');
+      return {
+        editable: Boolean(inp && !inp.readOnly && !inp.disabled),
+        notes: document.querySelectorAll('.mobile-readonly-note').length,
+      };
+    })()`);
+    assert.equal(userAddOk.editable, true, 'Users add form must be editable on mobile');
+    assert.equal(userAddOk.notes, 0);
+
+    // F) A4 Document Editor (#_doc_editor_modal)
+    await cdp.eval(`window.openDocumentEditor({ templateCode: 'subcontract_order', taskId: '1001' })`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('_doc_sheet') && document.getElementById('_doc_sheet').innerText.includes('Заказ-наряд'))`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+    const docEditorState = await cdp.eval(`(() => {
+      const sheet = document.getElementById('_doc_sheet');
+      const saveBtn = document.getElementById('_doc_save_btn');
+      const statusSel = document.getElementById('_doc_edit_status');
+      const banner = document.getElementById('_doc_locked_banner');
+      return {
+        contentEditable: sheet ? sheet.getAttribute('contenteditable') : null,
+        saveDisabled: saveBtn ? saveBtn.disabled : true,
+        statusDisabled: statusSel ? statusSel.disabled : true,
+        bannerDisplay: banner ? getComputedStyle(banner).display : null,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.equal(docEditorState.contentEditable, 'true', 'A4 sheet must be editable on mobile');
+    assert.equal(docEditorState.saveDisabled, false, 'A4 save button must be enabled on mobile');
+    assert.equal(docEditorState.statusDisabled, false, 'A4 status selector must be enabled on mobile');
+    assert.equal(docEditorState.bannerDisplay, 'none', 'A4 locked banner must remain hidden when document is editable');
+    assert.ok(docEditorState.scrollWidth <= docEditorState.innerWidth + 2, `A4 editor overflow: ${docEditorState.scrollWidth} > ${docEditorState.innerWidth}`);
+    await cdp.screenshot('e2e_v15_doc_editor.png');
+    await cdp.eval(`document.getElementById('_doc_editor_modal')?.remove()`);
+    await cdp.eval(`openCard('1001')`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#cardTabPane-main'))`), 6000);
 
     // 4. Field Offline Queue E2E: KJ + TMC + Chat while offline -> online FIFO replay
     state.mutationLog.length = 0;
@@ -655,11 +833,13 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       });
       const kj = document.querySelector('.kj-table');
       const tmc = document.querySelector('.tmc-fact-table');
+      const smr = document.querySelector('.smr-spec-table');
       return {
         mobileActive: document.body.classList.contains('mobile-layout-active'),
         hiddenStates,
         kjDisplay: kj ? getComputedStyle(kj).display : null,
         tmcDisplay: tmc ? getComputedStyle(tmc).display : null,
+        smrDisplay: smr ? getComputedStyle(smr).display : null,
       };
     })()`);
     assert.equal(desktopCheck.mobileActive, false);
@@ -668,6 +848,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     }
     assert.equal(desktopCheck.kjDisplay, 'table');
     assert.equal(desktopCheck.tmcDisplay, 'table');
+    assert.equal(desktopCheck.smrDisplay, 'table');
     await cdp.screenshot('e2e_v14_desktop_1280.png');
 
     assert.deepEqual(cdp.pageErrors, [], `Unexpected page errors: ${cdp.pageErrors.join(' | ')}`);
