@@ -1,0 +1,232 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function makeStorage() {
+  const store = new Map();
+  return {
+    getItem(k) { return store.has(k) ? store.get(k) : null; },
+    setItem(k, v) { store.set(k, String(v)); },
+    removeItem(k) { store.delete(k); },
+    clear() { store.clear(); },
+  };
+}
+
+function runScriptInSandbox(relPath, extraGlobals = {}) {
+  const code = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+  const storage = extraGlobals.localStorage || makeStorage();
+  const context = {
+    console,
+    Date,
+    Math,
+    JSON,
+    Promise,
+    Array,
+    Object,
+    String,
+    Number,
+    Boolean,
+    RegExp,
+    Error,
+    setTimeout,
+    clearTimeout,
+    setInterval: () => 0,
+    clearInterval: () => {},
+    encodeURIComponent,
+    decodeURIComponent,
+    localStorage: storage,
+    sessionStorage: makeStorage(),
+    navigator: { onLine: true },
+    document: {
+      visibilityState: 'visible',
+      readyState: 'complete',
+      addEventListener() {},
+      getElementById() { return null; },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      createElement() { return {}; },
+    },
+    addEventListener() {},
+    matchMedia: () => ({ matches: true, addEventListener() {}, addListener() {} }),
+    fetch: async () => ({ ok: true, status: 200, json: async () => ({}) }),
+    ...extraGlobals,
+  };
+  context.window = context;
+  context.globalThis = context;
+  vm.createContext(context);
+  vm.runInContext(code, context, { filename: relPath });
+  return context;
+}
+
+test('StockeasyMedia compression predicates and dimensions', () => {
+  const ctx = runScriptInSandbox('www/js/mobile-media.js');
+  const M = ctx.StockeasyMedia;
+
+  assert.equal(M.shouldCompressImage({ type: 'image/jpeg', size: 100 * 1024 }), false);
+  assert.equal(M.shouldCompressImage({ type: 'image/png', size: 400 * 1024 }), true);
+  assert.equal(M.shouldCompressImage({ type: 'image/svg+xml', size: 800 * 1024 }), false);
+  assert.equal(M.shouldCompressImage({ type: 'application/pdf', size: 900 * 1024 }), false);
+
+  assert.deepEqual(JSON.parse(JSON.stringify(M.calcTargetDimensions(800, 600, 1600))), { width: 800, height: 600, scaled: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(M.calcTargetDimensions(3200, 2400, 1600))), { width: 1600, height: 1200, scaled: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(M.calcTargetDimensions(2000, 4000, 1600))), { width: 800, height: 1600, scaled: true });
+});
+
+test('StockeasyPush classifies, seeds silently once, deduplicates, and caps seen IDs', async () => {
+  const scheduled = [];
+  const storage = makeStorage();
+  const ctx = runScriptInSandbox('www/js/mobile-push.js', {
+    localStorage: storage,
+    Capacitor: {
+      isNativePlatform: () => true,
+      Plugins: {
+        LocalNotifications: {
+          createChannel: async () => {},
+          checkPermissions: async () => ({ display: 'granted' }),
+          schedule: async (arg) => { scheduled.push(...arg.notifications); },
+        },
+      },
+    },
+  });
+  const P = ctx.StockeasyPush;
+
+  assert.equal(P.classifyNotification({ type: 'chat', message: 'Привет' }).channelId, 'stockeasy_chat');
+  assert.equal(P.classifyNotification({ title: 'Новая отгрузка №5', link: '#card/12' }).channelId, 'stockeasy_shipments');
+  assert.equal(P.classifyNotification({ message: 'Статус заявки изменён', link: '#card/42' }).taskId, '42');
+
+  const first = P.extractNewNotifications([{ id: 1, is_read: false }, { id: 2, is_read: false }], [], true);
+  assert.equal(first.toNotify.length, 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(first.nextSeenIds)), ['1', '2']);
+
+  const manyIds = Array.from({ length: 240 }, (_, i) => String(i + 1));
+  const second = P.extractNewNotifications(
+    [{ id: 2, is_read: false }, { id: 999, is_read: false }, { id: 1000, is_read: true }],
+    manyIds,
+    false
+  );
+  assert.deepEqual(JSON.parse(JSON.stringify(second.toNotify.map((n) => n.id))), [999]);
+  assert.equal(second.nextSeenIds.length, 200);
+  assert.equal(second.nextSeenIds[second.nextSeenIds.length - 1], '1000');
+
+  // processServerNotifications seeds silently on first sync, notifies on next
+  P.processServerNotifications([{ id: 10, is_read: false, message: 'Old backlog' }]);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(scheduled.length, 0);
+  P.processServerNotifications([
+    { id: 10, is_read: false, message: 'Old backlog' },
+    { id: 11, is_read: false, type: 'shipment', message: 'Отгрузка в пути' },
+  ]);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(scheduled.length, 1);
+  assert.equal(scheduled[0].channelId, 'stockeasy_shipments');
+
+  P.setEnabled(false);
+  assert.equal(P.isEnabled(), false);
+  P.processServerNotifications([{ id: 12, is_read: false, type: 'chat', message: 'Muted' }]);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(scheduled.length, 1);
+});
+
+test('MobilePullToRefresh guards inner scrolls and computes damped threshold', () => {
+  const ctx = runScriptInSandbox('www/js/mobile-gestures.js');
+  const G = ctx.MobilePullToRefresh;
+
+  assert.equal(G.canStartPull({ isMobileActive: true, scrollTop: 0, insideModal: false, insideHorizontalScroll: false }), true);
+  assert.equal(G.canStartPull({ isMobileActive: false, scrollTop: 0, insideModal: false, insideHorizontalScroll: false }), false);
+  assert.equal(G.canStartPull({ isMobileActive: true, scrollTop: 24, insideModal: false, insideHorizontalScroll: false }), false);
+  assert.equal(G.canStartPull({ isMobileActive: true, scrollTop: 0, insideModal: true, insideHorizontalScroll: false }), false);
+  assert.equal(G.canStartPull({ isMobileActive: true, scrollTop: 0, insideModal: false, insideHorizontalScroll: true }), false);
+
+  const half = G.computePullState(80);
+  assert.equal(half.active, true);
+  assert.equal(half.offset, 40);
+  assert.equal(half.ready, false);
+
+  const ready = G.computePullState(160);
+  assert.equal(ready.offset, 80);
+  assert.equal(ready.ready, true);
+
+  const capped = G.computePullState(500);
+  assert.equal(capped.offset, 110);
+});
+
+test('api.js cache key normalization and whitelist cover card & chat endpoints', () => {
+  const ctx = runScriptInSandbox('www/js/api.js', { S: { token: 't', isOnline: true } });
+  assert.equal(ctx.getApiCacheKey('/tasks/%D0%9B-10/materials?v=1'), 'tasks/Л-10/materials');
+  assert.equal(ctx.shouldCacheApiKey('tasks/Л-10/ports'), true);
+  assert.equal(ctx.shouldCacheApiKey('tasks/Л-10/materials'), true);
+  assert.equal(ctx.shouldCacheApiKey('tasks/Л-10/shipments'), true);
+  assert.equal(ctx.shouldCacheApiKey('chats/room-1/messages'), true);
+  assert.equal(ctx.shouldCacheApiKey('chats/task/1001'), true);
+  assert.equal(ctx.shouldCacheApiKey('notifications'), true);
+  assert.equal(ctx.shouldCacheApiKey('tasks/1001/export'), false);
+});
+
+test('offline.js handleOfflineMutation & applyOptimisticMutation support KJ, TMC, and chat', async () => {
+  const idbStore = new Map([
+    ['tasks/1001/ports', [{ id: 11, notes: '', cable_length: 15 }]],
+    ['tasks/1001/materials', [{ id: 21, material_id: 201, plan_qty: 10, fact_qty: null, price: 100 }]],
+    ['chats/room-1001/messages', []],
+  ]);
+  const outbox = [];
+  const chatRenders = [];
+  let appRenders = 0;
+
+  const ctx = runScriptInSandbox('www/js/offline.js', {
+    S: {
+      token: 't',
+      isOnline: false,
+      outboxCount: 0,
+      tasks: [{ id: '1001', title: 'Test' }],
+      cardId: '1001',
+      user: { id: 7, fullName: 'Тестер' },
+      taskChatRoom: { id: 'room-1001', task_id: '1001' },
+      taskChatMessages: [],
+      activeRoomId: null,
+      chatMessages: [],
+    },
+    renderTaskChatMessages: (tid) => { chatRenders.push(tid); },
+    scrollTaskChatToBottom: () => {},
+    renderApp: () => { appRenders++; },
+    showToast: () => {},
+    updateNetworkStatusUI: () => {},
+    indexedDB: undefined,
+    localStorage: makeStorage(),
+  });
+
+  // Wait: offline.js defines idbGet/idbSet/idbAddOutbox at top scope; override via eval in same VM to back with in-memory maps
+  vm.runInContext(`
+    idbGet = function(k) { return Promise.resolve(__store.has(k) ? __store.get(k) : null); };
+    idbSet = function(k, v) { __store.set(k, v); return Promise.resolve(); };
+    idbAddOutbox = function(item) { item.id = __outbox.length + 1; __outbox.push(item); S.outboxCount = __outbox.length; return Promise.resolve(item.id); };
+  `, Object.assign(ctx, { __store: idbStore, __outbox: outbox }));
+
+  const r1 = await ctx.handleOfflineMutation('/ports/11', 'PUT', { body: JSON.stringify({ notes: 'confirmed' }) });
+  assert.equal(r1.offline, true);
+  assert.equal(r1.success, true);
+  assert.equal(idbStore.get('tasks/1001/ports')[0].notes, 'confirmed');
+
+  const r2 = await ctx.handleOfflineMutation('/tasks/1001/materials/save-fact', 'POST', {
+    body: JSON.stringify({ items: [{ id: 21, material_id: 201, fact_qty: 10, price: 150, total_price: 1500 }] }),
+  });
+  assert.equal(r2.success, true);
+  assert.equal(idbStore.get('tasks/1001/materials')[0].fact_qty, 10);
+  assert.equal(idbStore.get('tasks/1001/materials')[0].price, 150);
+
+  const r3 = await ctx.handleOfflineMutation('/chats/room-1001/messages', 'POST', {
+    body: JSON.stringify({ text: 'Сообщение без сети' }),
+  });
+  assert.equal(r3.success, true);
+  assert.equal(ctx.S.taskChatMessages.length, 1);
+  assert.equal(ctx.S.taskChatMessages[0]._offlinePending, true);
+  assert.equal(ctx.S.taskChatMessages[0].message_text, 'Сообщение без сети');
+  assert.equal(chatRenders.length, 1);
+  assert.equal(idbStore.get('chats/room-1001/messages').length, 1);
+  assert.equal(appRenders, 0, 'Inline mutations must not force full renderApp');
+  assert.equal(outbox.length, 3);
+});

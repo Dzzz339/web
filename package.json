@@ -9,7 +9,11 @@
     "serve": "npx serve www -p 3000",
     "build": "cap sync android",
     "cap:sync": "cap sync android",
-    "android:open": "cap open android"
+    "android:open": "cap open android",
+    "test:syntax": "node --test tests/syntax.test.mjs",
+    "test:unit": "node --test tests/unit.test.mjs",
+    "test:e2e": "node --test tests/e2e-mobile.test.mjs",
+    "test": "npm run test:syntax && npm run test:unit && npm run test:e2e"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.0",
