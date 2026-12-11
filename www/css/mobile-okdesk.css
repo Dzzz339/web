@@ -3527,3 +3527,10 @@ body.mobile-layout-active #_doc_editor_modal #_doc_sheet table {
   max-width: 100%;
   overflow-x: auto;
 }
+
+body.mobile-layout-active .mob-field-locked {
+  background: #f1f5f9 !important;
+  color: #64748b !important;
+  cursor: not-allowed !important;
+  opacity: 0.82;
+}

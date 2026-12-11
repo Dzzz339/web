@@ -116,9 +116,11 @@ function detectDefaultBaseCity(task, march) {
 
 function pageMarches() {
   var html = '<h1 class="page-title">🚗 Маршруты</h1>';
+  var canMobMarchEdit = (typeof window.mobileRoleCan !== 'function') || window.mobileRoleCan('marches_edit');
+  var canMobMarchDel = (typeof window.mobileRoleCan !== 'function') || window.mobileRoleCan('marches_delete');
 
   html += '<div style="display:flex;gap:.75rem;margin-bottom:1.25rem;align-items:center;flex-wrap:wrap">' +
-    '<button class="btn" onclick="openCreateMarch()">+ Создать маршрут</button>' +
+    (canMobMarchEdit ? '<button class="btn" onclick="openCreateMarch()">+ Создать маршрут</button>' : '') +
     (S.marches.length ? '<span class="t3" style="font-size:.82rem">' + S.marches.length + ' маршрутов</span>' : '') +
   '</div>';
 
@@ -144,7 +146,7 @@ function pageMarches() {
             new Date(m.createdAt).toLocaleDateString('ru') + 
           '</div>' +
         '</div>' +
-        '<button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="event.stopPropagation();deleteMarch(\'' + m.id + '\')" title="Удалить маршрут">✕</button>' +
+        (canMobMarchDel ? '<button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="event.stopPropagation();deleteMarch(\'' + m.id + '\')" title="Удалить маршрут">✕</button>' : '') +
       '</div>' +
       '<div class="g4" style="gap:.5rem;grid-template-columns:repeat(4,1fr);margin-bottom:.75rem">' +
         '<div class="card" style="padding:.5rem .75rem;background:var(--bg)">' +
@@ -301,7 +303,7 @@ function pageMarchDetail() {
         '<div class="t3" style="font-size:.78rem;margin-top:2px">Плечо — расстояние от предыдущей точки (первая — от базы). Можно редактировать прямо в ячейках.</div>' +
       '</div>' +
       '<div style="display:flex;gap:.5rem">' +
-        '<button class="btn btn-sm btn-primary" onclick="openFastAddPointsModal(\'' + march.id + '\')">+ Добавить заявки</button>' +
+        (((typeof window.mobileRoleCan !== 'function') || window.mobileRoleCan('marches_edit')) ? '<button class="btn btn-sm btn-primary" onclick="openFastAddPointsModal(\'' + march.id + '\')">+ Добавить заявки</button>' : '') +
       '</div>' +
     '</div>' +
     '<div style="overflow-x:auto">' +
@@ -382,7 +384,7 @@ function pageMarchDetail() {
         '<button class="btn btn-sm btn-ghost" style="padding:2px 6px" onclick="moveMarchPoint(\'' + march.id + '\', ' + i + ', 1)" ' + (i === pts.length - 1 ? 'disabled style="opacity:0.3"' : '') + ' title="Переместить ниже">▼</button>' +
       '</td>' +
       '<td style="padding:6px 8px;text-align:center">' +
-        '<button class="btn btn-sm btn-ghost" style="color:var(--red);padding:2px 6px" onclick="deletePoint(\'' + march.id + '\', ' + i + ')" title="Удалить из маршрута">✕</button>' +
+        (((typeof window.mobileRoleCan !== 'function') || window.mobileRoleCan('marches_edit')) ? '<button class="btn btn-sm btn-ghost" style="color:var(--red);padding:2px 6px" onclick="deletePoint(\'' + march.id + '\', ' + i + ')" title="Удалить из маршрута">✕</button>' : '') +
       '</td>' +
     '</tr>';
   });

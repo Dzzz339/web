@@ -436,7 +436,9 @@ window.openQuickRouteMapModal = function(taskId) {
           '<button type="button" class="btn btn-sm btn-ghost" style="color:var(--red);border-color:rgba(239,68,68,0.3)" onclick="window._rejectTaskForRoadCorrection(\'' + escHtml(taskId) + '\')" title="Отклонить заявку на корректировку сметы Заказчиком">⚠️ Отклонить на корректировку</button>' +
           '<div style="display:flex;gap:8px">' +
             '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_quick_route_map_modal\').remove()">Отмена</button>' +
-            '<button type="button" class="btn btn-sm btn-primary" onclick="window.saveQuickRouteMapKm(\'' + escHtml(taskId) + '\')">✓ Сохранить в заявку</button>' +
+            ((!(typeof window.isMobileLayoutActive === 'function' && window.isMobileLayoutActive()) || (typeof canUserEditField === 'function' && canUserEditField(S.user, 'realDistanceKm')))
+              ? '<button type="button" class="btn btn-sm btn-primary" onclick="window.saveQuickRouteMapKm(\'' + escHtml(taskId) + '\')">✓ Сохранить в заявку</button>'
+              : '') +
           '</div>' +
         '</div>' +
       '</div>' +
@@ -1352,14 +1354,15 @@ function buildMobileTaskCardHtml(ctx) {
   '</div>';
 
   var contrHtml = '';
+  var canMobAssignContr = (typeof window.mobileRoleCan === 'function') ? window.mobileRoleCan('task_assign_contractor') : true;
   if (ctx.customContrHtml) {
     contrHtml = ctx.customContrHtml;
   } else if (t.contractor && String(t.contractor).trim()) {
-    contrHtml = isWorker
+    contrHtml = (isWorker || !canMobAssignContr)
       ? '<span class="mob-task-meta-strong">' + escHtml(t.contractor) + '</span>'
       : '<button type="button" class="btn-link" onclick="openContractorPicker(\'' + tid + '\')" style="text-align:left;font-weight:600;color:#1E293B;font-size:.79rem;padding:0">' + escHtml(t.contractor) + '</button>';
   } else {
-    contrHtml = isWorker
+    contrHtml = (isWorker || !canMobAssignContr)
       ? '<span class="t3">Исполнитель не назначен</span>'
       : '<button type="button" class="mob-task-assign-btn" onclick="openContractorPicker(\'' + tid + '\')">+ Назначить подрядчика</button>';
   }
@@ -1415,7 +1418,7 @@ function buildMobileTaskCardHtml(ctx) {
 
   var dateFoot = t.dateZayavki ? safeDateRu(t.dateZayavki) : '—';
   var extraActionHtml = '';
-  if (!isWorker && effSt === 'pending') {
+  if (!isWorker && canMobAssignContr && effSt === 'pending') {
     extraActionHtml += '<button type="button" class="mob-card-btn is-green" onclick="quickAcceptTask(\'' + tid + '\')">✓ Принять</button>';
   }
   if (appMode === 'docs') {
@@ -2391,12 +2394,16 @@ function pageTasks() {
     statsExpandedHtml +
   '</div>';
 
+  var mobCanBatch = (typeof window.mobileRoleCan === 'function') ? window.mobileRoleCan('task_batch') : true;
+  var mobCanAssignContr = (typeof window.mobileRoleCan === 'function') ? window.mobileRoleCan('task_assign_contractor') : true;
+  var mobCanReschedule = (typeof window.mobileRoleCan === 'function') ? window.mobileRoleCan('task_reschedule') : true;
+
   var tableRows = '';
   var mobileCardsHtml = '';
   filtered.slice(0, 300).forEach(function(t) {
     var tid = (t.id || '').replace(/'/g, "\\'");
     var isChecked = S.selectedTasks && S.selectedTasks.has(String(t.id));
-    var colChk = isWorker ? '' : ('<td class="task-chk-cell" style="vertical-align:top;text-align:center;width:36px"><input type="checkbox" class="task-list-chk" data-task-id="' + tid + '"' + (isChecked ? ' checked' : '') + '></td>');
+    var colChk = (isWorker || !mobCanBatch) ? '' : ('<td class="task-chk-cell" style="vertical-align:top;text-align:center;width:36px"><input type="checkbox" class="task-list-chk" data-task-id="' + tid + '"' + (isChecked ? ' checked' : '') + '></td>');
 
     if (appMode === 'subcontract') {
       var subs = Array.isArray(t.subcontractsSummary || t.subcontracts_summary) ? (t.subcontractsSummary || t.subcontracts_summary) : [];
@@ -2487,7 +2494,7 @@ function pageTasks() {
         '</td>';
       } else {
         colContractor = '<td style="vertical-align:top;max-width:210px">' +
-          (isWorker
+          ((isWorker || !mobCanAssignContr)
             ? '<span class="t3">—</span>'
             : '<button type="button" class="btn btn-xs btn-ghost" style="color:var(--orange);border:1px dashed var(--orange);font-size:.74rem;padding:2px 8px;font-weight:600" onclick="openContractorPicker(\'' + tid + '\')" title="Назначить подрядчика СМР">+ Назначить</button>') +
         '</td>';
@@ -2556,7 +2563,7 @@ function pageTasks() {
         '<div>' + smrBadge + '</div>' +
         '<div style="display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-top:4px">' +
           '<button type="button" class="btn btn-xs btn-primary" data-sub-action="open-smr" data-task-id="' + tid + '" style="font-size:.74rem;padding:3px 8px" title="Открыть карточку на вкладке СМР / Спецификация">👷 СМР</button>' +
-          (!isWorker ? '<button type="button" class="btn btn-xs btn-ghost" data-sub-action="open-wizard" data-task-id="' + tid + '" style="font-size:.74rem;padding:3px 7px;border:1px solid #f97316;color:#c2410c;font-weight:600" title="Открыть Мастер субподряда">🪄 Мастер</button>' : '') +
+          ((!isWorker && mobCanAssignContr) ? '<button type="button" class="btn btn-xs btn-ghost" data-sub-action="open-wizard" data-task-id="' + tid + '" style="font-size:.74rem;padding:3px 7px;border:1px solid #f97316;color:#c2410c;font-weight:600" title="Открыть Мастер субподряда">🪄 Мастер</button>' : '') +
         '</div>' +
       '</td>';
 
@@ -2758,7 +2765,9 @@ function pageTasks() {
     } else if (reschedStatus === 'rejected') {
       reschedIndicator = '<div style="margin-top:2px"><span class="badge b-red" style="font-size:.65rem;padding:1px 5px" title="Перенос дедлайна отклонён Заказчиком">✕ Перенос отклонён</span></div>';
     }
-    var postponeBtn = '<button type="button" class="btn-link" onclick="openQuickDeadlinePostponeModal(\'' + tid + '\')" title="Календарное планирование: быстрый перенос дедлайна с обоснованием" style="font-size:.68rem;color:var(--text-3);display:block;margin-top:2px;padding:0;text-decoration:none">⏱️ Перенос срока</button>';
+    var postponeBtn = mobCanReschedule
+      ? '<button type="button" class="btn-link" onclick="openQuickDeadlinePostponeModal(\'' + tid + '\')" title="Календарное планирование: быстрый перенос дедлайна с обоснованием" style="font-size:.68rem;color:var(--text-3);display:block;margin-top:2px;padding:0;text-decoration:none">⏱️ Перенос срока</button>'
+      : '';
     var dlHtml = (dlDate ? ('<div' + (isWorker ? '' : (' data-prov="task:' + tid + ':deadline"')) + ' style="font-weight:600;color:var(--text)">' + dlDate + '</div>' + riskBadge) : riskBadge) + reschedIndicator + postponeBtn;
     var colDeadline = '<td style="vertical-align:top;white-space:nowrap;font-size:.8rem">' + dlHtml + '</td>';
 
@@ -2806,16 +2815,18 @@ function pageTasks() {
       ? '<div class="t3" style="font-size:.7rem;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-2)" title="Проект-менеджер (ПМ): ' + escHtml(t.assignee) + '">👔 ПМ: ' + highlight(t.assignee, q) + '</div>'
       : '';
     var isClosedForTriage = (effStatus === 'done' || effStatus === 'cancelled' || effStatus === 'paid' || t.status === 'done' || t.status === 'cancelled' || t.status === 'paid');
-    var quickTriageBtns = (!isWorker && !isClosedForTriage)
+    var quickTriageBtns = (!isWorker && mobCanAssignContr && !isClosedForTriage)
       ? ('<div class="task-triage-actions">' +
           '<button type="button" class="btn btn-xs task-triage-btn task-triage-btn-accept" onclick="quickAcceptTask(\'' + tid + '\')" title="Входной контроль: принять заявку в работу">✓ Принять</button>' +
           '<button type="button" class="btn btn-xs task-triage-btn task-triage-btn-reject" onclick="quickRejectTask(\'' + tid + '\')" title="Отклонить заявку на доработку">✕ Доработка</button>' +
         '</div>')
       : '';
     var colContr = '<td style="vertical-align:top;width:160px;max-width:160px">' +
-      '<button class="btn-link"' + (isWorker ? '' : (' data-prov="task:' + tid + ':contractor"')) + ' style="text-align:left;max-width:152px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem" onclick="openContractorPicker(\'' + tid + '\')" title="' + escHtml(t.contractor || 'Назначить подрядчика') + '">' +
-        (t.contractor ? ('👤 ' + escHtml(t.contractor)) : '<span class="t3" style="border-bottom:1px dashed var(--orange);color:var(--orange)">+ Назначить</span>') +
-      '</button>' +
+      ((!isWorker && mobCanAssignContr)
+        ? ('<button class="btn-link"' + (isWorker ? '' : (' data-prov="task:' + tid + ':contractor"')) + ' style="text-align:left;max-width:152px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem" onclick="openContractorPicker(\'' + tid + '\')" title="' + escHtml(t.contractor || 'Назначить подрядчика') + '">' +
+            (t.contractor ? ('👤 ' + escHtml(t.contractor)) : '<span class="t3" style="border-bottom:1px dashed var(--orange);color:var(--orange)">+ Назначить</span>') +
+          '</button>')
+        : ('<span style="font-size:.8rem;color:var(--text)">' + (t.contractor ? ('👤 ' + escHtml(t.contractor)) : '<span class="t3">—</span>') + '</span>')) +
       pmBadge +
       quickTriageBtns +
     '</td>';
@@ -2999,14 +3010,14 @@ function pageTasks() {
     chipsHtml +
     mobSummaryHtml +
     totals +
-    (isWorker ? '' : batchActionBarHtml) +
+    ((isWorker || !mobCanBatch) ? '' : batchActionBarHtml) +
     '<div class="mob-tasks-feed">' +
       (mobileCardsHtml || mobEmptyHtml) +
       (filtered.length > 300 ? '<div class="mob-task-card" style="text-align:center;color:#64748B;font-size:.78rem">Показано 300 из ' + fmtN(filtered.length) + ' заявок — уточните фильтр</div>' : '') +
     '</div>' +
     '<div class="card tbl-wrap tasks-desktop-table-wrap">' +
       '<table class="tasks-table"><thead><tr>' +
-        (isWorker ? '' : '<th style="width:36px;text-align:center"><input type="checkbox" id="selectAllTasksListChk" title="Выбрать все (по текущему отбору фильтра)"></th>') +
+        ((isWorker || !mobCanBatch) ? '' : '<th style="width:36px;text-align:center"><input type="checkbox" id="selectAllTasksListChk" title="Выбрать все (по текущему отбору фильтра)"></th>') +
         (function() {
           if (appMode === 'subcontract') {
             return '<th style="width:130px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'id\')" title="Сортировать по номеру заявки">№ Заявки / Статус' + taskSortIndicator('id') + '</th>' +

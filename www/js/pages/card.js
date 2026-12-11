@@ -3,6 +3,16 @@ function cleanContractNumber(num) {
   return String(num).replace(/^[№\s#]+/, '').trim();
 }
 
+function cardMobCan(action) {
+  return (typeof window.mobileRoleCan === 'function') ? window.mobileRoleCan(action) : true;
+}
+
+function cardMobSecCan(sectionKey) {
+  return (typeof window.mobileCanEditCardSection === 'function')
+    ? window.mobileCanEditCardSection(sectionKey, (typeof S !== 'undefined') ? S.user : null)
+    : true;
+}
+
 function getContractSortKey(c) {
   var internal = String(c.internal_number || '').trim();
   var m = internal.match(/^(\d{2})(\d{2})-(\d+)/);
@@ -1041,6 +1051,9 @@ function exportTask(id) {
 
 
 function setCardTab(tabName) {
+  if ((tabName === 'finance' || tabName === 'fin') && !cardMobCan('card_tab_finance')) {
+    tabName = 'main';
+  }
   if (!document.getElementById('cardTabPane-' + tabName)) {
     console.error('Не найдена вкладка карточки: ' + tabName);
     return;
@@ -1234,8 +1247,22 @@ window.openCardSectionModal = function(sectionKey, taskId) {
   var isWorkerSec = (typeof isWorkerRole === 'function')
     ? isWorkerRole(S.user && S.user.role)
     : Boolean(S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase()));
+  var isMobileSec = (typeof window.isMobileLayoutActive === 'function') && window.isMobileLayoutActive();
   if (isWorkerSec && (sectionKey === 'inflow' || sectionKey === 'lineage')) {
     return;
+  }
+  if (isMobileSec && ((sectionKey === 'object' && !cardMobSecCan('object')) || (sectionKey === 'inflow' && !cardMobSecCan('inflow')))) {
+    return;
+  }
+
+  var editableFieldsCount = 0;
+  function secFieldAttrs(fieldKey) {
+    var canEdit = !isMobileSec || (typeof canUserEditField === 'function' && canUserEditField(S.user, fieldKey));
+    if (canEdit) {
+      editableFieldsCount++;
+      return 'class="modal-field-input" data-key="' + fieldKey + '"';
+    }
+    return 'class="modal-field-input mob-field-locked" data-key="' + fieldKey + '" disabled';
   }
 
   var modal = document.createElement('div');
@@ -1260,31 +1287,33 @@ window.openCardSectionModal = function(sectionKey, taskId) {
         '</div>' +
         '<div class="field-compact">' +
           '<label class="field-lbl">Сумма договора / заявки (₽)</label>' +
-          '<div class="field-val"><input type="number" class="modal-field-input" data-key="amount" value="' + escHtml(String(curAmt)) + '" placeholder="0" style="width:100%"></div>' +
+          '<div class="field-val"><input type="number" ' + secFieldAttrs('amount') + ' value="' + escHtml(String(curAmt)) + '" placeholder="0" style="width:100%"></div>' +
         '</div>' +
         '<div class="field-compact">' +
           '<label class="field-lbl">Стоимость за единицу (₽)</label>' +
-          '<div class="field-val"><input type="number" class="modal-field-input" data-key="pricePerUnit" value="' + escHtml(String(curPrice)) + '" placeholder="0" style="width:100%"></div>' +
+          '<div class="field-val"><input type="number" ' + secFieldAttrs('pricePerUnit') + ' value="' + escHtml(String(curPrice)) + '" placeholder="0" style="width:100%"></div>' +
         '</div>' +
         '<div class="field-compact">' +
           '<label class="field-lbl">В заказе Заказчика (план, портов)</label>' +
-          '<div class="field-val"><input type="number" class="modal-field-input" data-key="inOrder" value="' + escHtml(String(curInOrder)) + '" placeholder="1" style="width:100%"></div>' +
+          '<div class="field-val"><input type="number" ' + secFieldAttrs('inOrder') + ' value="' + escHtml(String(curInOrder)) + '" placeholder="1" style="width:100%"></div>' +
         '</div>' +
         '<div class="field-compact">' +
           '<label class="field-lbl">№ документа в ЭДО</label>' +
-          '<div class="field-val"><input type="text" class="modal-field-input" data-key="edoNumber" value="' + escHtml(String(curEdo)) + '" placeholder="Номер в ЭДО" style="width:100%"></div>' +
+          '<div class="field-val"><input type="text" ' + secFieldAttrs('edoNumber') + ' value="' + escHtml(String(curEdo)) + '" placeholder="Номер в ЭДО" style="width:100%"></div>' +
         '</div>' +
         '<div class="field-compact">' +
           '<label class="field-lbl">Километраж дороги (км)</label>' +
-          '<div class="field-val"><input type="number" class="modal-field-input" data-key="realDistanceKm" value="' + escHtml(String(curRealDist)) + '" placeholder="0" style="width:100%"></div>' +
+          '<div class="field-val"><input type="number" ' + secFieldAttrs('realDistanceKm') + ' value="' + escHtml(String(curRealDist)) + '" placeholder="0" style="width:100%"></div>' +
         '</div>' +
         '<div class="field-compact">' +
           '<label class="field-lbl">Доплата за удаленность (₽)</label>' +
-          '<div class="field-val"><input type="number" class="modal-field-input" data-key="distanceKm" value="' + escHtml(String(curDistKm)) + '" placeholder="0" style="width:100%"></div>' +
+          '<div class="field-val"><input type="number" ' + secFieldAttrs('distanceKm') + ' value="' + escHtml(String(curDistKm)) + '" placeholder="0" style="width:100%"></div>' +
         '</div>' +
-        '<div style="margin-top:8px;padding-top:10px;border-top:1px solid var(--border)">' +
-          '<button type="button" class="btn btn-sm btn-primary" onclick="window.closeCardSectionModal();window.cardTransitionToSmr(\'' + eid + '\')" style="width:100%;font-size:.84rem;padding:7px;background:#16a34a;border-color:#16a34a;font-weight:700">🚀 Передать в монтаж (на этап СМР) →</button>' +
-        '</div>' +
+        (cardMobCan('task_transition_smr') ? (
+          '<div style="margin-top:8px;padding-top:10px;border-top:1px solid var(--border)">' +
+            '<button type="button" class="btn btn-sm btn-primary" onclick="window.closeCardSectionModal();window.cardTransitionToSmr(\'' + eid + '\')" style="width:100%;font-size:.84rem;padding:7px;background:#16a34a;border-color:#16a34a;font-weight:700">🚀 Передать в монтаж (на этап СМР) →</button>' +
+          '</div>'
+        ) : '') +
       '</div>';
   } else if (sectionKey === 'object') {
     var curCust = (S.cardDraft && S.cardDraft.customer !== undefined) ? S.cardDraft.customer : (t.customer || '');
@@ -1300,39 +1329,39 @@ window.openCardSectionModal = function(sectionKey, taskId) {
       '<div style="display:flex;flex-direction:column;gap:10px">' +
         '<div class="field-compact">' +
           '<label class="field-lbl">Заказчик</label>' +
-          '<div class="field-val"><input type="text" class="modal-field-input" data-key="customer" value="' + escHtml(String(curCust)) + '" placeholder="Заказчик" style="width:100%"></div>' +
+          '<div class="field-val"><input type="text" ' + secFieldAttrs('customer') + ' value="' + escHtml(String(curCust)) + '" placeholder="Заказчик" style="width:100%"></div>' +
         '</div>' +
         '<div class="field-compact">' +
           '<label class="field-lbl">Регион</label>' +
-          '<div class="field-val"><input type="text" class="modal-field-input" data-key="region" value="' + escHtml(String(curReg)) + '" placeholder="Регион" style="width:100%"></div>' +
+          '<div class="field-val"><input type="text" ' + secFieldAttrs('region') + ' value="' + escHtml(String(curReg)) + '" placeholder="Регион" style="width:100%"></div>' +
         '</div>' +
         '<div class="field-compact">' +
           '<label class="field-lbl">Адрес объекта</label>' +
-          '<div class="field-val"><input type="text" class="modal-field-input" data-key="address" value="' + escHtml(String(curAddr)) + '" placeholder="Адрес" style="width:100%"></div>' +
+          '<div class="field-val"><input type="text" ' + secFieldAttrs('address') + ' value="' + escHtml(String(curAddr)) + '" placeholder="Адрес" style="width:100%"></div>' +
         '</div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
           '<div class="field-compact">' +
             '<label class="field-lbl">№ ГОСБ</label>' +
-            '<div class="field-val"><input type="text" class="modal-field-input" data-key="gosb" value="' + escHtml(String(curGosb)) + '" placeholder="ГОСБ" style="width:100%"></div>' +
+            '<div class="field-val"><input type="text" ' + secFieldAttrs('gosb') + ' value="' + escHtml(String(curGosb)) + '" placeholder="ГОСБ" style="width:100%"></div>' +
           '</div>' +
           '<div class="field-compact">' +
             '<label class="field-lbl">№ ВСП</label>' +
-            '<div class="field-val"><input type="text" class="modal-field-input" data-key="vsp" value="' + escHtml(String(curVsp)) + '" placeholder="ВСП" style="width:100%"></div>' +
+            '<div class="field-val"><input type="text" ' + secFieldAttrs('vsp') + ' value="' + escHtml(String(curVsp)) + '" placeholder="ВСП" style="width:100%"></div>' +
           '</div>' +
         '</div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
           '<div class="field-compact">' +
             '<label class="field-lbl">Тип объекта</label>' +
-            '<div class="field-val"><input type="text" class="modal-field-input" data-key="tipObj" value="' + escHtml(String(curTipObj)) + '" placeholder="Тип" style="width:100%"></div>' +
+            '<div class="field-val"><input type="text" ' + secFieldAttrs('tipObj') + ' value="' + escHtml(String(curTipObj)) + '" placeholder="Тип" style="width:100%"></div>' +
           '</div>' +
           '<div class="field-compact">' +
             '<label class="field-lbl">Тип работ</label>' +
-            '<div class="field-val"><input type="text" class="modal-field-input" data-key="workType" value="' + escHtml(String(curWorkType)) + '" placeholder="Работы" style="width:100%"></div>' +
+            '<div class="field-val"><input type="text" ' + secFieldAttrs('workType') + ' value="' + escHtml(String(curWorkType)) + '" placeholder="Работы" style="width:100%"></div>' +
           '</div>' +
         '</div>' +
         '<div class="field-compact">' +
           '<label class="field-lbl">Контакт на объекте</label>' +
-          '<div class="field-val"><textarea class="modal-field-input" data-key="contact" rows="3" style="width:100%">' + escHtml(String(curContact)) + '</textarea></div>' +
+          '<div class="field-val"><textarea ' + secFieldAttrs('contact') + ' rows="3" style="width:100%">' + escHtml(String(curContact)) + '</textarea></div>' +
         '</div>' +
       '</div>';
   } else if (sectionKey === 'team') {
@@ -1349,7 +1378,7 @@ window.openCardSectionModal = function(sectionKey, taskId) {
         '<div class="field-compact">' +
           '<label class="field-lbl">Статус заявки</label>' +
           '<div class="field-val">' +
-            '<select class="modal-field-input" data-key="status" style="width:100%">' +
+            '<select ' + secFieldAttrs('status') + ' style="width:100%">' +
               '<option value="pending"' + (curStatus === 'pending' ? ' selected' : '') + '>Не распределено</option>' +
               '<option value="progress"' + (curStatus === 'progress' ? ' selected' : '') + '>В работе</option>' +
               '<option value="done"' + (curStatus === 'done' ? ' selected' : '') + '>Готово</option>' +
@@ -1361,7 +1390,7 @@ window.openCardSectionModal = function(sectionKey, taskId) {
         '<div class="field-compact">' +
           '<label class="field-lbl">Приоритет</label>' +
           '<div class="field-val">' +
-            '<select class="modal-field-input" data-key="priority" style="width:100%">' +
+            '<select ' + secFieldAttrs('priority') + ' style="width:100%">' +
               '<option value="high"' + (curPrio === 'high' ? ' selected' : '') + '>🔴 Высокий</option>' +
               '<option value="medium"' + (curPrio === 'medium' ? ' selected' : '') + '>🟡 Средний</option>' +
               '<option value="low"' + (curPrio === 'low' ? ' selected' : '') + '>🟢 Низкий</option>' +
@@ -1370,25 +1399,25 @@ window.openCardSectionModal = function(sectionKey, taskId) {
         '</div>' +
         '<div class="field-compact">' +
           '<label class="field-lbl">Проект-менеджер (ПМ)</label>' +
-          '<div class="field-val"><input type="text" class="modal-field-input" data-key="assignee" value="' + escHtml(String(curAssignee)) + '" placeholder="ПМ" style="width:100%"></div>' +
+          '<div class="field-val"><input type="text" ' + secFieldAttrs('assignee') + ' value="' + escHtml(String(curAssignee)) + '" placeholder="ПМ" style="width:100%"></div>' +
         '</div>' +
         '<div class="field-compact">' +
           '<label class="field-lbl">Субподрядчик</label>' +
-          '<div class="field-val"><input type="text" class="modal-field-input" data-key="contractor" value="' + escHtml(String(curContr)) + '" placeholder="Субподрядчик" style="width:100%"></div>' +
+          '<div class="field-val"><input type="text" ' + secFieldAttrs('contractor') + ' value="' + escHtml(String(curContr)) + '" placeholder="Субподрядчик" style="width:100%"></div>' +
         '</div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
           '<div class="field-compact">' +
             '<label class="field-lbl">Дедлайн (план)</label>' +
-            '<div class="field-val"><input type="date" class="modal-field-input" data-key="deadline" value="' + (curDl ? String(curDl).slice(0, 10) : '') + '" style="width:100%"></div>' +
+            '<div class="field-val"><input type="date" ' + secFieldAttrs('deadline') + ' value="' + (curDl ? String(curDl).slice(0, 10) : '') + '" style="width:100%"></div>' +
           '</div>' +
           '<div class="field-compact">' +
             '<label class="field-lbl">Дата выхода</label>' +
-            '<div class="field-val"><input type="date" class="modal-field-input" data-key="dataVyhoda" value="' + (curVyh ? String(curVyh).slice(0, 10) : '') + '" style="width:100%"></div>' +
+            '<div class="field-val"><input type="date" ' + secFieldAttrs('dataVyhoda') + ' value="' + (curVyh ? String(curVyh).slice(0, 10) : '') + '" style="width:100%"></div>' +
           '</div>' +
         '</div>' +
         '<div class="field-compact">' +
           '<label class="field-lbl">Внутренний комментарий</label>' +
-          '<div class="field-val"><textarea class="modal-field-input" data-key="comment" rows="3" style="width:100%">' + escHtml(String(curComm)) + '</textarea></div>' +
+          '<div class="field-val"><textarea ' + secFieldAttrs('comment') + ' rows="3" style="width:100%">' + escHtml(String(curComm)) + '</textarea></div>' +
         '</div>' +
       '</div>';
   } else if (sectionKey === 'files') {
@@ -1426,6 +1455,8 @@ window.openCardSectionModal = function(sectionKey, taskId) {
       '</div>';
   }
 
+  var showModalSave = !isMobileSec || ((sectionKey === 'inflow' || sectionKey === 'object' || sectionKey === 'team') && editableFieldsCount > 0);
+
   modal.innerHTML = 
     '<div class="modal-box card-section-modal-box">' +
       '<div class="modal-header" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;margin-bottom:12px;border-bottom:1px solid var(--border)">' +
@@ -1443,7 +1474,7 @@ window.openCardSectionModal = function(sectionKey, taskId) {
       '</div>' +
       '<div class="modal-footer" style="display:flex;justify-content:flex-end;gap:8px;padding-top:10px;border-top:1px solid var(--border)">' +
         '<button type="button" class="btn btn-sm btn-ghost" onclick="window.closeCardSectionModal()">Закрыть</button>' +
-        '<button type="button" class="btn btn-sm btn-primary" onclick="if(window.saveCard)window.saveCard(false).then(function(){ window.closeCardSectionModal(); });else window.closeCardSectionModal();">✓ Сохранить и закрыть</button>' +
+        (showModalSave ? '<button type="button" class="btn btn-sm btn-primary" onclick="if(window.saveCard)window.saveCard(false).then(function(){ window.closeCardSectionModal(); });else window.closeCardSectionModal();">✓ Сохранить и закрыть</button>' : '') +
       '</div>' +
     '</div>';
 
@@ -2160,7 +2191,7 @@ function pageCard() {
   var cancelBtn = '';
   if (t.status === 'cancelled') {
     cancelBtn = '<span class="badge b-red" style="padding:6px 12px;font-weight:700">🚫 Заявка отменена' + (t.overdueReason ? ': ' + escHtml(t.overdueReason) : '') + '</span>';
-  } else if (!isLocked) {
+  } else if (!isLocked && cardMobCan('task_cancel')) {
     cancelBtn = '<button class="btn btn-sm btn-ghost" style="color:var(--red);border-color:rgba(239,68,68,0.3)" onclick="cancelTaskPrompt(\'' + eid + '\')" title="Отменить заявку с указанием причины">🚫 Отменить заявку</button>';
   }
 
@@ -2341,6 +2372,10 @@ function pageCard() {
   var smartActionBox = (typeof renderStageGuideBanner === 'function') ? renderStageGuideBanner(curStageNum) : '';
 
   var curTab = S.cardTab || 'main';
+  if ((curTab === 'finance' || curTab === 'fin') && !cardMobCan('card_tab_finance')) {
+    curTab = 'main';
+    S.cardTab = 'main';
+  }
   var openRemCount = Number(t.openRemarksCount || 0);
   var remarksTabBadge = openRemCount > 0
     ? ' <span class="card-tab-badge badge-red">' + openRemCount + '</span>'
@@ -2381,10 +2416,14 @@ function pageCard() {
       if (curStageNum === 7) displayTitle = 'Этап 7: К оплате';
       stageWarningBadge = '<span class="badge b-amber">⚠️ ИД не принята модерацией</span>';
     }
+    var canEditTechLink = !isWorker && (
+      !(typeof window.isMobileLayoutActive === 'function' && window.isMobileLayoutActive()) ||
+      (typeof canUserEditField === 'function' && canUserEditField(S.user, 'techLink'))
+    );
     var techBtn = techLinkVal
       ? ('<a href="' + escHtml(techLinkVal) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-primary carousel-card" style="background:#2563eb;color:#fff;font-weight:700;font-size:.76rem;padding:3px 9px;text-decoration:none;display:inline-flex;align-items:center;gap:4px;flex-shrink:0" title="Открыть папку с ТЗ на Яндекс.Диске">' + ICONS.fileText + ' Диск Заказчика ↗</a>' +
-         '<button type="button" class="btn btn-xs btn-ghost carousel-card" onclick="window.editCardTechLink(\'' + eid + '\')" style="font-size:.72rem;padding:2px 6px;border:1px solid #bfdbfe;color:#1d4ed8;background:#fff;flex-shrink:0" title="Изменить ссылку на Яндекс.Диск">' + ICONS.tool + '</button>')
-      : ('<button type="button" class="btn btn-xs btn-ghost carousel-card" onclick="window.editCardTechLink(\'' + eid + '\')" style="font-size:.74rem;padding:3px 8px;border:1px dashed #3b82f6;color:#1d4ed8;background:#eff6ff;display:inline-flex;align-items:center;gap:4px;flex-shrink:0">' + ICONS.link + ' + Диск</button>');
+         (canEditTechLink ? '<button type="button" class="btn btn-xs btn-ghost carousel-card" onclick="window.editCardTechLink(\'' + eid + '\')" style="font-size:.72rem;padding:2px 6px;border:1px solid #bfdbfe;color:#1d4ed8;background:#fff;flex-shrink:0" title="Изменить ссылку на Яндекс.Диск">' + ICONS.tool + '</button>' : ''))
+      : (canEditTechLink ? '<button type="button" class="btn btn-xs btn-ghost carousel-card" onclick="window.editCardTechLink(\'' + eid + '\')" style="font-size:.74rem;padding:3px 8px;border:1px dashed #3b82f6;color:#1d4ed8;background:#eff6ff;display:inline-flex;align-items:center;gap:4px;flex-shrink:0">' + ICONS.link + ' + Диск</button>' : '');
 
     var entryActions = '';
     if (!isWorker) {
@@ -2447,7 +2486,7 @@ function pageCard() {
     '<button type="button" class="card-tab-btn carousel-card ' + (curTab === 'files' ? 'active' : '') + '" data-tab="files" onclick="setCardTab(\'files\')" style="padding:5px 12px;font-size:.82rem">' +
       '<span class="btn-svg-icon">' + ICONS.clip + '</span><span>Документы</span>' + remarksTabBadge +
     '</button>' +
-    (isWorker ? '' : '<button type="button" class="card-tab-btn carousel-card ' + (curTab === 'finance' ? 'active' : '') + '" data-tab="finance" onclick="setCardTab(\'finance\')" style="padding:5px 12px;font-size:.82rem">' +
+    ((isWorker || !cardMobCan('card_tab_finance')) ? '' : '<button type="button" class="card-tab-btn carousel-card ' + (curTab === 'finance' ? 'active' : '') + '" data-tab="finance" onclick="setCardTab(\'finance\')" style="padding:5px 12px;font-size:.82rem">' +
       '<span class="btn-svg-icon">' + ICONS.calc + '</span><span>Экономика</span>' +
     '</button>') +
     '<button type="button" class="card-tab-btn carousel-card ' + (curTab === 'chat' ? 'active' : '') + '" data-tab="chat" onclick="setCardTab(\'chat\')" style="padding:5px 12px;font-size:.82rem">' +
@@ -2492,7 +2531,7 @@ function pageCard() {
           : ((rawSt === 'pending' && !t._manualStatus && ((t.contractor && String(t.contractor).trim()) || (t.assignee && String(t.assignee).trim()))) ? 'progress' : (['pending', 'progress', 'done', 'paid', 'cancelled'].includes(rawSt) ? rawSt : 'pending')));
     var fallbackStLabels = { pending: 'Не распределено', progress: 'В работе', done: 'Готово', paid: 'Оплачен', cancelled: 'Отменен' };
     var stLbl = (typeof getMobileStatusLabel === 'function') ? getMobileStatusLabel(effSt) : (fallbackStLabels[effSt] || 'Не распределено');
-    var statusPill = isManagerOrAdmin
+    var statusPill = (isManagerOrAdmin && cardMobCan('task_status_change'))
       ? '<button type="button" class="mob-status-pill mob-st-' + effSt + ' is-interactive" onclick="if(window.openMobileStatusPopover)window.openMobileStatusPopover(this, \'' + eid + '\')" title="Сменить статус">' +
           '<span>' + escHtml(stLbl) + '</span><span class="mob-status-caret">▾</span>' +
         '</button>'
@@ -2523,7 +2562,7 @@ function pageCard() {
       '</div>' +
       '<div class="mob-card-hero-title-row">' +
         '<div class="mob-card-hero-title">' + escHtml(t.workType || 'СКС') + (t.title && t.title !== t.address ? (' — ' + escHtml(t.title)) : '') + '</div>' +
-        (!isWorker ? '<button type="button" class="mob-hero-edit-btn" onclick="window.openCardSectionModal(\'object\', \'' + eid + '\')" title="Редактировать объект">✏️</button>' : '') +
+        ((!isWorker && cardMobSecCan('object')) ? '<button type="button" class="mob-hero-edit-btn" onclick="window.openCardSectionModal(\'object\', \'' + eid + '\')" title="Редактировать объект">✏️</button>' : '') +
       '</div>' +
       '<button type="button" class="mob-card-hero-addr" onclick="openQuickRouteMapModal(\'' + eid + '\')">' +
         '<svg class="mob-task-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>' +
@@ -2539,7 +2578,7 @@ function pageCard() {
     '<button type="button" class="mob-card-subtab-pill carousel-card' + (curTab === 'items' ? ' active' : '') + '" data-card-tab="items" onclick="setCardTab(\'items\')">СМР и спека</button>' +
     '<button type="button" class="mob-card-subtab-pill carousel-card' + (curTab === 'supply' ? ' active' : '') + '" data-card-tab="supply" onclick="setCardTab(\'supply\')">Снабжение / ТМЦ</button>' +
     '<button type="button" class="mob-card-subtab-pill carousel-card' + ((curTab === 'files' || curTab === 'docs') ? ' active' : '') + '" data-card-tab="files" onclick="setCardTab(\'files\')">Документы' + (openRemCount > 0 ? ' (' + openRemCount + ')' : '') + '</button>' +
-    (!isWorker ? '<button type="button" class="mob-card-subtab-pill carousel-card' + ((curTab === 'finance' || curTab === 'fin') ? ' active' : '') + '" data-card-tab="finance" onclick="setCardTab(\'finance\')">Экономика</button>' : '') +
+    ((!isWorker && cardMobCan('card_tab_finance')) ? '<button type="button" class="mob-card-subtab-pill carousel-card' + ((curTab === 'finance' || curTab === 'fin') ? ' active' : '') + '" data-card-tab="finance" onclick="setCardTab(\'finance\')">Экономика</button>' : '') +
     '<button type="button" class="mob-card-subtab-pill carousel-card' + (curTab === 'chat' ? ' active' : '') + '" data-card-tab="chat" onclick="setCardTab(\'chat\')">Чат</button>' +
     '<button type="button" class="mob-card-subtab-pill carousel-card' + (curTab === 'history' ? ' active' : '') + '" data-card-tab="history" onclick="setCardTab(\'history\')">История</button>' +
   '</div>';
@@ -2715,10 +2754,12 @@ function pageCard() {
       field('Километраж дороги (км)', 'realDistanceKm', 'number', true) +
       field('Доплата за удаленность (₽)', 'distanceKm', 'number', true) +
     '</div>' +
-    '<div style="margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">' +
-      '<span style="font-size:.74rem;color:var(--text-3)">Проверили данные Заказчика и подрядчика?</span>' +
-      '<button type="button" class="btn btn-sm btn-primary" onclick="window.cardTransitionToSmr(\'' + eid + '\')" style="font-size:.82rem;padding:5px 14px;font-weight:700;background:#16a34a;border-color:#16a34a">🚀 Передать в монтаж (на этап СМР) →</button>' +
-    '</div>' +
+    (cardMobCan('task_transition_smr') ? (
+      '<div style="margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">' +
+        '<span style="font-size:.74rem;color:var(--text-3)">Проверили данные Заказчика и подрядчика?</span>' +
+        '<button type="button" class="btn btn-sm btn-primary" onclick="window.cardTransitionToSmr(\'' + eid + '\')" style="font-size:.82rem;padding:5px 14px;font-weight:700;background:#16a34a;border-color:#16a34a">🚀 Передать в монтаж (на этап СМР) →</button>' +
+      '</div>'
+    ) : '') +
   '</div>';
 
   var mobCardMainView = (function() {
@@ -2739,7 +2780,7 @@ function pageCard() {
       '<div class="mob-card-slide">' +
         '<div class="mob-card-slide-hdr">' +
           '<span class="mob-card-slide-title">Основная информация</span>' +
-          '<button type="button" class="mob-slide-action-ic" onclick="window.openCardSectionModal(\'object\', \'' + eid + '\')" title="Открыть секцию в подокне">✏️</button>' +
+          (cardMobSecCan('object') ? '<button type="button" class="mob-slide-action-ic" onclick="window.openCardSectionModal(\'object\', \'' + eid + '\')" title="Открыть секцию в подокне">✏️</button>' : '') +
         '</div>' +
         '<div class="mob-slide-kv">' +
           '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.contractors + ' Клиент</span><span class="mob-slide-v">' + escHtml(t.customer || 'ПАО Сбербанк') + '</span></div>' +
@@ -2796,8 +2837,8 @@ function pageCard() {
         '</div>' +
       '</div>'
     );
-    // Слайд 5 (только для офисных ролей): Экономика и вход
-    if (!isWorker) {
+    // Слайд 5 (только для офисных ролей с доступом к экономике): Экономика и вход
+    if (!isWorker && cardMobCan('card_tab_finance')) {
       slides.push(
         '<div class="mob-card-slide">' +
           '<div class="mob-card-slide-hdr">' +
@@ -2809,9 +2850,11 @@ function pageCard() {
             '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.fileText + ' № в ЭДО</span><span class="mob-slide-v">' + escHtml(edoNumVal || '—') + '</span></div>' +
             '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.truck + ' Удалённость</span><span class="mob-slide-v">' + fmtMoney(t.distanceKm || 0) + '</span></div>' +
           '</div>' +
-          '<div class="mob-slide-btns">' +
-            '<button type="button" class="mob-card-btn is-primary" onclick="window.openCardSectionModal(\'inflow\', \'' + eid + '\')">Параметры входа</button>' +
-          '</div>' +
+          (cardMobSecCan('inflow') ? (
+            '<div class="mob-slide-btns">' +
+              '<button type="button" class="mob-card-btn is-primary" onclick="window.openCardSectionModal(\'inflow\', \'' + eid + '\')">Параметры входа</button>' +
+            '</div>'
+          ) : '') +
         '</div>'
       );
     }
@@ -2836,12 +2879,14 @@ function pageCard() {
         '<div class="mob-person-row">' +
           '<span class="mob-person-av is-orange">' + escHtml(contrInitial) + '</span>' +
           '<div class="mob-person-info"><div class="mob-person-lbl">Подрядчик СМР</div><div class="mob-person-val">' + escHtml(t.contractor || 'Не назначен') + '</div></div>' +
-          (!isWorker ? '<button type="button" class="mob-card-btn" onclick="openContractorPicker(\'' + eid + '\')">' + (t.contractor ? 'Сменить' : 'Назначить') + '</button>' : '') +
+          ((!isWorker && cardMobCan('task_assign_contractor')) ? '<button type="button" class="mob-card-btn" onclick="openContractorPicker(\'' + eid + '\')">' + (t.contractor ? 'Сменить' : 'Назначить') + '</button>' : '') +
         '</div>' +
         (t.contact ? '<div class="mob-person-row"><div class="mob-person-info"><div class="mob-person-lbl">Контакт на объекте</div><div class="mob-person-val">' + escHtml(t.contact) + '</div></div>' + (cleanPhone ? '<a href="tel:' + cleanPhone + '" class="mob-card-btn is-green">📞 Позвонить</a>' : '') + '</div>' : '') +
-        '<div class="mob-acc-actions">' +
-          '<button type="button" class="mob-card-btn" onclick="window.openCardSectionModal(\'team\', \'' + eid + '\')">Сроки и команда в подокне →</button>' +
-        '</div>' +
+        (cardMobSecCan('team') ? (
+          '<div class="mob-acc-actions">' +
+            '<button type="button" class="mob-card-btn" onclick="window.openCardSectionModal(\'team\', \'' + eid + '\')">Сроки и команда в подокне →</button>' +
+          '</div>'
+        ) : '') +
       '</div>' +
     '</details>';
 
@@ -2982,7 +3027,7 @@ function pageCard() {
           ) +
           (t.status === 'cancelled'
             ? '<div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--border)"><span class="badge b-red" style="padding:4px 8px;font-weight:700">🚫 Заявка отменена' + (t.overdueReason ? ': ' + escHtml(t.overdueReason) : '') + '</span></div>'
-            : (!isLocked
+            : ((!isLocked && cardMobCan('task_cancel'))
                 ? '<div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">' +
                     '<span style="font-size:.74rem;color:var(--text-3)">Если работы невозможны:</span>' +
                     '<button type="button" class="btn btn-sm btn-ghost" style="color:var(--red);border-color:rgba(239,68,68,0.3);font-size:.74rem;padding:2px 7px" onclick="cancelTaskPrompt(\'' + eid + '\')" title="Отменить заявку с указанием причины">🚫 Отменить заявку</button>' +
@@ -3014,16 +3059,22 @@ function pageCard() {
   var isItemsCollapsed = false;
   try { isItemsCollapsed = localStorage.getItem('se_collapse_itemsBlock') === '1'; } catch (e) {}
 
+  var canEditItemsToolbar = !isLocked && S.user && (
+    (typeof window.isMobileLayoutActive === 'function' && window.isMobileLayoutActive())
+      ? cardMobCan('items_edit')
+      : ['admin','director','manager','to_engineer'].includes(String(S.user.role||'').toLowerCase())
+  );
+
   var itemsBlock = '<div class="card p' + (isItemsCollapsed ? ' card-section-collapsed' : '') + '" id="itemsBlock" style="margin-bottom:1rem;border:1.5px solid var(--border)">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:.75rem">' +
       '<div style="display:flex;align-items:center;gap:10px">' +
         '<div class="sec-title" style="margin:0;font-size:1.05rem">📦 Материалы и оборудование</div>' +
         '<span id="cardItemsCountBadge" class="badge b-gray" style="font-size:.74rem">0 позиций</span>' +
         '<button type="button" class="btn btn-sm btn-ghost card-collapse-btn" id="btnToggleItemsBlock" aria-expanded="' + (!isItemsCollapsed) + '">' + (isItemsCollapsed ? '▾ Развернуть' : '▴ Свернуть') + '</button>' +
-        (isWorker ? '<span class="badge b-gray">Только просмотр</span>' : '') +
+        ((isWorker || !cardMobCan('items_edit')) ? '<span class="badge b-gray">Только просмотр</span>' : '') +
       '</div>' +
       '<div id="itemsBlockToolbar" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%">' +
-        (!isLocked && S.user && ['admin','director','manager','to_engineer'].includes(String(S.user.role||'').toLowerCase())
+        (canEditItemsToolbar
           ? ('<label class="btn btn-sm btn-ghost" style="cursor:pointer" title="Загрузить перечень материалов из Excel">' +
                '📥 Загрузить из Excel' +
                '<input type="file" accept=".xlsx,.xls" style="display:none" onchange="uploadMaterialsExcel(this.files[0], \'' + eid + '\')">' +
@@ -3046,25 +3097,27 @@ function pageCard() {
         '<div>Маржа по ТМЦ: <b id="cardSummaryMargin" style="color:var(--green)">0 ₽</b></div>' +
       '</div>' +
       '<div id="itemsBlockBody" class="card-collapsible-body">' +
-      '<div id="materialsGroupActionBar" style="display:none;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:8px;padding:8px 12px;margin-bottom:.75rem;align-items:center;gap:10px;flex-wrap:wrap">' +
-        '<span style="font-weight:700;font-size:.8rem;color:var(--text)">Выбрано: <span id="batchSelectedCount">0</span> поз.</span>' +
-        '<label style="display:flex;align-items:center;gap:4px;font-size:.78rem">Источник: ' +
-          '<select class="select" id="batchSourceSelect">' +
-            '<option value="">-- Не менять --</option>' +
-            '<option value="warehouse">Склад</option>' +
-            '<option value="supplier">Поставщик</option>' +
-          '</select>' +
-        '</label>' +
-        '<label style="display:flex;align-items:center;gap:4px;font-size:.78rem">Поставщик: ' +
-          '<select class="select" id="batchSupplierSelect">' +
-            '<option value="">-- Не менять --</option>' +
-          '</select>' +
-        '</label>' +
-        '<input list="shipmentMethodsDL" id="batchShipmentMethod" placeholder="Способ доставки..." style="width:140px;height:28px;padding:2px 6px;font-size:.78rem;border:1px solid var(--border);border-radius:4px">' +
-        '<button type="button" class="btn btn-sm btn-primary" id="batchApplyBtn">Применить</button>' +
-        '<button type="button" class="btn btn-sm btn-ghost" id="batchClearBtn" style="color:var(--red)">Очистить источник</button>' +
-        '<button type="button" class="btn btn-sm btn-outline" id="batchCreateShipmentBtn">🚚 Сформировать отгрузку</button>' +
-      '</div>'
+      (cardMobCan('items_edit') ? (
+        '<div id="materialsGroupActionBar" style="display:none;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:8px;padding:8px 12px;margin-bottom:.75rem;align-items:center;gap:10px;flex-wrap:wrap">' +
+          '<span style="font-weight:700;font-size:.8rem;color:var(--text)">Выбрано: <span id="batchSelectedCount">0</span> поз.</span>' +
+          '<label style="display:flex;align-items:center;gap:4px;font-size:.78rem">Источник: ' +
+            '<select class="select" id="batchSourceSelect">' +
+              '<option value="">-- Не менять --</option>' +
+              '<option value="warehouse">Склад</option>' +
+              '<option value="supplier">Поставщик</option>' +
+            '</select>' +
+          '</label>' +
+          '<label style="display:flex;align-items:center;gap:4px;font-size:.78rem">Поставщик: ' +
+            '<select class="select" id="batchSupplierSelect">' +
+              '<option value="">-- Не менять --</option>' +
+            '</select>' +
+          '</label>' +
+          '<input list="shipmentMethodsDL" id="batchShipmentMethod" placeholder="Способ доставки..." style="width:140px;height:28px;padding:2px 6px;font-size:.78rem;border:1px solid var(--border);border-radius:4px">' +
+          '<button type="button" class="btn btn-sm btn-primary" id="batchApplyBtn">Применить</button>' +
+          '<button type="button" class="btn btn-sm btn-ghost" id="batchClearBtn" style="color:var(--red)">Очистить источник</button>' +
+          '<button type="button" class="btn btn-sm btn-outline" id="batchCreateShipmentBtn">🚚 Сформировать отгрузку</button>' +
+        '</div>'
+      ) : '')
     ) : '<div id="itemsBlockBody" class="card-collapsible-body">') +
     '<div id="taskItemsList" class="t3">Загрузка позиций…</div>' +
     (!isWorker ? (
@@ -3089,12 +3142,14 @@ function pageCard() {
   var materialsBlockActions = isWorker
     ? ('<button type="button" class="btn btn-sm btn-ghost" id="btnWorkerDownloadSpec" title="Получить / скачать спецификацию ТМЦ от логиста (.xlsx)">📥 Получить спецификацию (.xlsx)</button>' +
        '<button type="button" class="btn btn-sm btn-ghost" id="btnWorkerEquipmentAct" title="Сформировать или просмотреть Акт смонтированного оборудования">📋 Акт смонтированного оборудования</button>')
-    : ('<label class="btn btn-sm btn-primary" style="cursor:pointer;font-weight:700" title="Загрузить готовую спецификацию от проектного отдела (.xlsx)">' +
-         '📥 Загрузить спецификацию (.xlsx)' +
-         '<input type="file" accept=".xlsx,.xls" style="display:none" onchange="window.uploadMaterialSpecExcel(this.files[0], \'' + eid + '\')">' +
-       '</label>' +
-       '<button class="btn btn-sm btn-outline" onclick="window.addManualMaterialPrompt(\'' + eid + '\')" title="Добавить позицию ТМЦ вручную">+ Позиция</button>' +
-       '<button class="btn btn-sm btn-ghost" onclick="recalculateTaskMaterials(\'' + eid + '\')" title="Пересчитать плановые нормы по типовику и объему заявки">🔄 По типовику</button>' +
+    : ((cardMobCan('tmc_spec_manage')
+        ? ('<label class="btn btn-sm btn-primary" style="cursor:pointer;font-weight:700" title="Загрузить готовую спецификацию от проектного отдела (.xlsx)">' +
+             '📥 Загрузить спецификацию (.xlsx)' +
+             '<input type="file" accept=".xlsx,.xls" style="display:none" onchange="window.uploadMaterialSpecExcel(this.files[0], \'' + eid + '\')">' +
+           '</label>' +
+           '<button class="btn btn-sm btn-outline" onclick="window.addManualMaterialPrompt(\'' + eid + '\')" title="Добавить позицию ТМЦ вручную">+ Позиция</button>' +
+           '<button class="btn btn-sm btn-ghost" onclick="recalculateTaskMaterials(\'' + eid + '\')" title="Пересчитать плановые нормы по типовику и объему заявки">🔄 По типовику</button>')
+        : '') +
        '<button type="button" class="btn btn-sm btn-ghost" id="btnOfficeEquipmentAct" title="Сформировать или просмотреть Акт смонтированного оборудования">📋 Акт смонтированного оборудования</button>');
 
   var materialsBlock = '<div class="card p" id="cardMaterialsBlock" style="margin-top:0">' +
@@ -3107,13 +3162,14 @@ function pageCard() {
     '<div id="cardMaterialsContainer" class="t3">Загрузка материалов…</div>' +
   '</div>';
 
-  var subcontractsBlock = '<div class="card p" style="margin-bottom:1rem;border:1.5px solid var(--border)">' +
+  var showSubcontractsBlock = cardMobCan('smr_calc_edit') || cardMobCan('smr_accept_reject') || cardMobCan('smr_field_work');
+  var subcontractsBlock = !showSubcontractsBlock ? '' : ('<div class="card p" style="margin-bottom:1rem;border:1.5px solid var(--border)">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:.75rem">' +
       '<div>' +
         '<div class="sec-title" style="margin:0;font-size:1.05rem">🤝 Исходящие поручения субподрядчикам</div>' +
         '<div style="font-size:.78rem;color:var(--text-3);margin-top:2px">Назначение подрядчиков (СКС, ВОЛС, ПНР), формирование Заказ-нарядов и Писем на допуск</div>' +
       '</div>' +
-      (!isLocked ? '<button class="btn btn-sm btn-primary" onclick="openSubcontractWizardModal(\'' + eid + '\')">🪄 Мастер назначения субподряда</button>' : '') +
+      ((!isLocked && cardMobCan('smr_calc_edit')) ? '<button class="btn btn-sm btn-primary" onclick="openSubcontractWizardModal(\'' + eid + '\')">🪄 Мастер назначения субподряда</button>' : '') +
     '</div>' +
     '<div id="cardSubcontractsContainer" class="t3">Загрузка субподрядов…</div>' +
     (function() {
@@ -3126,12 +3182,12 @@ function pageCard() {
             '<span class="badge b-green" style="font-size:.84rem;padding:4px 10px;font-weight:600">✅ СМР приняты куратором</span>' +
             '<span class="t3" style="font-size:.78rem">Выплата монтажникам разрешена</span>' +
           '</div>' +
-          (isManager ? '<button class="btn btn-sm btn-ghost" style="color:var(--text-3);font-size:.74rem" onclick="rejectSmr(\''+eid+'\')" title="Отозвать приёмку и вернуть на проверку">↩️ Отозвать приёмку</button>' : '') +
+          ((isManager && cardMobCan('smr_accept_reject')) ? '<button class="btn btn-sm btn-ghost" style="color:var(--text-3);font-size:.74rem" onclick="rejectSmr(\''+eid+'\')" title="Отозвать приёмку и вернуть на проверку">↩️ Отозвать приёмку</button>' : '') +
         '</div>';
       }
 
       if (smrSt === 'review') {
-        if (isWorker) {
+        if (isWorker || !cardMobCan('smr_accept_reject')) {
           return '<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);text-align:right">' +
             '<span class="badge b-blue" style="font-size:.84rem;padding:4px 10px">⏳ СМР сданы куратору (ожидают проверки)</span>' +
           '</div>';
@@ -3150,16 +3206,22 @@ function pageCard() {
 
       // in_progress (монтаж идет)
       if (isWorker) {
-        return '<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);text-align:right">' +
-          '<button class="btn btn-sm btn-primary" onclick="submitSmr(\''+eid+'\')">🔧 Завершить СМР (сдать куратору)</button>' +
-        '</div>';
+        return cardMobCan('smr_field_work') ? (
+          '<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);text-align:right">' +
+            '<button class="btn btn-sm btn-primary" onclick="submitSmr(\''+eid+'\')">🔧 Завершить СМР (сдать куратору)</button>' +
+          '</div>'
+        ) : '';
       }
-      return '<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;max-width:100%">' +
-        '<button class="btn btn-sm btn-ghost" onclick="submitSmr(\''+eid+'\')" title="Отметить готовность монтажа">🔧 Завершить СМР</button>' +
-        '<button class="btn btn-sm btn-primary" onclick="acceptSmr(\''+eid+'\')" title="Принять СМР сразу и разрешить оплату">🤝 Принять СМР (разрешить оплату)</button>' +
-      '</div>';
+      var inProgBtns = '';
+      if (cardMobCan('smr_field_work')) {
+        inProgBtns += '<button class="btn btn-sm btn-ghost" onclick="submitSmr(\''+eid+'\')" title="Отметить готовность монтажа">🔧 Завершить СМР</button>';
+      }
+      if (cardMobCan('smr_accept_reject')) {
+        inProgBtns += '<button class="btn btn-sm btn-primary" onclick="acceptSmr(\''+eid+'\')" title="Принять СМР сразу и разрешить оплату">🤝 Принять СМР (разрешить оплату)</button>';
+      }
+      return inProgBtns ? ('<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;max-width:100%">' + inProgBtns + '</div>') : '';
     })() +
-  '</div>';
+  '</div>');
 
   var smrClosingBlock = (function() {
     var rawDate = t.smrActualEndDate || t.smr_actual_end_date || (t.rawData && t.rawData.smrActualEndDate) || '';
@@ -3186,7 +3248,7 @@ function pageCard() {
               ? '<span class="badge b-orange" style="font-size:.75rem;padding:4px 8px">⚠️ Требуются доработки</span>'
               : '<span class="badge b-orange" style="font-size:.75rem;padding:4px 8px">🔧 СМР в работе</span>'));
 
-    var officeSmrFieldsHtml = !isWorker ? (
+    var officeSmrFieldsHtml = (!isWorker && cardMobCan('smr_accept_reject')) ? (
       '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:12px;margin-bottom:1rem;background:var(--bg,#f8fafc);padding:10px 12px;border-radius:6px;border:1px solid var(--border)">' +
         '<div>' +
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">' +
@@ -3247,10 +3309,10 @@ function pageCard() {
           '</div>' +
         '</div>' +
         '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
-          (!isWorker ? '<button type="button" class="btn btn-sm btn-ghost" onclick="window.openIdModerationModal(\'' + eid + '\')" style="font-weight:700;color:var(--blue);border:1px solid var(--blue)">👁️ Модерация ИД</button>' : '') +
+          ((!isWorker && cardMobCan('id_moderation')) ? '<button type="button" class="btn btn-sm btn-ghost" onclick="window.openIdModerationModal(\'' + eid + '\')" style="font-weight:700;color:var(--blue);border:1px solid var(--blue)">👁️ Модерация ИД</button>' : '') +
           (isWorker
             ? workerSmrBadge
-            : (curStage < 3
+            : (curStage < 3 && cardMobCan('smr_accept_reject')
                 ? '<button type="button" class="btn btn-sm btn-primary" onclick="window._takeTaskToStage(\'' + eid + '\', 3)" style="font-weight:700">🏁 Перевести в «Закрытие СМР»</button>'
                 : '<span class="badge b-green" style="font-size:.75rem;padding:4px 8px">✓ Этап: ' + escHtml(stageTitle) + '</span>'
               )
@@ -3266,17 +3328,19 @@ function pageCard() {
             '<span id="portsCountBadge" class="badge b-gray" style="font-size:.72rem">0 портов</span>' +
           '</div>' +
           '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
-            '<button type="button" class="btn btn-sm btn-outline" onclick="window.openCableJournalGeneratorModal(\'' + eid + '\')" title="Мастер автоматической генерации строк КЖ по шкафам и патч-панелям">⚡ Мастер генерации КЖ</button>' +
-            '<button type="button" class="btn btn-sm" style="background:#2563eb;color:#fff;font-weight:700" onclick="window.openSchemeEditor(\'' + eid + '\')" title="Графический редактор схемы СКС: нарисовать трассы, шкаф и розетки">📐 Схема трасс и розеток</button>' +
-            '<label class="btn btn-sm btn-ghost" style="cursor:pointer" title="Загрузить заполненный кабельный журнал (Excel .xlsx) обратно в таблицу портов">' +
-              '📥 Загрузить КЖ из Excel' +
-              '<input type="file" accept=".xlsx,.xls" style="display:none" onchange="uploadCableJournalExcel(this.files[0], \'' + eid + '\')">' +
-            '</label>' +
+            (cardMobCan('smr_field_work') ? (
+              '<button type="button" class="btn btn-sm btn-outline" onclick="window.openCableJournalGeneratorModal(\'' + eid + '\')" title="Мастер автоматической генерации строк КЖ по шкафам и патч-панелям">⚡ Мастер генерации КЖ</button>' +
+              '<button type="button" class="btn btn-sm" style="background:#2563eb;color:#fff;font-weight:700" onclick="window.openSchemeEditor(\'' + eid + '\')" title="Графический редактор схемы СКС: нарисовать трассы, шкаф и розетки">📐 Схема трасс и розеток</button>' +
+              '<label class="btn btn-sm btn-ghost" style="cursor:pointer" title="Загрузить заполненный кабельный журнал (Excel .xlsx) обратно в таблицу портов">' +
+                '📥 Загрузить КЖ из Excel' +
+                '<input type="file" accept=".xlsx,.xls" style="display:none" onchange="uploadCableJournalExcel(this.files[0], \'' + eid + '\')">' +
+              '</label>'
+            ) : '') +
             (isWorker
               ? '<button type="button" class="btn btn-sm btn-ghost" onclick="window.downloadCableJournalTemplate(\'' + eid + '\')" title="Выгрузить текущий кабельный журнал и статусы проверки портов в Excel (.xlsx). Заполните файл и загрузите обратно через «Загрузить КЖ из Excel»">📤 Выгрузить КЖ (Excel)</button>'
               : '<button type="button" class="btn btn-sm btn-ghost" onclick="window.downloadCableJournalTemplate(\'' + eid + '\')" title="Скачать эталонный Кабельный журнал по структуре KZh.xlsx">📊 Шаблон КЖ (Excel)</button>') +
             (!isWorker ? '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid #0f766e;color:#0f766e;font-weight:700" onclick="window.downloadFlukeProtocol(\'' + eid + '\')" title="Скачать официальный Протокол измерений Fluke MS2-100 для альбома ИД">⚡ Протокол Fluke</button>' : '') +
-            '<button type="button" class="btn btn-sm btn-primary" onclick="addPortRow(\'' + eid + '\')" title="Добавить новую строку порта в таблицу КЖ вручную">+ Добавить порт</button>' +
+            (cardMobCan('smr_field_work') ? '<button type="button" class="btn btn-sm btn-primary" onclick="addPortRow(\'' + eid + '\')" title="Добавить новую строку порта в таблицу КЖ вручную">+ Добавить порт</button>' : '') +
           '</div>' +
         '</div>' +
         workerKjHintHtml +
@@ -3296,7 +3360,7 @@ function pageCard() {
         '<button type="button" class="btn btn-sm btn-ghost card-collapse-btn" id="btnToggleShipmentsBlock" aria-expanded="' + (!isShipmentsCollapsed) + '">' + (isShipmentsCollapsed ? '▾ Развернуть' : '▴ Свернуть') + '</button>' +
       '</div>' +
       '<div style="display:flex;align-items:center;gap:6px">' +
-        (!isLocked && S.user && ['admin','director','manager','to_engineer','logistics'].includes(String(S.user.role||'').toLowerCase())
+        (!isLocked && cardMobCan('shipments_edit') && S.user && ['admin','director','manager','to_engineer','logistics'].includes(String(S.user.role||'').toLowerCase())
           ? '<button type="button" class="btn btn-sm btn-outline" id="btnNewShipmentFromBlock" style="font-size:.78rem">+ Новая отгрузка</button>'
           : '') +
       '</div>' +
@@ -3341,17 +3405,19 @@ function pageCard() {
         '<button type="button" class="btn btn-sm btn-ghost" id="btnDocWorkerViewAccess" title="Просмотреть оформленный Допуск на объект (только просмотр)">🪪 Допуск на объект</button>' +
       '</div>')
     : ('<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-        '<button type="button" class="btn btn-sm btn-primary" onclick="generateTaskDoc(\'' + eid + '\', \'order_subcontract\')" title="Сформировать Приложение № 2 (Заявка на выполнение работ) к Договору субподряда">📄 Приложение № 2 / Заявка (Заказ)</button>' +
+        (cardMobCan('docs_generate') ? '<button type="button" class="btn btn-sm btn-primary" onclick="generateTaskDoc(\'' + eid + '\', \'order_subcontract\')" title="Сформировать Приложение № 2 (Заявка на выполнение работ) к Договору субподряда">📄 Приложение № 2 / Заявка (Заказ)</button>' : '') +
         '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid #2563eb;color:#1d4ed8;font-weight:700" onclick="window.downloadAuthFile(\'/api/tasks/\' + encodeURIComponent(\'' + eid + '\') + \'/materials/export-excel\', \'' + eid + '_Приложение_2_Спецификация_ТМЦ.xlsx\')" title="Скачать спецификацию оборудования и материалов (Приложение № 2) в Excel">📊 Спецификация ТМЦ (Прил. №2)</button>' +
-        '<button type="button" class="btn btn-sm btn-ghost" onclick="generateTaskDoc(\'' + eid + '\', \'completion_act\')" title="Акт выполненных работ к заказу на работы («Сдал/Принял»)">🤝 Акт вып. работ</button>' +
-        '<button type="button" class="btn btn-sm btn-ghost" onclick="generateTaskDoc(\'' + eid + '\', \'invoice\')" title="Сформировать счёт на оплату">💰 Счёт</button>' +
-        '<button type="button" class="btn btn-sm btn-ghost" onclick="generateTaskDoc(\'' + eid + '\', \'tmc_act\')" title="Отчет монтажника по израсходованным материалам (Акт ТМЦ)">📦 Отчет монтажника (ТМЦ)</button>' +
+        (cardMobCan('docs_generate') ? (
+          '<button type="button" class="btn btn-sm btn-ghost" onclick="generateTaskDoc(\'' + eid + '\', \'completion_act\')" title="Акт выполненных работ к заказу на работы («Сдал/Принял»)">🤝 Акт вып. работ</button>' +
+          '<button type="button" class="btn btn-sm btn-ghost" onclick="generateTaskDoc(\'' + eid + '\', \'invoice\')" title="Сформировать счёт на оплату">💰 Счёт</button>' +
+          '<button type="button" class="btn btn-sm btn-ghost" onclick="generateTaskDoc(\'' + eid + '\', \'tmc_act\')" title="Отчет монтажника по израсходованным материалам (Акт ТМЦ)">📦 Отчет монтажника (ТМЦ)</button>'
+        ) : '') +
         '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid #16a34a;color:#15803d;font-weight:700" onclick="window.downloadAuthFile(\'/api/tasks/' + encodeURIComponent(t.id) + '/id-album.xlsx\', \'ID_Album_' + encodeURIComponent(t.id) + '.xlsx\')" title="Скачать альбом ИД в Excel (.xlsx) по ГОСТу">📊 Альбом ИД (.xlsx)</button>' +
-        '<button type="button" class="btn btn-sm btn-primary" onclick="window.openIdModerationModal(\'' + eid + '\')" style="background:#0f766e;font-weight:700" title="Интерактивная модерация комплекта ИД (Сплит-скрин)">👁️ Модерация ИД</button>' +
-        '<button type="button" class="btn btn-sm" style="background:#2563eb;color:#fff;font-weight:700" onclick="window.openSchemeEditor(\'' + eid + '\')" title="Открыть графический редактор схемы СКС: нарисовать трассы кабеля, розетки и шкаф или загрузить план БТИ">📐 Нарисовать схему СКС</button>' +
-        '<button type="button" class="btn btn-sm btn-ghost" onclick="openAccessLetterModal(\'' + eid + '\')" title="Допуск на объект: Письмо на допуск, Заказ-наряд или Наряд-допуск" style="border:1px solid #fed7aa;background:#fff7ed;color:#c2410c;font-weight:700">🪪 Допуск на объект ▾</button>' +
-        '<button type="button" class="btn btn-sm btn-primary" id="btnOfficeKs2Ks3" data-task-id="' + eid + '" title="Сформировать КС-2 и КС-3 в Excel (.xlsx)">📊 КС-2 / КС-3 (.xlsx)</button>' +
-        '<button type="button" class="btn btn-sm btn-outline" onclick="openUploadTaskDocModal(\'' + eid + '\')" title="Учесть входящий счет, акт выполненных работ или скан от контрагента" style="font-weight:700;border:1.5px dashed var(--blue);color:var(--blue)">📎 Учесть Счет / Акт контрагента</button>' +
+        (cardMobCan('id_moderation') ? '<button type="button" class="btn btn-sm btn-primary" onclick="window.openIdModerationModal(\'' + eid + '\')" style="background:#0f766e;font-weight:700" title="Интерактивная модерация комплекта ИД (Сплит-скрин)">👁️ Модерация ИД</button>' : '') +
+        (cardMobCan('smr_field_work') ? '<button type="button" class="btn btn-sm" style="background:#2563eb;color:#fff;font-weight:700" onclick="window.openSchemeEditor(\'' + eid + '\')" title="Открыть графический редактор схемы СКС: нарисовать трассы кабеля, розетки и шкаф или загрузить план БТИ">📐 Нарисовать схему СКС</button>' : '') +
+        (cardMobCan('docs_generate') ? '<button type="button" class="btn btn-sm btn-ghost" onclick="openAccessLetterModal(\'' + eid + '\')" title="Допуск на объект: Письмо на допуск, Заказ-наряд или Наряд-допуск" style="border:1px solid #fed7aa;background:#fff7ed;color:#c2410c;font-weight:700">🪪 Допуск на объект ▾</button>' : '') +
+        (cardMobCan('docs_ks2_ks3') ? '<button type="button" class="btn btn-sm btn-primary" id="btnOfficeKs2Ks3" data-task-id="' + eid + '" title="Сформировать КС-2 и КС-3 в Excel (.xlsx)">📊 КС-2 / КС-3 (.xlsx)</button>' : '') +
+        (cardMobCan('docs_generate') ? '<button type="button" class="btn btn-sm btn-outline" onclick="openUploadTaskDocModal(\'' + eid + '\')" title="Учесть входящий счет, акт выполненных работ или скан от контрагента" style="font-weight:700;border:1.5px dashed var(--blue);color:var(--blue)">📎 Учесть Счет / Акт контрагента</button>' : '') +
       '</div>');
 
   var docsRegistryBlock = '<div class="card p mb" style="border:1.5px solid var(--border)">' +
@@ -3367,7 +3433,7 @@ function pageCard() {
       docsRegistryToolbar +
     '</div>' +
     '<div id="cardDocumentsContainer" class="t3">Загрузка документов…</div>' +
-    (!isWorker
+    ((!isWorker && cardMobCan('id_submit_review'))
       ? ('<div style="margin-top:10px;text-align:right;">' +
           (t.status_id !== 'review' && t.status_id !== 'done' ? '<button class="btn btn-sm btn-primary" onclick="submitIdReview(\''+eid+'\')">📤 Отправить ИД на проверку</button>' : '<span class="badge b-blue">ИД отправлена</span>') +
         '</div>')
@@ -3386,17 +3452,22 @@ function pageCard() {
     docsRegistryBlock +
     '<div id="cardChecklistDocsBlock" class="mb"></div>' +
     remarksBlock +
-    (!isWorker ? ('<div class="card p mb" style="display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap;padding:10px 14px;background:#f8fafc;border:1px solid var(--border)">' +
-      '<span style="font-size:.78rem;font-weight:700;color:var(--text)">🌐 Отметки Портала поставщика:</span>' +
-      '<label style="display:inline-flex;align-items:center;gap:6px;font-size:.8rem;cursor:pointer;user-select:none">' +
-        '<input type="checkbox" name="supplierOrderSigned" data-key="supplierOrderSigned" ' + (t.supplierOrderSigned ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer"> ' +
-        '<span>Заказ подписан на Портале</span>' +
-      '</label>' +
-      '<label style="display:inline-flex;align-items:center;gap:6px;font-size:.8rem;cursor:pointer;user-select:none">' +
-        '<input type="checkbox" name="supplierIdUploaded" data-key="supplierIdUploaded" ' + (t.supplierIdUploaded ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer"> ' +
-        '<span>ИД загружена на Портал</span>' +
-      '</label>' +
-    '</div>') : '') +
+    (!isWorker ? (function() {
+      var isMob = (typeof window.isMobileLayoutActive === 'function') && window.isMobileLayoutActive();
+      var canPortalOrder = !isMob || (typeof canUserEditField !== 'function') || canUserEditField(S.user, 'supplierOrderSigned');
+      var canPortalId = !isMob || (typeof canUserEditField !== 'function') || canUserEditField(S.user, 'supplierIdUploaded');
+      return '<div class="card p mb" style="display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap;padding:10px 14px;background:#f8fafc;border:1px solid var(--border)">' +
+        '<span style="font-size:.78rem;font-weight:700;color:var(--text)">🌐 Отметки Портала поставщика:</span>' +
+        '<label style="display:inline-flex;align-items:center;gap:6px;font-size:.8rem;cursor:' + (canPortalOrder ? 'pointer' : 'not-allowed;opacity:.65') + ';user-select:none">' +
+          '<input type="checkbox" name="supplierOrderSigned" data-key="supplierOrderSigned" ' + (t.supplierOrderSigned ? 'checked ' : '') + (canPortalOrder ? '' : 'disabled ') + 'style="width:16px;height:16px;cursor:pointer"> ' +
+          '<span>Заказ подписан на Портале</span>' +
+        '</label>' +
+        '<label style="display:inline-flex;align-items:center;gap:6px;font-size:.8rem;cursor:' + (canPortalId ? 'pointer' : 'not-allowed;opacity:.65') + ';user-select:none">' +
+          '<input type="checkbox" name="supplierIdUploaded" data-key="supplierIdUploaded" ' + (t.supplierIdUploaded ? 'checked ' : '') + (canPortalId ? '' : 'disabled ') + 'style="width:16px;height:16px;cursor:pointer"> ' +
+          '<span>ИД загружена на Портал</span>' +
+        '</label>' +
+      '</div>';
+    })() : '') +
     '<div class="card p mb">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem">' +
         '<div class="sec-title" style="margin:0">Акты и финансовые документы</div>' +
@@ -3410,7 +3481,7 @@ function pageCard() {
   '</div>';
 
   var paneFinance = (function() {
-    if (isWorker) return '';
+    if (isWorker || !cardMobCan('card_tab_finance')) return '';
     var curC = (S.contracts || []).find(function(x){
       var cid = (t.contract_id != null ? t.contract_id : t.contractId) || curContractId;
       return String(x.id) === String(cid);
@@ -4039,7 +4110,9 @@ function refreshTaskItemsList(taskId) {
         return String(idx + 1);
       });
 
-      if (isWorker) {
+      var isItemsReadonly = isWorker || !cardMobCan('items_edit');
+      var canDelItem = cardMobCan('items_delete');
+      if (isItemsReadonly) {
         var workerRows = items.map(function(it, idx) {
           var artPlan = it.article_plan || it.article || '';
           var manufCell = it.manufacturer
@@ -4183,7 +4256,7 @@ function refreshTaskItemsList(taskId) {
             (!isLocked ? '<button class="btn btn-xs btn-outline" onclick="window.duplicateTaskItem(\'' + escTaskId + '\', ' + it.id + ')" title="+С Копировать строку (дублировать для быстрого ввода)" style="padding:2px 5px;font-weight:700;color:var(--blue);margin-right:2px">+С</button>' : '') +
             (!isLocked ? '<button class="btn btn-xs btn-ghost" onclick="window.openLinkCatalogModal(\'' + escTaskId + '\', ' + it.id + ', \'' + escHtml(it.work_type).replace(/'/g, "\\'") + '\')" title="📦 Привязать к справочнику ТМЦ (каталогу)" style="padding:2px 5px">📦</button> ' : '') +
             (!isLocked ? '<button class="btn btn-xs btn-ghost" onclick="openEditItemModal(\'' + escTaskId + '\',' + it.id + ')" title="✏️ Редактировать детально" style="padding:2px 5px">✏️</button> ' : '') +
-            (!isLocked ? '<button class="btn btn-xs btn-ghost" style="color:var(--red);padding:2px 5px" onclick="deleteItemModal(\'' + escTaskId + '\',' + it.id + ')" title="✕ Удалить">✕</button>' : '') +
+            ((!isLocked && canDelItem) ? '<button class="btn btn-xs btn-ghost" style="color:var(--red);padding:2px 5px" onclick="deleteItemModal(\'' + escTaskId + '\',' + it.id + ')" title="✕ Удалить">✕</button>' : '') +
           '</td>' +
         '</tr>';
       }).join('');
@@ -4967,7 +5040,11 @@ window.loadCardShipments = function(taskId) {
       var t = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); }) || {};
       var isLogistAccepted = Boolean((t.rawData && t.rawData.tmcLogistAccepted) || (t.raw_data && t.raw_data.tmcLogistAccepted) || t.tmcLogistAccepted);
       var userRole = S.user ? String(S.user.role || '').toLowerCase() : '';
-      var canAcceptShipment = !isLogistAccepted && ['worker', 'foreman', 'contractor', 'subcontractor', 'installer', 'master', 'admin', 'director', 'manager', 'to_engineer'].includes(userRole);
+      var canAcceptShipment = !isLogistAccepted && (
+        (typeof window.isMobileLayoutActive === 'function' && window.isMobileLayoutActive())
+          ? cardMobCan('shipments_accept')
+          : ['worker', 'foreman', 'contractor', 'subcontractor', 'installer', 'master', 'admin', 'director', 'manager', 'to_engineer'].includes(userRole)
+      );
 
       var rowsHtml = list.map(function(s) {
         var statusBadge = '';
@@ -5000,7 +5077,7 @@ window.loadCardShipments = function(taskId) {
         actionsHtml += ' <button type="button" class="btn btn-xs btn-outline btn-export-shipment" data-shipment-id="' + s.id + '" style="margin-left:3px" title="Скачать Excel отгрузки">📥 XLSX</button>';
         if (s.status === 'shipped' && canAcceptShipment) {
           actionsHtml += ' <button type="button" class="btn btn-xs btn-primary btn-accept-shipment" data-shipment-id="' + s.id + '" style="margin-left:3px">✍️ Принять</button>';
-        } else if (s.status === 'draft' && !isWorker) {
+        } else if (s.status === 'draft' && !isWorker && cardMobCan('shipments_edit')) {
           actionsHtml += ' <button type="button" class="btn btn-xs btn-outline btn-edit-shipment" data-shipment-id="' + s.id + '" style="margin-left:3px">✏️</button>';
           actionsHtml += ' <button type="button" class="btn btn-xs btn-ghost btn-del-shipment" data-shipment-id="' + s.id + '" style="color:var(--red);margin-left:3px" title="Удалить черновик">🗑️</button>';
         }
@@ -5390,8 +5467,12 @@ window.openViewShipmentModal = function(taskId, shipmentId, isEditMode) {
       var isLogistAccepted = Boolean((t.rawData && t.rawData.tmcLogistAccepted) || (t.raw_data && t.raw_data.tmcLogistAccepted) || t.tmcLogistAccepted);
       var userRole = S.user ? String(S.user.role || '').toLowerCase() : '';
       var isWorker = ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(userRole);
-      var editable = !isWorker && isDraft && isEditMode;
-      var canAcceptShipment = !isLogistAccepted && ['worker', 'foreman', 'contractor', 'subcontractor', 'installer', 'master', 'admin', 'director', 'manager', 'to_engineer'].includes(userRole);
+      var editable = !isWorker && cardMobCan('shipments_edit') && isDraft && isEditMode;
+      var canAcceptShipment = !isLogistAccepted && (
+        (typeof window.isMobileLayoutActive === 'function' && window.isMobileLayoutActive())
+          ? cardMobCan('shipments_accept')
+          : ['worker', 'foreman', 'contractor', 'subcontractor', 'installer', 'master', 'admin', 'director', 'manager', 'to_engineer'].includes(userRole)
+      );
 
       var items = s.items || [];
       var bannerHtml = '';
@@ -6894,14 +6975,16 @@ function refreshPortsList(taskId) {
           '<div style="font-size:.78rem;color:var(--text-3);margin-top:4px;max-width:440px;margin-left:auto;margin-right:auto">' +
             'Воспользуйтесь «⚡ Мастером генерации КЖ» для автоматического создания шкафов и патч-панелей, загрузите готовую таблицу Excel или добавляйте линии вручную.' +
           '</div>' +
-          '<div style="display:flex;justify-content:center;gap:8px;margin-top:14px;flex-wrap:wrap">' +
-            '<button type="button" class="btn btn-sm btn-primary" onclick="window.openCableJournalGeneratorModal(\'' + taskId + '\')">⚡ Мастер генерации КЖ</button>' +
-            '<label class="btn btn-sm btn-outline" style="cursor:pointer">' +
-              '📥 Загрузить КЖ из Excel' +
-              '<input type="file" accept=".xlsx,.xls" style="display:none" onchange="uploadCableJournalExcel(this.files[0], \'' + taskId + '\')">' +
-            '</label>' +
-            '<button type="button" class="btn btn-sm btn-ghost" onclick="addPortRow(\'' + taskId + '\')">+ Добавить строку</button>' +
-          '</div>' +
+          (cardMobCan('smr_field_work') ? (
+            '<div style="display:flex;justify-content:center;gap:8px;margin-top:14px;flex-wrap:wrap">' +
+              '<button type="button" class="btn btn-sm btn-primary" onclick="window.openCableJournalGeneratorModal(\'' + taskId + '\')">⚡ Мастер генерации КЖ</button>' +
+              '<label class="btn btn-sm btn-outline" style="cursor:pointer">' +
+                '📥 Загрузить КЖ из Excel' +
+                '<input type="file" accept=".xlsx,.xls" style="display:none" onchange="uploadCableJournalExcel(this.files[0], \'' + taskId + '\')">' +
+              '</label>' +
+              '<button type="button" class="btn btn-sm btn-ghost" onclick="addPortRow(\'' + taskId + '\')">+ Добавить строку</button>' +
+            '</div>'
+          ) : '') +
         '</div>';
       var emptyFltEl = document.getElementById('kjContractorFilter');
       if (emptyFltEl) {
@@ -6920,7 +7003,7 @@ function refreshPortsList(taskId) {
       var isFail = (st === 'fail' || st === 'ошибка' || st === 'брак' || st === '-') && !isReserve;
       var cLenVal = (r.cable_length != null && r.cable_length !== '') ? r.cable_length : '';
       var isConfirmed = (r.notes && r.notes.includes('confirmed'));
-      var canEditRow = (r.can_edit !== false);
+      var canEditRow = (r.can_edit !== false) && cardMobCan('smr_field_work');
       var rowDisabledAttr = canEditRow ? '' : 'disabled ';
       var contrLabel = r.contractor_name || (r.source_task_id ? r.source_task_id : '—');
 
@@ -8099,6 +8182,8 @@ function loadCardMaterials(taskId) {
     var t = (S.tasks || []).find(function(x) { return String(x.id) === String(taskId); }) || {};
     var isCustodyAccepted = Boolean((t.rawData && t.rawData.tmcAccepted) || (t.raw_data && t.raw_data.tmcAccepted) || t.tmcAccepted);
     var isLogistAccepted = Boolean((t.rawData && t.rawData.tmcLogistAccepted) || (t.raw_data && t.raw_data.tmcLogistAccepted) || t.tmcLogistAccepted);
+    var canFact = cardMobCan('tmc_fact_edit');
+    var canSpec = cardMobCan('tmc_spec_manage');
 
     if (isLogistAccepted) {
       var logistByStr = (t.rawData && t.rawData.tmcLogistAcceptedBy) || (t.raw_data && t.raw_data.tmcLogistAcceptedBy) || 'Логист';
@@ -8142,7 +8227,7 @@ function loadCardMaterials(taskId) {
             '<div style="font-size:.73rem;color:#2563eb">Материалы передаются монтажнику под материальную ответственность в соответствии с Договором подряда</div>' +
           '</div>' +
         '</div>' +
-        '<button type="button" class="btn btn-sm btn-primary" onclick="window.acceptTmcCustody(\'' + encodeURIComponent(taskId) + '\')" style="font-weight:700;font-size:.76rem">✍️ Принять ТМЦ в подотчет</button>' +
+        (canFact ? '<button type="button" class="btn btn-sm btn-primary" onclick="window.acceptTmcCustody(\'' + encodeURIComponent(taskId) + '\')" style="font-weight:700;font-size:.76rem">✍️ Принять ТМЦ в подотчет</button>' : '') +
       '</div>';
     }
 
@@ -8172,7 +8257,7 @@ function loadCardMaterials(taskId) {
     if (!materials || !materials.length) {
       if (isWorker) {
         html += '<div class="t3" style="margin-bottom:12px">Спецификация материалов ещё не подготовлена логистом.</div>' +
-          (!isLogistAccepted
+          ((!isLogistAccepted && canFact)
             ? ('<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
                 '<button type="button" class="btn btn-sm btn-ghost" id="btnAddOwnMaterialEmpty" title="Нажмите, если вы докупили расходные материалы самостоятельно на месте и хотите добавить их в отчёт по ТМЦ">+ Докупил сам (ТМЦ)</button>' +
                 '<span class="t3" title="Используйте кнопку «+ Докупил сам (ТМЦ)», только если вы самостоятельно приобрели материалы на месте для закрытия в отчёте">ⓘ</span>' +
@@ -8181,7 +8266,7 @@ function loadCardMaterials(taskId) {
       } else {
         html += '<div class="t3" style="margin-bottom:12px">Спецификация материалов ещё не рассчитана и не загружена.</div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
-            (!isLogistAccepted ? (
+            ((!isLogistAccepted && canSpec) ? (
               '<label class="btn btn-sm btn-primary" style="cursor:pointer;font-weight:700">' +
                 '📥 Загрузить спецификацию (.xlsx)' +
                 '<input type="file" accept=".xlsx,.xls" style="display:none" onchange="window.uploadMaterialSpecExcel(this.files[0], \'' + encodeURIComponent(taskId) + '\')">' +
@@ -8228,12 +8313,12 @@ function loadCardMaterials(taskId) {
       var rowKey = m.id || m.material_id || ('row_' + idx);
 
       var factValue = curQty === null ? '' : String(curQty);
-      var factDisabled = (!isCustodyAccepted || isLogistAccepted) ? ' disabled title="' + (isLogistAccepted ? 'Заблокировано логистом' : 'Доступно после акцепта ТМЦ подрядчиком') + '"' : '';
+      var factDisabled = (!isCustodyAccepted || isLogistAccepted || !canFact) ? ' disabled title="' + (!canFact ? 'Редактирование ТМЦ недоступно для вашей роли' : (isLogistAccepted ? 'Заблокировано логистом' : 'Доступно после акцепта ТМЦ подрядчиком')) + '"' : '';
       var factInput = isDone
         ? '<span style="font-weight:700;color:var(--green)">' + (curQty === null ? 'Не заполнено' : curQty + ' ' + (m.unit || 'шт')) + '</span>'
         : '<input type="number" step="any" min="0" value="' + factValue + '" id="fact_mat_' + rowKey + '" oninput="window._onTmcFactRowChange(\'' + encodeURIComponent(taskId) + '\',\'' + rowKey + '\')" onchange="window._onTmcFactRowChange(\'' + encodeURIComponent(taskId) + '\',\'' + rowKey + '\')" style="width:70px;padding:3px 6px;text-align:right;font-size:.82rem;font-weight:600"' + factDisabled + '>';
 
-      var canEditPrice = !isDone && !isLogistAccepted && (!isWorker || isOwnPurchased);
+      var canEditPrice = !isDone && !isLogistAccepted && canFact && (!isWorker || isOwnPurchased);
       var priceInput = !canEditPrice
         ? '<span style="color:var(--text-2);font-size:.8rem">' + price.toLocaleString('ru-RU') + ' ₽</span>'
         : '<div style="display:flex;align-items:center;justify-content:flex-end;gap:3px">' +
@@ -8241,12 +8326,12 @@ function loadCardMaterials(taskId) {
             '<span style="font-size:.74rem;color:var(--text-3)">₽</span>' +
           '</div>';
 
-      var noteInput = (isDone || isLogistAccepted)
+      var noteInput = (isDone || isLogistAccepted || !canFact)
         ? '<span style="font-size:.74rem;color:var(--text-3)">' + escHtml(m.note || '—') + '</span>'
         : '<input type="text" id="note_mat_' + rowKey + '" value="' + escHtml(m.note || '') + '" placeholder="Примечание..." style="width:100%;min-width:90px;padding:2px 4px;font-size:.76rem" class="inp" oninput="window._onTmcFactChange(\'' + encodeURIComponent(taskId) + '\')"' + factDisabled + '>';
 
       var planQty = parseFloat(m.plan_qty) || 0;
-      var quickFillPlanBtn = (!isDone && !isLogistAccepted && isCustodyAccepted && planQty > 0)
+      var quickFillPlanBtn = (!isDone && !isLogistAccepted && isCustodyAccepted && canFact && planQty > 0)
         ? ('<button type="button" class="btn btn-xs btn-ghost mob-tmc-fill-plan" onclick="var inp=document.getElementById(\'fact_mat_' + rowKey + '\');if(inp){inp.value=' + planQty + ';window._onTmcFactRowChange(\'' + encodeURIComponent(taskId) + '\',\'' + rowKey + '\');}">= План</button>')
         : '';
       var factWrapHtml = '<div class="tmc-fact-input-row">' + factInput + quickFillPlanBtn + '</div>';
@@ -8280,7 +8365,7 @@ function loadCardMaterials(taskId) {
               '<span style="font-weight:600;color:#2563eb">📏 По КЖ: ' + kjTotalCableLen.toFixed(1) + ' м</span>' +
               '<span class="badge ' + (isStandard ? 'b-green' : 'b-amber') + '" style="font-size:.65rem;padding:1px 4px">' + badgeText + '</span>' +
             '</div>' +
-            (!isDone && !isLogistAccepted ? (
+            (!isDone && !isLogistAccepted && canFact ? (
               '<div style="display:flex;align-items:center;gap:3px">' +
                 '<select class="inp" id="reserve_sel_' + rowKey + '" style="font-size:.7rem;padding:1px 3px;height:22px" onchange="window._applyCableReserve(\'' + encodeURIComponent(taskId) + '\', \'' + rowKey + '\', this.value, ' + kjTotalCableLen + ')">' +
                   '<option value="">Запас...</option>' +
@@ -8300,7 +8385,7 @@ function loadCardMaterials(taskId) {
 
       var equipmentMetaHtml = '';
       if (isEquipment) {
-        if (isDone || isLogistAccepted) {
+        if (isDone || isLogistAccepted || !canFact) {
           if (m.serial_number || m.installation_location) {
             equipmentMetaHtml = '<div class="t3">' +
               (m.serial_number ? 'S/N: <b>' + escHtml(m.serial_number) + '</b> ' : '') +
@@ -8315,7 +8400,7 @@ function loadCardMaterials(taskId) {
         }
       }
 
-      var officeEquipToggleHtml = (!isWorker && !isDone && !isLogistAccepted && m.id)
+      var officeEquipToggleHtml = (!isWorker && canSpec && !isDone && !isLogistAccepted && m.id)
         ? ' <label class="t3" title="Отметить позицию как смонтированное оборудование (попадёт в Акт приемки оборудования)"><input type="checkbox" class="tmc-equip-toggle" data-item-id="' + Number(m.id) + '"' + (isEquipment ? ' checked' : '') + '> Оборудование</label>'
         : '';
 
@@ -8326,7 +8411,7 @@ function loadCardMaterials(taskId) {
       if (m.code) detailsStr += '<span style="font-size:.7rem;color:var(--text-3)">Арт: ' + escHtml(m.code) + '</span>';
       if (m.calc_details) detailsStr += '<div style="font-size:.68rem;color:var(--text-3)">' + escHtml(m.calc_details) + '</div>';
 
-      var canDeleteRow = !allWrittenOff && !isLogistAccepted && (!isWorker || isOwnPurchased);
+      var canDeleteRow = !allWrittenOff && !isLogistAccepted && (!isWorker ? canSpec : (isOwnPurchased && canFact));
       var deleteColHtml = !allWrittenOff && !isLogistAccepted
         ? ('<td style="padding:6px 4px;text-align:center">' +
             (canDeleteRow
@@ -8366,21 +8451,21 @@ function loadCardMaterials(taskId) {
       '</div>';
     } else {
       var canLogistAccept = ['logistics', 'admin', 'director', 'manager', 'to_engineer'].includes(S.user && S.user.role);
-      var logistBtnHtml = (!isLogistAccepted && canLogistAccept)
+      var logistBtnHtml = (!isLogistAccepted && canLogistAccept && canSpec)
         ? '<button type="button" class="btn btn-sm btn-outline" id="btnAcceptLogistReport" style="color:var(--blue);font-weight:700">🔒 Утвердить отчёт логистом</button>'
         : '';
 
       html += '<div class="tmc-actions-bar" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
         '<div style="display:flex;gap:6px">' +
-          (!isWorker ? '<button class="btn btn-sm btn-primary" onclick="writeOffTaskMaterials(\'' + encodeURIComponent(taskId) + '\')" title="Списать фактически израсходованные ТМЦ с фиксацией в себестоимости"' + (isLogistAccepted ? ' disabled' : '') + '>✅ Списать ТМЦ по факту</button>' : '') +
-          '<button class="btn btn-sm" onclick="saveTaskMaterialsFact(\'' + encodeURIComponent(taskId) + '\')" title="Сохранить введенные количества факта"' + (!isCustodyAccepted || isLogistAccepted ? ' disabled' : '') + '>💾 Сохранить факт</button>' +
+          ((!isWorker && canSpec) ? '<button class="btn btn-sm btn-primary" onclick="writeOffTaskMaterials(\'' + encodeURIComponent(taskId) + '\')" title="Списать фактически израсходованные ТМЦ с фиксацией в себестоимости"' + (isLogistAccepted ? ' disabled' : '') + '>✅ Списать ТМЦ по факту</button>' : '') +
+          (canFact ? '<button class="btn btn-sm" onclick="saveTaskMaterialsFact(\'' + encodeURIComponent(taskId) + '\')" title="Сохранить введенные количества факта"' + (!isCustodyAccepted || isLogistAccepted ? ' disabled' : '') + '>💾 Сохранить факт</button>' : '') +
         '</div>' +
         '<div style="display:flex;gap:6px;align-items:center">' +
           logistBtnHtml +
           (!isLogistAccepted
             ? (isWorker
-                ? '<button type="button" class="btn btn-sm btn-ghost" id="btnAddOwnMaterialList" title="Если вы докупили материал самостоятельно на месте, добавьте его сюда с указанием количества и цены по чеку">+ Докупил сам (ТМЦ)</button>'
-                : '<button class="btn btn-sm btn-outline" onclick="window.addManualMaterialPrompt(\'' + encodeURIComponent(taskId) + '\')">+ Позиция вручную</button>')
+                ? (canFact ? '<button type="button" class="btn btn-sm btn-ghost" id="btnAddOwnMaterialList" title="Если вы докупили материал самостоятельно на месте, добавьте его сюда с указанием количества и цены по чеку">+ Докупил сам (ТМЦ)</button>' : '')
+                : (canSpec ? '<button class="btn btn-sm btn-outline" onclick="window.addManualMaterialPrompt(\'' + encodeURIComponent(taskId) + '\')">+ Позиция вручную</button>' : ''))
             : '') +
         '</div>' +
       '</div>';
@@ -10118,7 +10203,7 @@ window.generateTaskDoc = function(taskId, docType, optSubcontractId, optOpts) {
   var opts = optOpts || {};
   var isWorker = typeof S !== 'undefined' && S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
   var workerWritableTypes = ['completion_act', 'invoice', 'tmc_act', 'equipment_acceptance_act'];
-  var readOnlyMode = Boolean(opts.readOnly || (isWorker && !workerWritableTypes.includes(docType)));
+  var readOnlyMode = Boolean(opts.readOnly || (isWorker && !workerWritableTypes.includes(docType)) || (!isWorker && !cardMobCan('docs_edit')));
 
   // Проверяем, есть ли уже созданный черновик этого документа в реестре задачи
   var existingDoc = null;
@@ -10224,6 +10309,7 @@ function loadCardDocuments(taskId) {
         '</tr></thead><tbody>';
 
       var workerWritableTypes = ['completion_act', 'invoice', 'tmc_act', 'equipment_acceptance_act'];
+      var canEditDocMeta = !isWorker && cardMobCan('docs_edit');
       docs.forEach(function(d) {
         var rawDate = d.doc_date || d.created_at;
         var dateStr = rawDate ? rawDate.slice(0, 10).split('-').reverse().join('.') : '—';
@@ -10231,7 +10317,7 @@ function loadCardDocuments(taskId) {
         var isIncoming = Boolean(meta.is_incoming || d.is_incoming);
         var amountVal = (meta.amount !== undefined && meta.amount !== null && meta.amount !== '') ? parseFloat(meta.amount) : (d.amount ? parseFloat(d.amount) : null);
         var curStatus = meta.status || d.status || 'generated';
-        var docReadOnly = Boolean(isWorker && !workerWritableTypes.includes(d.doc_type));
+        var docReadOnly = Boolean((isWorker && !workerWritableTypes.includes(d.doc_type)) || (!isWorker && !cardMobCan('docs_edit')));
 
         // Badges for doc_type
         var typeBadge = '<span class="badge b-gray" style="font-size:.68rem">' + escHtml(d.doc_type || 'Документ') + '</span>';
@@ -10253,8 +10339,8 @@ function loadCardDocuments(taskId) {
         else if (d.doc_type === 'upd') typeBadge = '<span class="badge b-purple" style="font-size:.68rem">УПД</span>';
 
         // Badges for status
-        var statusClickAttr = isWorker ? '' : (' onclick="openEditTaskDocModal(\'' + escHtml(taskId) + '\', ' + d.id + ')" title="Кликните для редактирования статуса"');
-        var statusCursor = isWorker ? 'default' : 'pointer';
+        var statusClickAttr = canEditDocMeta ? (' onclick="openEditTaskDocModal(\'' + escHtml(taskId) + '\', ' + d.id + ')" title="Кликните для редактирования статуса"') : '';
+        var statusCursor = canEditDocMeta ? 'pointer' : 'default';
         var statusBadge = '';
         if (curStatus === 'paid') {
           statusBadge = '<span class="badge" style="font-size:.68rem;background:#dcfce7;color:#15803d;border:1px solid #86efac;cursor:' + statusCursor + '"' + statusClickAttr + '>✅ Оплачен</span>';
@@ -10318,16 +10404,16 @@ function loadCardDocuments(taskId) {
         var scanActionHtml = '';
         if (curStatus === 'signed' && d.file_url) {
           scanActionHtml = '<a href="' + escHtml(d.file_url) + '" target="_blank" class="badge b-green" style="font-size:.68rem;text-decoration:none;padding:2px 6px;margin-right:2px" title="Открыть скан подписанного документа">📎 Скан</a> ';
-        } else if (!isWorker) {
+        } else if (canEditDocMeta) {
           scanActionHtml = '<button type="button" class="btn btn-xs btn-ghost" style="padding:2px 6px;font-size:.72rem;color:#475569;border:1px dashed #cbd5e1;border-radius:4px;background:#fff;margin-right:2px" onclick="window.quickUploadTaskDocScan(\'' + escHtml(taskId) + '\', ' + d.id + ')" title="Прикрепить скан подписанного документа">📎 + Скан</button> ';
         }
 
         // Удаление доступно только для черновиков / сформированных документов (не для монтажника)
-        var canDelete = !isWorker && (curStatus === 'draft' || curStatus === 'generated' || (typeof S !== 'undefined' && S.user && S.user.role === 'admin'));
+        var canDelete = !isWorker && cardMobCan('docs_delete') && (curStatus === 'draft' || curStatus === 'generated' || (typeof S !== 'undefined' && S.user && S.user.role === 'admin'));
         var deleteBtnHtml = canDelete
           ? '<button type="button" class="btn btn-sm btn-ghost" style="color:var(--red);padding:2px 6px;font-size:.75rem" onclick="deleteCardDocument(\'' + escHtml(taskId) + '\', ' + d.id + ')" title="Удалить из реестра">🗑️</button>'
           : '';
-        var editBtnHtml = !isWorker
+        var editBtnHtml = canEditDocMeta
           ? '<button type="button" class="btn btn-sm btn-ghost" style="padding:2px 6px;font-size:.75rem" onclick="openEditTaskDocModal(\'' + escHtml(taskId) + '\', ' + d.id + ')" title="Редактировать статус / сумму / реквизиты">✏️</button> '
           : '';
 

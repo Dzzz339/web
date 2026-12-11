@@ -333,7 +333,9 @@
         '</div>' +
         '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;max-width:100%">' +
           '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid var(--border);padding:8px 14px;border-radius:8px;font-weight:600" onclick="go(\'sub_pricelists\')">📊 Прайсы субподряда →</button>' +
-          '<button type="button" class="btn btn-sm btn-primary" style="padding:8px 18px;font-weight:700;border-radius:8px" onclick="openSubContractModal()">+ Новый договор субподряда</button>' +
+          ((typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('subcontracts_dir_edit'))
+            ? '<button type="button" class="btn btn-sm btn-primary" style="padding:8px 18px;font-weight:700;border-radius:8px" onclick="openSubContractModal()">+ Новый договор субподряда</button>'
+            : '') +
         '</div>' +
       '</div>' +
 
@@ -502,6 +504,7 @@
                 '</div>';
               }
 
+              var canEditSub = typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('subcontracts_dir_edit');
               var isDraft = (st === 'created');
 
               // Кнопка DOCX - открывает во встроенном редакторе Stockeasy (Алексей: "открыть в редакторе!")
@@ -510,19 +513,19 @@
               '</button>';
 
               // Кнопка Редактировать / Просмотр
-              var editBtn = isDraft ?
+              var editBtn = (isDraft && canEditSub) ?
                 '<button type="button" class="btn btn-xs btn-ghost" style="border:1.5px solid var(--border);padding:5px 12px;border-radius:6px;font-weight:600;font-size:.78rem;color:var(--text)" onclick="openSubContractModal(' + c.id + ')">Редактировать</button>' :
                 '<button type="button" class="btn btn-xs btn-ghost" style="border:1.5px solid #e2e8f0;padding:5px 10px;border-radius:6px;font-weight:500;font-size:.78rem;color:var(--text-3);background:#f8fafc" onclick="openSubContractModal(' + c.id + ')" title="Договор передан/подписан. Доступен режим просмотра">👁️ Просмотр</button>';
 
               // Кнопка Удалить (активна ТОЛЬКО в статусе created / черновик)
-              var delBtn = isDraft ?
+              var delBtn = (isDraft && canEditSub) ?
                 '<button type="button" class="btn btn-xs btn-ghost" style="color:#ef4444;border:1.5px solid #fecaca;padding:5px 9px;border-radius:6px" onclick="deleteSubContract(' + c.id + ')" title="Удалить черновик договора">✕</button>' :
                 '';
 
               // Скан подписанного договора (Алексей: "эта кнопка должна быть в списке")
               var scanBtn = c.scan_url ?
                 '<a href="' + escHtml(c.scan_url) + '" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:4px;font-size:.72rem;color:#15803d;font-weight:700;text-decoration:none;background:#dcfce7;border:1px solid #86efac;padding:3px 8px;border-radius:6px" title="Открыть прикрепленный скан подписанного договора">📎 Скан (.pdf)</a>' :
-                '<button type="button" class="btn btn-xs btn-ghost" style="display:inline-flex;align-items:center;gap:4px;font-size:.72rem;color:#475569;font-weight:600;border:1px dashed #cbd5e1;padding:3px 8px;border-radius:6px;background:#fff" onclick="window.quickUploadSubContractScan(' + c.id + ')" title="Прикрепить скан подписанного договора">📎 + Скан</button>';
+                (canEditSub ? '<button type="button" class="btn btn-xs btn-ghost" style="display:inline-flex;align-items:center;gap:4px;font-size:.72rem;color:#475569;font-weight:600;border:1px dashed #cbd5e1;padding:3px 8px;border-radius:6px;background:#fff" onclick="window.quickUploadSubContractScan(' + c.id + ')" title="Прикрепить скан подписанного договора">📎 + Скан</button>' : '');
 
               return '<tr style="border-bottom:1px solid var(--border);transition:background .1s" onmouseover="this.style.background=\'#f9fafb\'" onmouseout="this.style.background=\'#fff\'">' +
                 '<td style="padding:14px 16px">' +
@@ -627,7 +630,9 @@
         '</div>' +
         '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
           '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid var(--border);padding:8px 14px;border-radius:8px;font-weight:600;display:inline-flex;align-items:center;gap:6px" onclick="go(\'sub_contracts\')">' + ICONS.contracts + ' Договоры субподряда →</button>' +
-          '<button type="button" class="btn btn-sm btn-primary" style="padding:8px 18px;font-weight:700;border-radius:8px" onclick="openSubPriceListModal()">+ Создать прайс-лист</button>' +
+          ((typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('subcontracts_dir_edit'))
+            ? '<button type="button" class="btn btn-sm btn-primary" style="padding:8px 18px;font-weight:700;border-radius:8px" onclick="openSubPriceListModal()">+ Создать прайс-лист</button>'
+            : '') +
         '</div>' +
       '</div>' +
 
@@ -770,9 +775,11 @@
                   '<td style="padding:12px 16px;text-align:right">' +
                     '<div style="display:flex;gap:6px;justify-content:flex-end;align-items:center">' +
                       '<button type="button" class="btn btn-xs btn-primary" style="padding:5px 10px;font-weight:600;border-radius:6px" onclick="openSubPriceListItemsModal(' + pl.id + ')">📋 Позиции</button>' +
-                      '<button type="button" class="btn btn-xs btn-ghost" style="border:1.5px solid var(--border);padding:5px 8px;border-radius:6px" onclick="openSubPriceListModal(' + pl.id + ')" title="Редактировать параметры прайса">⚙️</button>' +
-                      '<button type="button" class="btn btn-xs btn-ghost" style="border:1.5px solid #bfdbfe;color:#1d4ed8;padding:5px 8px;border-radius:6px" onclick="cloneSubPriceList(' + pl.id + ')" title="Клонировать прайс (создать копию для другого региона)">📄 Копия</button>' +
-                      '<button type="button" class="btn btn-xs btn-ghost" style="color:var(--red);border:1.5px solid #fecaca;padding:5px 8px;border-radius:6px" onclick="deleteSubPriceList(' + pl.id + ')" title="Удалить прайс">🗑️</button>' +
+                      ((typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('subcontracts_dir_edit')) ? (
+                        '<button type="button" class="btn btn-xs btn-ghost" style="border:1.5px solid var(--border);padding:5px 8px;border-radius:6px" onclick="openSubPriceListModal(' + pl.id + ')" title="Редактировать параметры прайса">⚙️</button>' +
+                        '<button type="button" class="btn btn-xs btn-ghost" style="border:1.5px solid #bfdbfe;color:#1d4ed8;padding:5px 8px;border-radius:6px" onclick="cloneSubPriceList(' + pl.id + ')" title="Клонировать прайс (создать копию для другого региона)">📄 Копия</button>' +
+                        '<button type="button" class="btn btn-xs btn-ghost" style="color:var(--red);border:1.5px solid #fecaca;padding:5px 8px;border-radius:6px" onclick="deleteSubPriceList(' + pl.id + ')" title="Удалить прайс">🗑️</button>'
+                      ) : '') +
                     '</div>' +
                   '</td>' +
                 '</tr>';
@@ -841,9 +848,11 @@
                 '</div>' +
                 '<div style="display:flex;gap:6px;align-items:center">' +
                   '<button type="button" class="btn btn-sm btn-primary" style="flex:1;padding:8px 10px;font-weight:600;border-radius:8px" onclick="openSubPriceListItemsModal(' + pl.id + ')">📋 Позиции (' + items.length + ')</button>' +
-                  '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid var(--border);padding:8px 10px;border-radius:8px" onclick="openSubPriceListModal(' + pl.id + ')">⚙️</button>' +
-                  '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid #bfdbfe;color:#1d4ed8;padding:8px 10px;border-radius:8px" title="Клонировать прайс" onclick="cloneSubPriceList(' + pl.id + ')">📄</button>' +
-                  '<button type="button" class="btn btn-sm btn-ghost" style="color:var(--red);border:1.5px solid #fecaca;padding:8px 10px;border-radius:8px" title="Удалить прайс" onclick="deleteSubPriceList(' + pl.id + ')">🗑️</button>' +
+                  ((typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('subcontracts_dir_edit')) ? (
+                    '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid var(--border);padding:8px 10px;border-radius:8px" onclick="openSubPriceListModal(' + pl.id + ')">⚙️</button>' +
+                    '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid #bfdbfe;color:#1d4ed8;padding:8px 10px;border-radius:8px" title="Клонировать прайс" onclick="cloneSubPriceList(' + pl.id + ')">📄</button>' +
+                    '<button type="button" class="btn btn-sm btn-ghost" style="color:var(--red);border:1.5px solid #fecaca;padding:8px 10px;border-radius:8px" title="Удалить прайс" onclick="deleteSubPriceList(' + pl.id + ')">🗑️</button>'
+                  ) : '') +
                 '</div>' +
               '</div>' +
             '</div>';
@@ -869,6 +878,7 @@
   };
 
   window.openSubPriceListModal = function(priceListId, copyFromId) {
+    if (typeof window.mobileRoleCan === 'function' && !window.mobileRoleCan('subcontracts_dir_edit')) return;
     var pl = priceListId ? (S.subPricelists || []).find(function(x){ return x.id === priceListId; }) : null;
     var srcPl = copyFromId ? (S.subPricelists || []).find(function(x){ return x.id === copyFromId; }) : null;
     var isEdit = Boolean(pl);
@@ -1109,11 +1119,13 @@
   };
 
   window.openSubContractModal = function(contractId) {
+    var canEditSub = typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('subcontracts_dir_edit');
     var c = contractId ? (S.subContracts || []).find(function(x){ return x.id === contractId; }) : null;
     var isEdit = Boolean(c);
+    if (!isEdit && !canEditSub) return;
     var curStatus = c ? (c.status || 'created') : 'created';
     var isCreated = (curStatus === 'created');
-    var isLocked = isEdit && !isCreated;
+    var isLocked = (isEdit && !isCreated) || !canEditSub;
 
     var statusNames = {
       created: '🟡 Создан (Черновик)',
@@ -1282,7 +1294,7 @@
               (isEdit ? (
                 '<div style="grid-column:1/-1">' +
                   '<label style="display:block;font-size:.78rem;font-weight:700;color:var(--text-2);margin-bottom:5px">Статус договора (Конвейер согласования)</label>' +
-                  '<select id="sc_status" style="width:100%;padding:9px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:.86rem;background:#fff;font-weight:600">' +
+                  '<select id="sc_status" ' + (canEditSub ? '' : 'disabled') + ' style="width:100%;padding:9px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:.86rem;background:#fff;font-weight:600">' +
                     '<option value="created" ' + (curStatus === 'created' ? 'selected' : '') + '>🟡 Создан (Черновик — доступно редактирование данных)</option>' +
                     '<option value="agreed" ' + (curStatus === 'agreed' ? 'selected' : '') + '>🔵 Согласован (Согласовано юристами/сторонами — редактирование закрывается)</option>' +
                     '<option value="sent" ' + (curStatus === 'sent' ? 'selected' : '') + '>🟣 Передан на подпись (Отправлен на подпись — редактирование запрещено)</option>' +
@@ -1306,8 +1318,10 @@
                     '</div>' +
                   '</div>'
                 ) : '') +
-                '<input type="file" id="sc_file_upload" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,.zip,.rar" style="font-size:.82rem;width:100%">' +
-                '<div style="font-size:.72rem;color:var(--text-3);margin-top:4px">При загрузке скана статус договора будет автоматически установлен в «🟢 Подписан»</div>' +
+                (canEditSub ? (
+                  '<input type="file" id="sc_file_upload" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,.zip,.rar" style="font-size:.82rem;width:100%">' +
+                  '<div style="font-size:.72rem;color:var(--text-3);margin-top:4px">При загрузке скана статус договора будет автоматически установлен в «🟢 Подписан»</div>'
+                ) : '') +
               '</div>' +
 
               // Опция создания привязанного прайс-листа (только для нового)
@@ -1334,10 +1348,12 @@
                 )) +
               '</div>' +
               '<div class="mob-modal-footer-actions" style="display:flex;gap:10px;align-items:center">' +
-                '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid var(--border);padding:8px 16px;border-radius:8px" onclick="var b=document.getElementById(\'_sub_contract_modal_backdrop\'); if(b) b.remove();">Отмена</button>' +
-                '<button type="submit" class="btn btn-sm btn-primary" style="padding:8px 18px;font-weight:700;border-radius:8px">' +
-                  (isLocked ? 'Сохранить статус' : 'Сохранить договор') +
-                '</button>' +
+                '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid var(--border);padding:8px 16px;border-radius:8px" onclick="var b=document.getElementById(\'_sub_contract_modal_backdrop\'); if(b) b.remove();">' + (canEditSub ? 'Отмена' : 'Закрыть') + '</button>' +
+                (canEditSub ? (
+                  '<button type="submit" class="btn btn-sm btn-primary" style="padding:8px 18px;font-weight:700;border-radius:8px">' +
+                    (isLocked ? 'Сохранить статус' : 'Сохранить договор') +
+                  '</button>'
+                ) : '') +
               '</div>' +
             '</div>' +
           '</form>' +
@@ -1594,31 +1610,35 @@
     var pl = (S.subPricelists || []).find(function(x){ return x.id === priceListId; });
     if (!pl) return;
 
+    var canEditSub = typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('subcontracts_dir_edit');
+    var disAttr = canEditSub ? '' : ' disabled';
     var items = pl.items || [];
 
     var rowsHtml = items.map(function(it, idx) {
       return '<tr class="sub-item-card-row" style="border-bottom:1px solid #f1f5f9;transition:background .1s" onmouseover="this.style.background=\'#f9fafb\'" onmouseout="this.style.background=\'#fff\'">' +
         '<td class="si-cell si-cell-num" data-label="#" style="padding:8px 10px;font-size:.76rem;color:var(--text-3);font-family:monospace">' + (idx + 1) + '</td>' +
         '<td class="si-cell si-cell-name" data-label="Наименование" style="padding:8px 10px">' +
-          '<input type="text" id="it_name_' + it.id + '" value="' + escHtml(it.work_name) + '" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.84rem;background:#fff">' +
+          '<input type="text" id="it_name_' + it.id + '" value="' + escHtml(it.work_name) + '"' + disAttr + ' style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.84rem;background:#fff">' +
         '</td>' +
         '<td class="si-cell si-cell-unit" data-label="Ед." style="padding:8px 10px;width:75px">' +
-          '<input type="text" id="it_unit_' + it.id + '" value="' + escHtml(it.unit || 'шт') + '" style="width:100%;padding:6px 8px;border:1.5px solid var(--border);border-radius:6px;font-size:.84rem;text-align:center;background:#fff">' +
+          '<input type="text" id="it_unit_' + it.id + '" value="' + escHtml(it.unit || 'шт') + '"' + disAttr + ' style="width:100%;padding:6px 8px;border:1.5px solid var(--border);border-radius:6px;font-size:.84rem;text-align:center;background:#fff">' +
         '</td>' +
         '<td class="si-cell si-cell-t1" data-label="Тариф 1 (₽)" style="padding:8px 10px;width:105px">' +
-          '<input type="number" id="it_t1_' + it.id + '" value="' + (it.price_tier_1 || 0) + '" style="width:100%;padding:6px 10px;border:1.5px solid #93c5fd;border-radius:6px;font-size:.85rem;font-weight:700;text-align:right;background:#eff6ff">' +
+          '<input type="number" id="it_t1_' + it.id + '" value="' + (it.price_tier_1 || 0) + '"' + disAttr + ' style="width:100%;padding:6px 10px;border:1.5px solid #93c5fd;border-radius:6px;font-size:.85rem;font-weight:700;text-align:right;background:#eff6ff">' +
         '</td>' +
         '<td class="si-cell si-cell-t2" data-label="Тариф 2 (₽)" style="padding:8px 10px;width:105px">' +
-          '<input type="number" id="it_t2_' + it.id + '" value="' + (it.price_tier_2 || 0) + '" style="width:100%;padding:6px 10px;border:1.5px solid #86efac;border-radius:6px;font-size:.85rem;font-weight:700;text-align:right;background:#f0fdf4;color:#15803d">' +
+          '<input type="number" id="it_t2_' + it.id + '" value="' + (it.price_tier_2 || 0) + '"' + disAttr + ' style="width:100%;padding:6px 10px;border:1.5px solid #86efac;border-radius:6px;font-size:.85rem;font-weight:700;text-align:right;background:#f0fdf4;color:#15803d">' +
         '</td>' +
         '<td class="si-cell si-cell-th" data-label="Порог" style="padding:8px 10px;width:65px">' +
-          '<input type="number" id="it_th_' + it.id + '" value="' + (it.tier_threshold || 1) + '" style="width:100%;padding:6px 8px;border:1.5px solid var(--border);border-radius:6px;font-size:.84rem;text-align:center;background:#fff">' +
+          '<input type="number" id="it_th_' + it.id + '" value="' + (it.tier_threshold || 1) + '"' + disAttr + ' style="width:100%;padding:6px 8px;border:1.5px solid var(--border);border-radius:6px;font-size:.84rem;text-align:center;background:#fff">' +
         '</td>' +
         '<td class="si-cell si-cell-actions" data-label="Действия" style="padding:8px 10px;text-align:right;width:85px">' +
-          '<div style="display:flex;gap:6px;justify-content:flex-end">' +
-            '<button type="button" class="btn btn-xs btn-primary" style="padding:6px 9px;border-radius:6px" title="Сохранить позицию" onclick="saveSubPriceListItem(' + pl.id + ', ' + it.id + ')">💾</button>' +
-            '<button type="button" class="btn btn-xs btn-ghost" style="color:#ef4444;border:1.5px solid #fecaca;padding:6px 8px;border-radius:6px" title="Удалить" onclick="deleteSubPriceListItem(' + pl.id + ', ' + it.id + ')">✕</button>' +
-          '</div>' +
+          (canEditSub ? (
+            '<div style="display:flex;gap:6px;justify-content:flex-end">' +
+              '<button type="button" class="btn btn-xs btn-primary" style="padding:6px 9px;border-radius:6px" title="Сохранить позицию" onclick="saveSubPriceListItem(' + pl.id + ', ' + it.id + ')">💾</button>' +
+              '<button type="button" class="btn btn-xs btn-ghost" style="color:#ef4444;border:1.5px solid #fecaca;padding:6px 8px;border-radius:6px" title="Удалить" onclick="deleteSubPriceListItem(' + pl.id + ', ' + it.id + ')">✕</button>' +
+            '</div>'
+          ) : '') +
         '</td>' +
       '</tr>';
     }).join('');
@@ -1637,6 +1657,7 @@
 
         '<div class="modal-body" style="padding:16px 20px;overflow-y:auto;flex:1;display:flex;flex-direction:column">' +
           // Форма быстрого добавления позиции
+          (canEditSub ? (
           '<div class="sub-items-add-form" style="background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-bottom:14px;display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">' +
             '<div style="flex:2;min-width:200px">' +
               '<label style="display:block;font-size:.74rem;font-weight:700;color:var(--text-2);margin-bottom:4px">Новая работа / услуга</label>' +
@@ -1659,7 +1680,8 @@
               '<input type="number" id="new_it_th" value="3" style="width:100%;padding:8px 8px;border:1.5px solid var(--border);border-radius:6px;font-size:.84rem;text-align:center;background:#fff">' +
             '</div>' +
             '<button type="button" class="btn btn-sm btn-primary" style="padding:8px 14px;font-weight:700;border-radius:6px" onclick="addNewPriceListItem(' + pl.id + ')">+ Добавить позицию</button>' +
-          '</div>' +
+          '</div>'
+          ) : '') +
 
           // Скроллируемая таблица
           '<div class="sub-items-table-wrap" style="flex:1;overflow-y:auto;border:1.5px solid var(--border);border-radius:10px;background:#fff">' +
@@ -2068,12 +2090,14 @@
           '</div>' +
         '</div>' +
         '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
-          (!isWorkerRole(S.user && S.user.role)
+          (!isWorkerRole(S.user && S.user.role) && (typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('subcontracts_dir_edit'))
             ? '<input type="file" id="_input_upload_customer_tariffs_xlsx" accept=".xlsx,.xls" style="display:none">' +
               '<button type="button" id="_btn_upload_customer_tariffs_xlsx" class="btn btn-sm btn-ghost" style="border:1.5px solid var(--border);padding:8px 14px;border-radius:8px;font-weight:700">📥 Загрузить прайс (.xlsx)</button>'
             : '') +
           '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid var(--border);padding:8px 14px;border-radius:8px;font-weight:600;display:inline-flex;align-items:center;gap:6px" onclick="openQuickAuditModal()"><span class="btn-svg-icon" style="margin-right:0">' + ICONS.search + '</span> Экспресс-аудит цены</button>' +
-          '<button type="button" class="btn btn-sm btn-primary" style="padding:8px 18px;font-weight:700;border-radius:8px" onclick="openGenerateSubPriceFromSberModal(\'' + escHtml(curRegion) + '\')">✨ Сформировать прайс субподряда</button>' +
+          ((typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('subcontracts_dir_edit'))
+            ? '<button type="button" class="btn btn-sm btn-primary" style="padding:8px 18px;font-weight:700;border-radius:8px" onclick="openGenerateSubPriceFromSberModal(\'' + escHtml(curRegion) + '\')">✨ Сформировать прайс субподряда</button>'
+            : '') +
         '</div>' +
       '</div>' +
 

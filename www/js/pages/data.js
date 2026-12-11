@@ -43,6 +43,9 @@ function pageData() {
     }, 80);
   }
 
+  var canMobExcelImport = (typeof window.mobileRoleCan !== 'function') || window.mobileRoleCan('data_excel_import');
+  var canMobTaskCreate = (typeof window.mobileRoleCan !== 'function') || window.mobileRoleCan('task_create');
+
   return '<h1 class="page-title">Данные и интеграции</h1>' +
     curBanner +
     '<div style="display:grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start;">' +
@@ -50,21 +53,23 @@ function pageData() {
       // ЛЕВАЯ КОЛОНКА: СЦЕНАРИИ 1 И 2
       '<div style="display:flex; flex-direction:column; gap:1.5rem">' +
 
-        // СЦЕНАРИЙ 1: УНИВЕРСАЛЬНАЯ ЗАГРУЗКА РЕЕСТРОВ И ТАБЛИЦ
-        '<div class="card p">' +
-          '<div class="fw7 mb" style="font-size:1.05rem; display:flex; align-items:center; justify-content:space-between">' +
-            '<span>📊 Сценарий 1: Загрузка реестров и таблиц</span>' +
-            '<span class="badge b-blue" style="font-size:.7rem">.xlsx / .xls / .docx</span>' +
-          '</div>' +
-          '<p class="t2 mb" style="font-size:.82rem">Универсальный импорт: сводные таблицы заявок Заказчиков, списки специалистов (монтажники с паспортами) и реестры доверенностей.</p>' +
-          '<div class="upload-zone" id="uzone" onclick="document.getElementById(\'ufile\').click()" style="cursor:pointer">' +
-            '<input type="file" id="ufile" accept=".xlsx,.xls,.docx">' +
-            '<div style="font-size:2.2rem;margin-bottom:.4rem">📂</div>' +
-            '<div class="fw6">Нажмите или перетащите файл реестра</div>' +
-            '<div class="t3" style="font-size:.75rem;margin-top:4px">Сводные таблицы .xlsx, специалисты .docx / .xlsx, доверенности .xlsx</div>' +
-          '</div>' +
-          '<div id="ustatus" style="margin-top:1rem"></div>' +
-        '</div>' +
+        (canMobExcelImport ? (
+          // СЦЕНАРИЙ 1: УНИВЕРСАЛЬНАЯ ЗАГРУЗКА РЕЕСТРОВ И ТАБЛИЦ
+          '<div class="card p">' +
+            '<div class="fw7 mb" style="font-size:1.05rem; display:flex; align-items:center; justify-content:space-between">' +
+              '<span>📊 Сценарий 1: Загрузка реестров и таблиц</span>' +
+              '<span class="badge b-blue" style="font-size:.7rem">.xlsx / .xls / .docx</span>' +
+            '</div>' +
+            '<p class="t2 mb" style="font-size:.82rem">Универсальный импорт: сводные таблицы заявок Заказчиков, списки специалистов (монтажники с паспортами) и реестры доверенностей.</p>' +
+            '<div class="upload-zone" id="uzone" onclick="document.getElementById(\'ufile\').click()" style="cursor:pointer">' +
+              '<input type="file" id="ufile" accept=".xlsx,.xls,.docx">' +
+              '<div style="font-size:2.2rem;margin-bottom:.4rem">📂</div>' +
+              '<div class="fw6">Нажмите или перетащите файл реестра</div>' +
+              '<div class="t3" style="font-size:.75rem;margin-top:4px">Сводные таблицы .xlsx, специалисты .docx / .xlsx, доверенности .xlsx</div>' +
+            '</div>' +
+            '<div id="ustatus" style="margin-top:1rem"></div>' +
+          '</div>'
+        ) : '') +
 
         // СЦЕНАРИЙ 2: РОБОТ / API ИНТЕГРАЦИЯ
         '<div class="card p" style="background:#fafafa; border:1px dashed var(--border)">' +
@@ -224,9 +229,11 @@ function pageData() {
           '<textarea id="nt_comment" placeholder="Комментарий" style="resize:vertical; min-height:60px"></textarea>' +
         '</div>' +
 
-        '<div style="text-align:right; margin-top:1rem">' +
-          '<button class="btn" onclick="createSingleTask()" style="width:100%; justify-content:center">+ Создать заявку</button>' +
-        '</div>' +
+        (canMobTaskCreate ? (
+          '<div style="text-align:right; margin-top:1rem">' +
+            '<button class="btn" onclick="createSingleTask()" style="width:100%; justify-content:center">+ Создать заявку</button>' +
+          '</div>'
+        ) : '') +
       '</div>' +
 
     '</div>';

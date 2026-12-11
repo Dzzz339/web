@@ -295,12 +295,16 @@ function pageContracts() {
           </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap">
-          <button class="btn btn-sm btn-ghost" onclick="triggerContractsImport()" title="Импортировать или обновить реестр из Excel файла">
-            📥 Импорт реестра
-          </button>
-          <button class="btn btn-sm" onclick="openContractForm()" title="Создать новый контракт вручную">
-            + Новый контракт
-          </button>
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contracts_delete_import')) ? `
+            <button class="btn btn-sm btn-ghost" onclick="triggerContractsImport()" title="Импортировать или обновить реестр из Excel файла">
+              📥 Импорт реестра
+            </button>
+          ` : ''}
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contracts_edit')) ? `
+            <button class="btn btn-sm" onclick="openContractForm()" title="Создать новый контракт вручную">
+              + Новый контракт
+            </button>
+          ` : ''}
         </div>
       </div>
 
@@ -1366,7 +1370,7 @@ function openContractModal(id, activeTab) {
 
         <!-- КНОПКИ УПРАВЛЕНИЯ СТРОГО В ПРАВОМ ВЕРХНЕМ УГЛУ ОКНА -->
         <div style="position:absolute; top:18px; right:20px; display:flex; align-items:center; gap:8px; z-index:10">
-          <button class="btn btn-sm btn-ghost" onclick="openContractForm(${c.id})" title="Редактировать параметры договора" style="font-size:.78rem; border:1px solid var(--border)">✏️ Изменить</button>
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contracts_edit')) ? `<button class="btn btn-sm btn-ghost" onclick="openContractForm(${c.id})" title="Редактировать параметры договора" style="font-size:.78rem; border:1px solid var(--border)">✏️ Изменить</button>` : ''}
           <div class="win-ctrls-wrap" style="display:inline-flex; align-items:center; gap:4px">
             <button type="button" class="win-ctrl-btn" onclick="var m=document.getElementById('contract_detail_modal'); if(m&&m._minimizeToDock) m._minimizeToDock(); else closeContractModal();" title="Свернуть окно в панель задач (внизу)">—</button>
             <button type="button" class="win-ctrl-btn" onclick="document.getElementById('contract_detail_modal').classList.toggle('modal-maximized')" title="Развернуть / Восстановить размер">▢</button>
@@ -1570,15 +1574,17 @@ function renderContractTabMain(c, dDate, dEnd) {
           ${c.zakupki_url ? `<a href="${escHtml(c.zakupki_url)}" target="_blank" class="btn btn-sm btn-ghost" style="border:1px solid var(--border)">🔗 Закупки / ЭТП</a>` : ''}
           ${c.cloud_url ? `
             <a href="${escHtml(c.cloud_url)}" target="_blank" class="btn btn-sm" style="border:1.5px solid #93c5fd; background:#eff6ff; color:#1d4ed8; font-weight:600; display:inline-flex; align-items:center; gap:5px" title="Открыть веб-папку Seafile в браузере">☁️ Папка Seafile</a>
-            <button class="btn btn-xs btn-ghost" onclick="openAddContractMaterialsModal(${c.id})" title="Изменить ссылку на Seafile" style="border:1px solid var(--border)">✏️</button>
+            ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contracts_edit')) ? `<button class="btn btn-xs btn-ghost" onclick="openAddContractMaterialsModal(${c.id})" title="Изменить ссылку на Seafile" style="border:1px solid var(--border)">✏️</button>` : ''}
           ` : ''}
-          <button class="btn btn-sm" onclick="openAddContractMaterialsModal(${c.id})" style="background:#2563eb; color:#fff; display:inline-flex; align-items:center; gap:6px; font-weight:700; box-shadow:0 1px 3px rgba(37,99,235,0.3)" title="Добавить материалы: выбрать в Проводнике (ПК / Seafile) или указать ссылку в Браузере">
-            ➕ Добавить материалы
-          </button>
-          <button class="btn btn-sm btn-ghost" onclick="triggerContractAttachmentUpload(${c.id})" style="border:1px solid var(--border); color:var(--text); display:inline-flex; align-items:center; gap:5px; font-weight:500" title="Быстрый выбор файлов с компьютера через Проводник">
-            📁 Проводник
-          </button>
-          <input type="file" id="contract_attachment_input_${c.id}" multiple style="display:none" onchange="handleContractAttachmentUpload(${c.id}, this)">
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contracts_edit')) ? `
+            <button class="btn btn-sm" onclick="openAddContractMaterialsModal(${c.id})" style="background:#2563eb; color:#fff; display:inline-flex; align-items:center; gap:6px; font-weight:700; box-shadow:0 1px 3px rgba(37,99,235,0.3)" title="Добавить материалы: выбрать в Проводнике (ПК / Seafile) или указать ссылку в Браузере">
+              ➕ Добавить материалы
+            </button>
+            <button class="btn btn-sm btn-ghost" onclick="triggerContractAttachmentUpload(${c.id})" style="border:1px solid var(--border); color:var(--text); display:inline-flex; align-items:center; gap:5px; font-weight:500" title="Быстрый выбор файлов с компьютера через Проводник">
+              📁 Проводник
+            </button>
+            <input type="file" id="contract_attachment_input_${c.id}" multiple style="display:none" onchange="handleContractAttachmentUpload(${c.id}, this)">
+          ` : ''}
         </div>
       </div>
 
@@ -1645,7 +1651,7 @@ function renderContractTabTerms(c) {
     <div class="card p" style="margin-top:16px">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px">
         <div style="font-size:.85rem; font-weight:700">Текст и особые условия договора</div>
-        <button class="btn btn-sm btn-ghost" onclick="toggleEditTermsText(${c.id})" id="btn_edit_terms">✏️ Редактировать текст</button>
+        ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contracts_edit')) ? `<button class="btn btn-sm btn-ghost" onclick="toggleEditTermsText(${c.id})" id="btn_edit_terms">✏️ Редактировать текст</button>` : ''}
       </div>
       <div id="terms_display_box" style="background:#fafafa; border:1px solid var(--border); border-radius:8px; padding:12px; font-size:.85rem; line-height:1.5; white-space:pre-wrap; min-height:70px; color:var(--text)">
         ${escHtml(c.terms_text || 'Особые условия договора не внесены. Нажмите «Редактировать текст», чтобы вписать гарантии, штрафы, условия сдачи или спецификацию.')}
@@ -1701,14 +1707,18 @@ function renderContractTabLots(c, lots) {
 
 function renderContractTabAgreements(c, agreements) {
   agreements = agreements || [];
+  var canEditC = typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contracts_edit');
+  var canCreateTask = typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('task_create');
   if (!agreements.length) {
     return `
       <div class="card p" style="text-align:center; padding:3rem; color:var(--text-3)">
         <div style="font-size:2.5rem; margin-bottom:10px">📑</div>
         <div style="font-weight:700; font-size:1.05rem; color:var(--text)">Нет дополнительных соглашений</div>
-        <div style="margin-top:12px">
-          <button class="btn btn-sm btn-outline" onclick="openAddAgreementModal(${c.id})">+ Добавить соглашение</button>
-        </div>
+        ${canEditC ? `
+          <div style="margin-top:12px">
+            <button class="btn btn-sm btn-outline" onclick="openAddAgreementModal(${c.id})">+ Добавить соглашение</button>
+          </div>
+        ` : ''}
       </div>
     `;
   }
@@ -1741,7 +1751,7 @@ function renderContractTabAgreements(c, agreements) {
         <td style="padding:10px 12px">
           <div style="display:flex; align-items:center; gap:6px">
             ${priceDisplay}
-            <button class="btn btn-xs btn-ghost" onclick="openEditAgreementModal(${c.id}, ${ag.id})" style="padding:1px 5px; font-size:.7rem; border:1px solid var(--border)" title="Изменить региональную цену / тариф">✏️</button>
+            ${canEditC ? `<button class="btn btn-xs btn-ghost" onclick="openEditAgreementModal(${c.id}, ${ag.id})" style="padding:1px 5px; font-size:.7rem; border:1px solid var(--border)" title="Изменить региональную цену / тариф">✏️</button>` : ''}
           </div>
         </td>
         <td style="padding:10px 12px">${amountDisplay}</td>
@@ -1750,8 +1760,8 @@ function renderContractTabAgreements(c, agreements) {
         </td>
         <td style="padding:10px 12px; text-align:right">
           <div style="display:inline-flex; gap:6px">
-            <button class="btn btn-sm btn-ghost" onclick="openEditAgreementModal(${c.id}, ${ag.id})" style="font-size:.75rem; border:1px solid var(--border)">✏️ Настроить</button>
-            <button class="btn btn-sm" onclick="closeContractModal(); openCreateTaskForContractModal(${c.id}, ${ag.id})" style="font-size:.75rem; background:#2563eb; color:#fff; font-weight:600">➕ Заявка</button>
+            ${canEditC ? `<button class="btn btn-sm btn-ghost" onclick="openEditAgreementModal(${c.id}, ${ag.id})" style="font-size:.75rem; border:1px solid var(--border)">✏️ Настроить</button>` : ''}
+            ${canCreateTask ? `<button class="btn btn-sm" onclick="closeContractModal(); openCreateTaskForContractModal(${c.id}, ${ag.id})" style="font-size:.75rem; background:#2563eb; color:#fff; font-weight:600">➕ Заявка</button>` : ''}
           </div>
         </td>
       </tr>
@@ -1768,9 +1778,11 @@ function renderContractTabAgreements(c, agreements) {
           Каждое ДС закрепляет отдельный филиал/город, внешний номер договора Заказчика и региональную стоимость работ
         </div>
       </div>
-      <div>
-        <button class="btn btn-sm btn-outline" onclick="openAddAgreementModal(${c.id})">+ Добавить соглашение</button>
-      </div>
+      ${canEditC ? `
+        <div>
+          <button class="btn btn-sm btn-outline" onclick="openAddAgreementModal(${c.id})">+ Добавить соглашение</button>
+        </div>
+      ` : ''}
     </div>
 
     <!-- ИНТЕРАКТИВНАЯ КАРТА ВСЕХ РЕГИОНОВ И ТОЧЕК ИЗ ДС -->
@@ -1911,7 +1923,7 @@ function renderContractAgreementsSubTable(c) {
         <td style="padding:8px 10px; font-size:.82rem; white-space:nowrap">
           <div style="display:flex; align-items:center; gap:6px">
             ${priceDisplay}
-            <button class="btn btn-xs btn-ghost" onclick="openEditAgreementModal(${c.id}, ${ag.id})" style="padding:1px 5px; font-size:.7rem; border:1px solid var(--border)" title="Изменить региональную цену / тариф">✏️</button>
+            ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contracts_edit')) ? `<button class="btn btn-xs btn-ghost" onclick="openEditAgreementModal(${c.id}, ${ag.id})" style="padding:1px 5px; font-size:.7rem; border:1px solid var(--border)" title="Изменить региональную цену / тариф">✏️</button>` : ''}
           </div>
         </td>
         <td style="padding:8px 10px; font-size:.80rem; white-space:nowrap">${amountDisplay}</td>
@@ -1921,12 +1933,16 @@ function renderContractAgreementsSubTable(c) {
         </td>
         <td style="padding:8px 10px; text-align:right; white-space:nowrap">
           <div style="display:inline-flex; gap:5px; align-items:center">
-            <button class="btn btn-xs btn-ghost" onclick="openEditAgreementModal(${c.id}, ${ag.id})" style="font-size:.72rem; padding:2px 7px; border:1px solid var(--border)">
-              ✏️ Настроить
-            </button>
-            <button class="btn btn-xs" onclick="openCreateTaskForContractModal(${c.id}, ${ag.id})" style="font-size:.72rem; padding:2px 7px; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; font-weight:600">
-              ➕ Заявка
-            </button>
+            ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contracts_edit')) ? `
+              <button class="btn btn-xs btn-ghost" onclick="openEditAgreementModal(${c.id}, ${ag.id})" style="font-size:.72rem; padding:2px 7px; border:1px solid var(--border)">
+                ✏️ Настроить
+              </button>
+            ` : ''}
+            ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('task_create')) ? `
+              <button class="btn btn-xs" onclick="openCreateTaskForContractModal(${c.id}, ${ag.id})" style="font-size:.72rem; padding:2px 7px; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; font-weight:600">
+                ➕ Заявка
+              </button>
+            ` : ''}
           </div>
         </td>
       </tr>
@@ -1945,9 +1961,11 @@ function renderContractAgreementsSubTable(c) {
           <input type="text" placeholder="🔍 Фильтр по региону / номеру..." 
                  oninput="filterContractAgreementsSubrow(${c.id}, this.value)" 
                  style="padding:4px 8px; font-size:.78rem; border:1px solid var(--border); border-radius:6px; width:220px; background:#f8fafc">
-          <button class="btn btn-xs btn-ghost" onclick="openAddAgreementModal(${c.id})" style="border:1px dashed var(--border); font-size:.75rem; font-weight:600">
-            + Добавить ДС
-          </button>
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contracts_edit')) ? `
+            <button class="btn btn-xs btn-ghost" onclick="openAddAgreementModal(${c.id})" style="border:1px dashed var(--border); font-size:.75rem; font-weight:600">
+              + Добавить ДС
+            </button>
+          ` : ''}
         </div>
       </div>
 
@@ -1976,6 +1994,7 @@ function renderContractAgreementsSubTable(c) {
 }
 
 function openEditAgreementModal(contractId, agreementId) {
+  if (typeof window.mobileRoleCan === 'function' && !window.mobileRoleCan('contracts_edit')) return;
   var c = (S.contracts || []).find(function(x) { return String(x.id) === String(contractId); }) || window._activeContract;
   if (!c || !c.agreements) return;
   var ag = c.agreements.find(function(x) { return String(x.id) === String(agreementId); });
@@ -2114,6 +2133,7 @@ function closeAgreementModal() {
 }
 
 function openAddAgreementModal(contractId) {
+  if (typeof window.mobileRoleCan === 'function' && !window.mobileRoleCan('contracts_edit')) return;
   var c = (S.contracts || []).find(function(x) { return String(x.id) === String(contractId); }) || window._activeContract;
   if (!c) return;
 
@@ -2272,15 +2292,19 @@ function renderContractTabTasks(c, tasks) {
         <button class="btn btn-sm btn-outline" onclick="closeContractModal(); viewContractTasks(${c.id}, '${escHtml(c.internal_number || '')}')" style="display:inline-flex; align-items:center; gap:5px; font-weight:600" title="Перейти в полноэкранный реестр заявок с фильтром по этому договору">
           🔍 В реестр заявок
         </button>
-        <button class="btn btn-sm btn-outline" onclick="openLinkTaskToContractModal(${c.id})" style="display:inline-flex; align-items:center; gap:5px; font-weight:600" title="Выбрать и привязать существующую в системе заявку к этому договору">
-          🔗 Привязать заявку
-        </button>
-        <button class="btn btn-sm btn-outline" onclick="goToScenario3WithContract(${c.id})" title="Создать через Сценарий 3 с загрузкой PDF или схемы" style="display:inline-flex; align-items:center; gap:5px">
-          ✨ Создать через ИИ / PDF
-        </button>
-        <button class="btn btn-sm" onclick="openCreateTaskForContractModal(${c.id})" style="background:var(--blue); color:#fff; display:inline-flex; align-items:center; gap:5px; font-weight:600">
-          ➕ Создать заявку по договору
-        </button>
+        ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contracts_edit')) ? `
+          <button class="btn btn-sm btn-outline" onclick="openLinkTaskToContractModal(${c.id})" style="display:inline-flex; align-items:center; gap:5px; font-weight:600" title="Выбрать и привязать существующую в системе заявку к этому договору">
+            🔗 Привязать заявку
+          </button>
+        ` : ''}
+        ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('task_create')) ? `
+          <button class="btn btn-sm btn-outline" onclick="goToScenario3WithContract(${c.id})" title="Создать через Сценарий 3 с загрузкой PDF или схемы" style="display:inline-flex; align-items:center; gap:5px">
+            ✨ Создать через ИИ / PDF
+          </button>
+          <button class="btn btn-sm" onclick="openCreateTaskForContractModal(${c.id})" style="background:var(--blue); color:#fff; display:inline-flex; align-items:center; gap:5px; font-weight:600">
+            ➕ Создать заявку по договору
+          </button>
+        ` : ''}
       </div>
     </div>
   `;
@@ -2295,12 +2319,16 @@ function renderContractTabTasks(c, tasks) {
           Вы можете привязать уже заведенную ранее заявку или создать новую — основные реквизиты договора заполнятся автоматически.
         </div>
         <div style="margin-top:16px; display:flex; gap:10px; justify-content:center; flex-wrap:wrap">
-          <button class="btn btn-outline" onclick="openLinkTaskToContractModal(${c.id})" style="display:inline-flex; align-items:center; gap:6px; font-weight:600">
-            🔗 Привязать существующую заявку
-          </button>
-          <button class="btn" onclick="openCreateTaskForContractModal(${c.id})" style="background:var(--blue); color:#fff; display:inline-flex; align-items:center; gap:6px; font-weight:600">
-            ➕ Создать первую заявку
-          </button>
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contracts_edit')) ? `
+            <button class="btn btn-outline" onclick="openLinkTaskToContractModal(${c.id})" style="display:inline-flex; align-items:center; gap:6px; font-weight:600">
+              🔗 Привязать существующую заявку
+            </button>
+          ` : ''}
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('task_create')) ? `
+            <button class="btn" onclick="openCreateTaskForContractModal(${c.id})" style="background:var(--blue); color:#fff; display:inline-flex; align-items:center; gap:6px; font-weight:600">
+              ➕ Создать первую заявку
+            </button>
+          ` : ''}
         </div>
       </div>
     `;
@@ -2332,9 +2360,11 @@ function renderContractTabTasks(c, tasks) {
         <td style="padding:10px 12px">${stBadge(t.status)}</td>
         <td style="padding:10px 12px; font-weight:700; text-align:right">${fmtMoney(t.amount)}</td>
         <td style="padding:8px 10px; text-align:center" onclick="event.stopPropagation()">
-          <button class="btn btn-xs btn-ghost" title="Отвязать заявку от договора" onclick="unlinkTaskFromContractPrompt('${escHtml(t.id)}', ${c.id})" style="color:var(--text-3); font-size:.85rem; padding:2px 6px">
-            ✕
-          </button>
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contracts_edit')) ? `
+            <button class="btn btn-xs btn-ghost" title="Отвязать заявку от договора" onclick="unlinkTaskFromContractPrompt('${escHtml(t.id)}', ${c.id})" style="color:var(--text-3); font-size:.85rem; padding:2px 6px">
+              ✕
+            </button>
+          ` : ''}
         </td>
       </tr>
     `;
@@ -2698,6 +2728,7 @@ function promptCloudUrl(id) {
  * Форма добавления / редактирования договора
  */
 function openContractForm(id) {
+  if (typeof window.mobileRoleCan === 'function' && !window.mobileRoleCan('contracts_edit')) return;
   if (id && typeof window.savePageScroll === 'function') window.savePageScroll('contract_row_' + id);
   var modalBackdrop = document.getElementById('contract_form_modal_backdrop');
   var modalEl = document.getElementById('contract_form_modal');
@@ -3371,12 +3402,11 @@ function buildAgreementPopupHtml(c, ag) {
       <div style="font-size:.78rem; color:#475569; margin-bottom:8px">
         📋 Заявок: <b>${tasksCount}</b>
       </div>
+      ${((typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('task_create')) || (typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contracts_edit'))) ? `
       <div style="display:flex; gap:6px; border-top:1px solid #e2e8f0; padding-top:6px">
-        <button type="button" class="btn btn-xs" style="background:#2563eb; color:#fff; font-size:.72rem; padding:3px 8px; border:none; border-radius:4px; cursor:pointer; font-weight:600" 
-                onclick="closeContractModal(); openCreateTaskForContractModal(${c.id}, ${ag.id})">+ Заявка</button>
-        <button type="button" class="btn btn-xs" style="background:#f8fafc; color:#1e293b; font-size:.72rem; padding:3px 8px; border:1px solid #cbd5e1; border-radius:4px; cursor:pointer" 
-                onclick="openEditAgreementModal(${c.id}, ${ag.id})">✏️ Изменить</button>
-      </div>
+        ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('task_create')) ? `<button type="button" class="btn btn-xs" style="background:#2563eb; color:#fff; font-size:.72rem; padding:3px 8px; border:none; border-radius:4px; cursor:pointer; font-weight:600" onclick="closeContractModal(); openCreateTaskForContractModal(${c.id}, ${ag.id})">+ Заявка</button>` : ''}
+        ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contracts_edit')) ? `<button type="button" class="btn btn-xs" style="background:#f8fafc; color:#1e293b; font-size:.72rem; padding:3px 8px; border:1px solid #cbd5e1; border-radius:4px; cursor:pointer" onclick="openEditAgreementModal(${c.id}, ${ag.id})">✏️ Изменить</button>` : ''}
+      </div>` : ''}
     </div>
   `;
 }
@@ -4813,9 +4843,11 @@ function renderContractPaymentsSection(c) {
             Оплачено ${paidPercent}%
           </span>
         </div>
-        <button class="btn btn-sm btn-outline" onclick="openAddContractPaymentModal(${c.id})" style="font-size:.8rem; font-weight:600">
-          + Добавить платеж
-        </button>
+        ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contracts_edit')) ? `
+          <button class="btn btn-sm btn-outline" onclick="openAddContractPaymentModal(${c.id})" style="font-size:.8rem; font-weight:600">
+            + Добавить платеж
+          </button>
+        ` : ''}
       </div>
 
       <!-- СВОДНЫЕ ЦИФРЫ ОПЛАТЫ -->
@@ -5078,9 +5110,11 @@ function renderContractPenaltiesSection(c) {
             <span style="font-size:.9rem; font-weight:700; color:#b91c1c">${fmtMoney(amt)}</span>
           ` : ''}
         </div>
-        <button class="btn btn-sm btn-ghost" onclick="openContractPenaltiesModal(${c.id})" style="border:1px solid var(--border); font-size:.8rem; font-weight:600">
-          ✏️ Редактировать штрафы
-        </button>
+        ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contracts_edit')) ? `
+          <button class="btn btn-sm btn-ghost" onclick="openContractPenaltiesModal(${c.id})" style="border:1px solid var(--border); font-size:.8rem; font-weight:600">
+            ✏️ Редактировать штрафы
+          </button>
+        ` : ''}
       </div>
 
       ${hasPenalties ? `
@@ -5853,10 +5887,12 @@ function openLinkTaskToContractModal(contractId) {
 
     <!-- ФУТЕР -->
     <div style="padding:12px 24px; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; background:#fff">
-      <div style="font-size:.78rem; color:var(--text-3)">
-        Не нашли нужную заявку? Вы можете
-        <button class="btn-link" onclick="closeLinkTaskToContractModal(); openCreateTaskForContractModal(${c.id})" style="font-weight:600; color:var(--blue); font-size:.78rem">создать новую заявку по договору</button>
-      </div>
+      ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('task_create')) ? `
+        <div style="font-size:.78rem; color:var(--text-3)">
+          Не нашли нужную заявку? Вы можете
+          <button class="btn-link" onclick="closeLinkTaskToContractModal(); openCreateTaskForContractModal(${c.id})" style="font-weight:600; color:var(--blue); font-size:.78rem">создать новую заявку по договору</button>
+        </div>
+      ` : '<div></div>'}
       <button class="btn btn-ghost" onclick="closeLinkTaskToContractModal()">Закрыть</button>
     </div>
   `;
@@ -5917,11 +5953,13 @@ function renderLinkTaskModalList(c, tasks, filterQuery) {
         <div style="font-size:.82rem; color:var(--text-3); margin-top:4px; max-width:440px; margin-left:auto; margin-right:auto">
           ${filterQuery ? 'Попробуйте изменить поисковый запрос или создайте новую заявку с реквизитами этого договора.' : 'В системе нет свободных заявок. Вы можете создать новую:'}
         </div>
-        <div style="margin-top:14px">
-          <button class="btn btn-sm" onclick="closeLinkTaskToContractModal(); openCreateTaskForContractModal(${c.id})" style="background:var(--blue); color:#fff; font-weight:600">
-            ➕ Создать заявку по договору
-          </button>
-        </div>
+        ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('task_create')) ? `
+          <div style="margin-top:14px">
+            <button class="btn btn-sm" onclick="closeLinkTaskToContractModal(); openCreateTaskForContractModal(${c.id})" style="background:var(--blue); color:#fff; font-weight:600">
+              ➕ Создать заявку по договору
+            </button>
+          </div>
+        ` : ''}
       </div>
     `;
     return;
@@ -5975,7 +6013,7 @@ function renderLinkTaskModalList(c, tasks, filterQuery) {
         </div>
 
         <div style="flex-shrink:0">
-          ${isLinkedOther ? `
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contracts_edit')) ? (isLinkedOther ? `
             <button class="btn btn-sm btn-outline" 
                     onclick="linkTaskToContract('${escHtml(t.id)}', ${c.id}, true, '${escHtml(otherLabel)}')" 
                     style="color:var(--orange); border-color:var(--orange); font-size:.78rem; font-weight:600; display:inline-flex; align-items:center; gap:5px" 
@@ -5988,7 +6026,7 @@ function renderLinkTaskModalList(c, tasks, filterQuery) {
                     style="background:var(--blue); color:#fff; font-size:.8rem; font-weight:600; display:inline-flex; align-items:center; gap:5px; box-shadow:0 1px 3px rgba(37,99,235,0.25)">
               🔗 Привязать
             </button>
-          `}
+          `) : ''}
         </div>
       </div>
     `;

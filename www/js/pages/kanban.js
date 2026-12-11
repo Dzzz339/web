@@ -502,9 +502,11 @@ function pageKanban() {
 
         // 6. Подвал карточки: Выпадающий список макро-статуса
         '<div style="display:flex;align-items:center;gap:4px;margin-top:6px" onclick="event.stopPropagation()">' +
-          '<select class="kcard-status-select" onchange="changeTaskMacroStatus(\'' + tid + '\', this.value)" title="Макро-статус процесса">' +
-            statusOptions +
-          '</select>' +
+          (((typeof window.mobileRoleCan !== 'function') || window.mobileRoleCan('task_status_change'))
+            ? ('<select class="kcard-status-select" onchange="changeTaskMacroStatus(\'' + tid + '\', this.value)" title="Макро-статус процесса">' +
+                statusOptions +
+              '</select>')
+            : macroStatusBadge(curMs)) +
         '</div>' +
       '</div>';
     });
@@ -606,8 +608,10 @@ function pageKanban() {
         '<select id="kmgr"><option value="">Все менеджеры (' + managers.length + ')</option>' + mkKanbanOpts(managers, mgr) + '</select>' +
         '<select id="kcust"><option value="">Все заказчики (' + customers.length + ')</option>' + mkKanbanOpts(customers, cust) + '</select>' +
         (q || reg || mgr || cust || quick !== 'all' ? '<button class="btn btn-sm btn-ghost" onclick="clearKanbanFilters()">✕ Сбросить</button>' : '') +
-        '<input id="ntask" type="text" placeholder="Быстрая заявка…" style="flex:1;min-width:140px;max-width:200px">' +
-        '<button class="btn btn-sm" id="addBtn">+ Добавить</button>' +
+        (((typeof window.mobileRoleCan !== 'function') || window.mobileRoleCan('task_create'))
+          ? ('<input id="ntask" type="text" placeholder="Быстрая заявка…" style="flex:1;min-width:140px;max-width:200px">' +
+             '<button class="btn btn-sm" id="addBtn">+ Добавить</button>')
+          : '') +
       '</div>' +
       summaryHtml +
     '</div>' +

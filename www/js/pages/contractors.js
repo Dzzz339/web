@@ -144,16 +144,17 @@ function renderContractorsView() {
     own: 'Собственное юрлицо'
   };
 
+  var _mobCanEditC = typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contractors_edit');
   if (topActions) {
-    topActions.innerHTML = `
+    topActions.innerHTML = _mobCanEditC ? `
       <button class="btn" onclick="toggleContractorForm()">
         ${S.contractorFormOpen ? '✕ Закрыть форму' : '+ Добавить ' + (tabTitles[curTab] || 'организацию')}
       </button>
-    `;
+    ` : '';
   }
 
   // Рендерим форму добавления с подсказками
-  if (formContainer && S.contractorFormOpen) {
+  if (formContainer && S.contractorFormOpen && _mobCanEditC) {
     renderContractorAddForm(formContainer, curTab);
   }
 
@@ -307,8 +308,8 @@ function renderCustomersTable(container, list) {
         </td>
         <td style="padding: 10px 12px; text-align:right; white-space:nowrap">
           <button class="btn btn-sm btn-ghost" onclick="copyContractorRequisites(${c.id})" title="Скопировать карточку предприятия (реквизиты)">📋</button>
-          <button class="btn btn-sm btn-ghost" onclick="editContractor(${c.id})" title="Редактировать заказчика">✏️</button>
-          <button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="deleteContractor(${c.id})" title="Удалить">✕</button>
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contractors_edit')) ? `<button class="btn btn-sm btn-ghost" onclick="editContractor(${c.id})" title="Редактировать заказчика">✏️</button>` : ''}
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contractors_delete')) ? `<button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="deleteContractor(${c.id})" title="Удалить">✕</button>` : ''}
         </td>
       </tr>
     `;
@@ -375,8 +376,8 @@ function renderSuppliersTable(container, list) {
         <td style="padding: 10px 12px; text-align:right; white-space:nowrap">
           <button class="btn btn-sm btn-ghost" onclick="copyContractorRequisites(${c.id})" title="Скопировать карточку предприятия (реквизиты)">📋</button>
           <button class="btn btn-sm btn-ghost" onclick="viewContractorDetails(${c.id})" title="Доверенности на получение груза">📜 Доверенности</button>
-          <button class="btn btn-sm btn-ghost" onclick="editContractor(${c.id})" title="Редактировать">✏️</button>
-          <button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="deleteContractor(${c.id})" title="Удалить">✕</button>
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contractors_edit')) ? `<button class="btn btn-sm btn-ghost" onclick="editContractor(${c.id})" title="Редактировать">✏️</button>` : ''}
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contractors_delete')) ? `<button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="deleteContractor(${c.id})" title="Удалить">✕</button>` : ''}
         </td>
       </tr>
     `;
@@ -444,8 +445,8 @@ function renderLogisticsTable(container, list) {
         <td style="padding: 10px 12px; text-align:right; white-space:nowrap">
           <button class="btn btn-sm btn-ghost" onclick="copyContractorRequisites(${c.id})" title="Скопировать карточку предприятия (реквизиты)">📋</button>
           <button class="btn btn-sm btn-ghost" onclick="viewContractorDetails(${c.id})" title="Доверенности на получение груза">📜 Доверенности</button>
-          <button class="btn btn-sm btn-ghost" onclick="editContractor(${c.id})" title="Редактировать">✏️</button>
-          <button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="deleteContractor(${c.id})" title="Удалить">✕</button>
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contractors_edit')) ? `<button class="btn btn-sm btn-ghost" onclick="editContractor(${c.id})" title="Редактировать">✏️</button>` : ''}
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contractors_delete')) ? `<button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="deleteContractor(${c.id})" title="Удалить">✕</button>` : ''}
         </td>
       </tr>
     `;
@@ -476,11 +477,15 @@ function renderLogisticsTable(container, list) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function renderSubcontractorsTable(container, list) {
+  var _mobCanEditSub = typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contractors_edit');
+  var _mobCanDelSub = typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contractors_delete');
   var rows = list.map(function(c) {
     var specCount = Number(c.specialists_count || 0);
     var specBadge = specCount > 0
       ? `<span class="badge b-blue" style="cursor:pointer; font-weight:700" onclick="viewContractorDetails(${c.id})">👷 ${specCount} монтажников</span>`
-      : `<span class="badge b-gray" style="cursor:pointer" onclick="openAddInstallerModal(${c.id}, '${escHtml(c.name_short)}')">+ Привязать монтажника</span>`;
+      : (_mobCanEditSub
+          ? `<span class="badge b-gray" style="cursor:pointer" onclick="openAddInstallerModal(${c.id}, '${escHtml(c.name_short)}')">+ Привязать монтажника</span>`
+          : `<span class="badge b-gray">👷 0 монтажников</span>`);
 
     var subcontractsForC = (S.subContracts || []).filter(function(sc) { return sc.contractor_id === c.id; });
     var contractInfo = subcontractsForC.length > 0
@@ -514,8 +519,8 @@ function renderSubcontractorsTable(container, list) {
         <td style="padding: 10px 12px; text-align:right; white-space:nowrap">
           <button class="btn btn-sm btn-ghost" onclick="copyContractorRequisites(${c.id})" title="Скопировать карточку предприятия (реквизиты)">📋</button>
           <button class="btn btn-sm btn-ghost" onclick="viewContractorDetails(${c.id})" title="Просмотр монтажников и доверенностей">👷 Бригада и документы</button>
-          <button class="btn btn-sm btn-ghost" onclick="editContractor(${c.id})" title="Редактировать">✏️</button>
-          <button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="deleteContractor(${c.id})" title="Удалить">✕</button>
+          ${_mobCanEditSub ? `<button class="btn btn-sm btn-ghost" onclick="editContractor(${c.id})" title="Редактировать">✏️</button>` : ''}
+          ${_mobCanDelSub ? `<button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="deleteContractor(${c.id})" title="Удалить">✕</button>` : ''}
         </td>
       </tr>
     `;
@@ -583,8 +588,8 @@ function renderOtherExpenseTable(container, list) {
         </td>
         <td style="padding: 10px 12px; text-align:right; white-space:nowrap">
           <button class="btn btn-sm btn-ghost" onclick="copyContractorRequisites(${c.id})" title="Скопировать карточку предприятия (реквизиты)">📋</button>
-          <button class="btn btn-sm btn-ghost" onclick="editContractor(${c.id})" title="Редактировать">✏️</button>
-          <button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="deleteContractor(${c.id})" title="Удалить">✕</button>
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contractors_edit')) ? `<button class="btn btn-sm btn-ghost" onclick="editContractor(${c.id})" title="Редактировать">✏️</button>` : ''}
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contractors_delete')) ? `<button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="deleteContractor(${c.id})" title="Удалить">✕</button>` : ''}
         </td>
       </tr>
     `;
@@ -659,7 +664,7 @@ function renderOwnCompaniesTable(container, list) {
         </td>
         <td style="padding: 10px 12px; text-align:right; white-space:nowrap">
           <button class="btn btn-sm" onclick="copyContractorRequisites(${c.id})" title="Скопировать карточку предприятия в буфер обмена">📋 Карточка</button>
-          <button class="btn btn-sm btn-ghost" onclick="editContractor(${c.id})" title="Редактировать реквизиты">✏️</button>
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('contractors_edit')) ? `<button class="btn btn-sm btn-ghost" onclick="editContractor(${c.id})" title="Редактировать реквизиты">✏️</button>` : ''}
         </td>
       </tr>
     `;

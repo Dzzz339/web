@@ -1,8 +1,8 @@
 {
-  "version": "1.5.0",
+  "version": "1.6.0",
   "branch": "phone-master",
-  "commit": "1.5.0-full-mobile-edit",
-  "updatedAt": "2026-12-11T11:15:00Z",
-  "message": "Полное редактирование всех разделов на телефоне (СМР, договоры, субподряд, прайсы, люди, шаблоны и редактор документов А4)",
+  "commit": "1.6.0-mobile-role-ui",
+  "updatedAt": "2026-12-11T11:55:00Z",
+  "message": "Ролевое разграничение интерфейса на телефоне: скрытие недоступных вкладок и кнопок редактирования для всех 9 ролей без изменения десктопа",
   "apkUrl": "https://github.com/Dzzz339/web/releases/download/latest/app-release.apk"
 }

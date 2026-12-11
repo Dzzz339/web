@@ -70,30 +70,39 @@ function renderTeamActiveTabContent() {
 
   if (S.teamActiveTab === 'specialists') {
     if (topActions) {
-      topActions.innerHTML = `
+      var canEditSpecs = typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('specialists_edit');
+      topActions.innerHTML = canEditSpecs ? `
         <input type="file" id="input_upload_specialists" accept=".docx,.xlsx,.xls" style="display:none" onchange="uploadSpecialistsFile(this)">
         <button class="btn btn-sm" style="background:#fff;border:1.5px solid var(--accent);color:var(--accent);font-weight:700;margin-right:8px" onclick="document.getElementById('input_upload_specialists').click()">📤 Загрузить специалистов (.docx / .xlsx)</button>
         <button class="btn btn-sm" onclick="openAddSpecialistModal()">+ Добавить специалиста</button>
-      `;
+      ` : '';
     }
     renderSpecialistsView(container);
   } else if (S.teamActiveTab === 'poa') {
     if (topActions) {
+      var canEditPoa = typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('poa_edit');
       topActions.innerHTML = `
-        <input type="file" id="input_upload_poa" accept=".xlsx,.xls" style="display:none" onchange="uploadPoaFile(this)">
-        <input type="file" id="input_upload_poa_pdf" accept=".pdf,.png,.jpg,.jpeg" style="display:none" onchange="uploadAndParsePoaFile(this)">
+        ${canEditPoa ? `
+          <input type="file" id="input_upload_poa" accept=".xlsx,.xls" style="display:none" onchange="uploadPoaFile(this)">
+          <input type="file" id="input_upload_poa_pdf" accept=".pdf,.png,.jpg,.jpeg" style="display:none" onchange="uploadAndParsePoaFile(this)">
+        ` : ''}
         <button class="btn btn-sm btn-ghost" style="border:1px solid var(--border);margin-right:6px" onclick="downloadPoaTemplateExcel()" title="Скачать шаблон Excel">📄 Шаблон Excel</button>
         <button class="btn btn-sm btn-ghost" style="border:1px solid var(--border);margin-right:6px" onclick="exportPoaToExcel()" title="Экспорт реестра в Excel">📤 Экспорт (.xlsx)</button>
-        <button class="btn btn-sm" style="background:#fff;border:1.5px solid var(--accent);color:var(--accent);font-weight:700;margin-right:6px" onclick="document.getElementById('input_upload_poa').click()" title="Импорт реестра из Excel">📥 Загрузить реестр (.xlsx)</button>
-        <button class="btn btn-sm" style="background:#eff6ff;border:1.5px solid #3b82f6;color:#1d4ed8;font-weight:700;margin-right:8px" onclick="document.getElementById('input_upload_poa_pdf').click()" title="Авторазбор скана или PDF бланка доверенности М-2">📑 Разбор скана / PDF</button>
-        <button class="btn btn-sm btn-primary" onclick="openAddPoaModal()">+ Добавить доверенность</button>
+        ${canEditPoa ? `
+          <button class="btn btn-sm" style="background:#fff;border:1.5px solid var(--accent);color:var(--accent);font-weight:700;margin-right:6px" onclick="document.getElementById('input_upload_poa').click()" title="Импорт реестра из Excel">📥 Загрузить реестр (.xlsx)</button>
+          <button class="btn btn-sm" style="background:#eff6ff;border:1.5px solid #3b82f6;color:#1d4ed8;font-weight:700;margin-right:8px" onclick="document.getElementById('input_upload_poa_pdf').click()" title="Авторазбор скана или PDF бланка доверенности М-2">📑 Разбор скана / PDF</button>
+          <button class="btn btn-sm btn-primary" onclick="openAddPoaModal()">+ Добавить доверенность</button>
+        ` : ''}
       `;
     }
     renderPoaView(container);
   } else {
     var formOpen = S.userFormOpen || false;
+    var canManageUsers = typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('users_manage');
     if (topActions) {
-      topActions.innerHTML = `<button class="btn" onclick="toggleUserForm()">${formOpen ? '✕ Закрыть форму' : '+ Добавить пользователя'}</button>`;
+      topActions.innerHTML = canManageUsers
+        ? `<button class="btn" onclick="toggleUserForm()">${formOpen ? '✕ Закрыть форму' : '+ Добавить пользователя'}</button>`
+        : '';
     }
     renderUsersView(container);
   }
@@ -115,9 +124,11 @@ function renderSpecialistsView(container) {
         <p style="color:var(--text-2); max-width:560px; margin:0 auto 1.5rem auto; font-size:.9rem; line-height:1.5">
           Загрузите официальный документ (Word <b>.docx</b>) или таблицу Excel (<b>.xlsx</b>) с данными монтажников и паспортами. Система автоматически распознает ФИО, паспорта, телефоны и сформирует справочник.
         </p>
-        <button class="btn btn-lg" onclick="document.getElementById('input_upload_specialists').click()" style="background:var(--accent); color:#fff; font-weight:700; padding:.8rem 2rem; font-size:1rem; border-radius:8px; cursor:pointer">
-          📤 Выбрать файл для загрузки (.docx / .xlsx)
-        </button>
+        ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('specialists_edit')) ? `
+          <button class="btn btn-lg" onclick="document.getElementById('input_upload_specialists').click()" style="background:var(--accent); color:#fff; font-weight:700; padding:.8rem 2rem; font-size:1rem; border-radius:8px; cursor:pointer">
+            📤 Выбрать файл для загрузки (.docx / .xlsx)
+          </button>
+        ` : ''}
       </div>
     `;
     return;
@@ -245,8 +256,8 @@ function renderSpecialistRowHtml(s) {
         ${poaBadge}
       </td>
       <td style="padding: 10px 12px; text-align:right; white-space:nowrap">
-        <button class="btn btn-sm btn-ghost" onclick="editSpecialist(${s.id})" title="Редактировать">✏️</button>
-        <button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="deleteSpecialist(${s.id})" title="Удалить">✕</button>
+        ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('specialists_edit')) ? `<button class="btn btn-sm btn-ghost" onclick="editSpecialist(${s.id})" title="Редактировать">✏️</button>` : ''}
+        ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('specialists_delete')) ? `<button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="deleteSpecialist(${s.id})" title="Удалить">✕</button>` : ''}
       </td>
     </tr>
   `;
@@ -473,9 +484,11 @@ function renderPoaView(container) {
         <p style="color:var(--text-2); max-width:560px; margin:0 auto 1.5rem auto; font-size:.9rem; line-height:1.5">
           Загрузите файл реестра доверенностей в формате Excel (<b>.xlsx</b>). Система автоматически загрузит номера, подотчетных лиц, сроки действия и свяжет их с контрагентами и специалистами.
         </p>
-        <button class="btn btn-lg" onclick="document.getElementById('input_upload_poa').click()" style="background:var(--accent); color:#fff; font-weight:700; padding:.8rem 2rem; font-size:1rem; border-radius:8px; cursor:pointer">
-          📤 Выбрать реестр доверенностей (.xlsx)
-        </button>
+        ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('poa_edit')) ? `
+          <button class="btn btn-lg" onclick="document.getElementById('input_upload_poa').click()" style="background:var(--accent); color:#fff; font-weight:700; padding:.8rem 2rem; font-size:1rem; border-radius:8px; cursor:pointer">
+            📤 Выбрать реестр доверенностей (.xlsx)
+          </button>
+        ` : ''}
       </div>
     `;
     return;
@@ -595,8 +608,8 @@ function renderPoaRowHtml(p) {
       <td style="padding: 10px 12px; text-align:right; white-space:nowrap">
         <button class="btn btn-sm btn-ghost" style="color:var(--accent);font-weight:700;margin-right:2px" onclick="openPoaInEditor(${p.id})" title="Открыть в Редакторе форму М-2 с печатью организации">📄 М-2</button>
         ${p.scan_url ? `<a href="${escHtml(p.scan_url)}" target="_blank" class="btn btn-sm btn-ghost" style="color:#1d4ed8;margin-right:2px" title="Открыть прикрепленный скан/PDF">📎 Скан</a>` : ''}
-        <button class="btn btn-sm btn-ghost" onclick="editPoa(${p.id})" title="Редактировать">✏️</button>
-        <button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="deletePoa(${p.id})" title="Удалить">🗑️</button>
+        ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('poa_edit')) ? `<button class="btn btn-sm btn-ghost" onclick="editPoa(${p.id})" title="Редактировать">✏️</button>` : ''}
+        ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('poa_delete')) ? `<button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="deletePoa(${p.id})" title="Удалить">🗑️</button>` : ''}
       </td>
     </tr>
   `;
@@ -837,18 +850,21 @@ function renderUsersView(container) {
         <td style="padding: 10px 12px; color:var(--text-2)">${escHtml(u.email || '—')}</td>
         <td style="padding: 10px 12px; color:var(--text-3); font-size:.75rem">${new Date(u.created_at).toLocaleDateString('ru')}</td>
         <td style="padding: 10px 12px; text-align:right">
-          <button class="btn btn-sm btn-ghost" onclick="editUser(${u.id})" title="Редактировать сотрудника">✏️</button>
-          ${u.username !== S.user.username ? `<button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="deleteUser(${u.id})" title="Удалить">✕</button>` : ''}
+          ${(typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('users_manage')) ? `
+            <button class="btn btn-sm btn-ghost" onclick="editUser(${u.id})" title="Редактировать сотрудника">✏️</button>
+            ${u.username !== S.user.username ? `<button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="deleteUser(${u.id})" title="Удалить">✕</button>` : ''}
+          ` : ''}
         </td>
       </tr>
     `;
   }).join('');
 
   var formOpen = S.userFormOpen || false;
+  var canManageUsers = typeof window.mobileRoleCan !== 'function' || window.mobileRoleCan('users_manage');
 
   container.innerHTML = `
     <!-- ФОРМА ДОБАВЛЕНИЯ (СКРЫТА ПО УМОЛЧАНИЮ) -->
-    <div id="user_add_card" class="card p mb" style="display:${formOpen ? 'block' : 'none'}; border:1.5px solid var(--orange); animation: fadeIn 0.15s ease;">
+    <div id="user_add_card" class="card p mb" style="display:${(formOpen && canManageUsers) ? 'block' : 'none'}; border:1.5px solid var(--orange); animation: fadeIn 0.15s ease;">
       <div class="sec-title" style="margin-bottom:.75rem">Новый сотрудник с доступом в программу</div>
       <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:.75rem; margin-bottom:1rem">
         <input id="nu_name" type="text" placeholder="Логин *">
@@ -916,11 +932,13 @@ function renderUsersView(container) {
 }
 
 function toggleUserForm(open) {
+  if (typeof window.mobileRoleCan === 'function' && !window.mobileRoleCan('users_manage')) return;
   S.userFormOpen = (open !== undefined) ? open : !S.userFormOpen;
   renderApp();
 }
 
 function editUser(id) {
+  if (typeof window.mobileRoleCan === 'function' && !window.mobileRoleCan('users_manage')) return;
   var user = (S.users || []).find(u => u.id === id);
   if (!user) return;
   if (window.savePageScroll) window.savePageScroll('user_row_' + id);

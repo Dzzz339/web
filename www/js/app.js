@@ -373,7 +373,15 @@ function renderNav() {
 
   // Если авторизован — показываем сайдбар, топбар и навигацию
   document.body.classList.remove('not-authenticated');
-  if (mobNav) mobNav.style.removeProperty('display');
+  if (mobNav) {
+    mobNav.style.removeProperty('display');
+    mobNav.querySelectorAll('.mob-nav-item').forEach(function(item) {
+      var tab = item.getAttribute('data-tab');
+      var allowed = !S.user || typeof isPageAllowedForRole !== 'function' || isPageAllowedForRole(tab, S.user.role);
+      item.style.display = allowed ? '' : 'none';
+      item.classList.toggle('active', tab === S.page || (tab === 'dashboard' && S.page.startsWith('dash-')) || (tab === 'tasks' && S.page === 'card'));
+    });
+  }
   if (sb) sb.style.display = 'flex';
   if (topbar) topbar.style.display = 'flex';
   if (notifContainer) notifContainer.style.display = 'block';

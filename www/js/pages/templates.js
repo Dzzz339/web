@@ -223,10 +223,12 @@
 
   // Модалка создания / редактирования шаблона
   window.openCreateTemplateModal = function() {
+    if (typeof window.mobileRoleCan === 'function' && !window.mobileRoleCan('templates_edit')) return;
     window.openEditTemplateModal(null);
   };
 
   window.openEditTemplateModal = function(templateId) {
+    if (typeof window.mobileRoleCan === 'function' && !window.mobileRoleCan('templates_edit')) return;
     var old = document.getElementById('_edit_tmpl_modal');
     if (old) old.remove();
 

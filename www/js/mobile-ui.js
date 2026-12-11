@@ -4,6 +4,7 @@
   var mobileQuery = window.matchMedia('(max-width: 768px)');
   var gridOriginals = new Map();
   var scanScheduled = false;
+  var lastMobileState = null;
 
   function isMobileLayout() {
     return mobileQuery.matches || document.body.classList.contains('is-native-phone') || document.body.classList.contains('in-phone-frame');
@@ -82,11 +83,17 @@
   function scan() {
     scanScheduled = false;
     var active = isMobileLayout();
+    var stateChanged = lastMobileState !== null && lastMobileState !== active;
+    lastMobileState = active;
     document.body.classList.toggle('mobile-layout-active', active);
     document.querySelectorAll('table').forEach(enhanceTable);
     document.querySelectorAll('[style*="grid-template-columns"]').forEach(adaptInlineGrid);
     if (!active) restoreInlineGrids();
     if (document.body.classList.contains('debug-mobile-overflow')) scanOverflow();
+    if (stateChanged) {
+      if (typeof renderNav === 'function') renderNav();
+      if (typeof renderApp === 'function' && typeof S !== 'undefined' && S.token) renderApp();
+    }
   }
 
   function scheduleScan() {
