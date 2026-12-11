@@ -796,17 +796,12 @@ function triggerMainChatUpload() {
 window.triggerMainChatUpload = triggerMainChatUpload;
 
 function handleMainChatFileUpload(event) {
-  var files = event.target.files;
-  if (!files || !files.length) return;
+  var rawFiles = event.target.files ? Array.prototype.slice.call(event.target.files) : [];
+  if (!rawFiles.length) return;
   if (!S.activeRoomId) {
     alert('Сначала выберите чат');
     event.target.value = '';
     return;
-  }
-
-  var formData = new FormData();
-  for (var i = 0; i < files.length; i++) {
-    formData.append('files', files[i]);
   }
 
   var uploadBtn = event.target.previousElementSibling;
@@ -816,20 +811,33 @@ function handleMainChatFileUpload(event) {
     uploadBtn.disabled = true;
   }
 
-  fetch('/api/chats/' + encodeURIComponent(S.activeRoomId) + '/upload', {
-    method: 'POST',
-    headers: { 'Authorization': 'Bearer ' + (S.token || '') },
-    body: formData
-  })
-  .then(function(r) {
-    if (!r.ok) {
-      return r.json().catch(function() { return { error: 'Ошибка сервера: ' + r.status }; }).then(function(err) {
-        throw new Error((err && err.error) ? err.error : ('Ошибка сервера: ' + r.status));
-      });
+  var prep = (window.StockeasyMedia && typeof window.StockeasyMedia.compressImageFiles === 'function')
+    ? window.StockeasyMedia.compressImageFiles(rawFiles)
+    : Promise.resolve(rawFiles);
+
+  prep.then(function(files) {
+    var formData = new FormData();
+    for (var i = 0; i < files.length; i++) {
+      formData.append('files', files[i], files[i].name || ('file_' + (i + 1)));
     }
-    return r.json();
+    return fetch('/api/chats/' + encodeURIComponent(S.activeRoomId) + '/upload', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + (S.token || '') },
+      body: formData
+    }).then(function(r) {
+      if (!r.ok) {
+        return r.json().catch(function() { return { error: 'Ошибка сервера: ' + r.status }; }).then(function(err) {
+          throw new Error((err && err.error) ? err.error : ('Ошибка сервера: ' + r.status));
+        });
+      }
+      return r.json();
+    }).then(function(res) {
+      return { res: res, files: files };
+    });
   })
-  .then(function(res) {
+  .then(function(bundle) {
+    var res = bundle.res;
+    var files = bundle.files;
     if (uploadBtn) {
       uploadBtn.innerHTML = origHtml;
       uploadBtn.disabled = false;

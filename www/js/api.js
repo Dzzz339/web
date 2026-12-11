@@ -322,21 +322,31 @@ function api(url, opts) {
 }
 
 function uploadAttachments(taskId, type, files, comment) {
-  var fd = new FormData();
-  for (var i = 0; i < files.length; i++) fd.append('files', files[i]);
-  fd.append('type', type);
-  if (comment) fd.append('comment', comment);
-  return fetch('/api/tasks/' + taskId + '/attachments', {
-    method: 'POST',
-    headers: { 'Authorization': 'Bearer ' + S.token },
-    body: fd
-  }).then(function(r){ 
-    if (!r.ok) {
-      return r.json().catch(function(){ return { error: 'HTTP ' + r.status }; }).then(function(err){
-        throw new Error(err.error || ('HTTP ' + r.status));
-      });
+  var rawFiles = files ? Array.prototype.slice.call(files) : [];
+  var prep = (window.StockeasyMedia && typeof window.StockeasyMedia.compressImageFiles === 'function')
+    ? window.StockeasyMedia.compressImageFiles(rawFiles)
+    : Promise.resolve(rawFiles);
+
+  return prep.then(function(readyFiles) {
+    var fd = new FormData();
+    for (var i = 0; i < readyFiles.length; i++) {
+      var f = readyFiles[i];
+      fd.append('files', f, f.name || ('photo_' + (i + 1) + '.jpg'));
     }
-    return r.json(); 
+    fd.append('type', type);
+    if (comment) fd.append('comment', comment);
+    return fetch('/api/tasks/' + taskId + '/attachments', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + S.token },
+      body: fd
+    }).then(function(r) {
+      if (!r.ok) {
+        return r.json().catch(function() { return { error: 'HTTP ' + r.status }; }).then(function(err) {
+          throw new Error(err.error || ('HTTP ' + r.status));
+        });
+      }
+      return r.json();
+    });
   });
 }
 

@@ -14,8 +14,36 @@
 .mob-card-main-view,
 .mob-card-bottom-bar,
 .mob-profile-logout-card,
-.id-mod-mob-tabs {
+.id-mod-mob-tabs,
+.kj-mounted-pill-lbl,
+.mob-tmc-fill-plan,
+.mob-office-fo-checklist {
   display: none;
+}
+
+.fo-checklist-box:not(.mob-office-fo-checklist) {
+  display: flex;
+}
+.att-photo-thumb-link {
+  display: block;
+  margin-bottom: 4px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.fo-thumb-img {
+  width: 100%;
+  height: 92px;
+  object-fit: cover;
+  display: block;
+  border-radius: 6px;
+}
+.fo-thumb-mini {
+  width: 28px;
+  height: 28px;
+  object-fit: cover;
+  border-radius: 4px;
+  flex-shrink: 0;
+  border: 1px solid #cbd5e1;
 }
 
 /* Shared Okdesk-style Chat Attachments (used on both mobile & desktop) */
@@ -2682,4 +2710,341 @@ body.mobile-layout-active #contract_penalties_modal_backdrop > .card {
 body.mobile-layout-active #_file_preview_modal .modal-box {
   height: 94dvh !important;
   max-height: 94dvh !important;
+}
+
+/* ==========================================================================
+   18. MOBILE WORKING CARD TABS: ITEMS / SMR, CABLE JOURNAL, TMC, PHOTO FO
+   ========================================================================== */
+
+/* Комплектация / Позиции ТМЦ (.task-items-table) */
+body.mobile-layout-active .task-items-table,
+body.mobile-layout-active .task-items-table tbody {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+body.mobile-layout-active .task-items-table thead {
+  display: none !important;
+}
+
+body.mobile-layout-active .task-items-table tr.task-item-card-row {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+body.mobile-layout-active .task-items-table td.ti-cell {
+  display: flex !important;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 !important;
+  text-align: left !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  white-space: normal !important;
+  word-break: break-word;
+}
+
+body.mobile-layout-active .task-items-table td.ti-cell::before {
+  content: attr(data-label);
+  font-size: 10px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+body.mobile-layout-active .task-items-table td.ti-cell-chk,
+body.mobile-layout-active .task-items-table td.ti-cell-num {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 6px;
+}
+
+body.mobile-layout-active .task-items-table td.ti-cell-name,
+body.mobile-layout-active .task-items-table td.ti-cell-supp {
+  grid-column: 1 / -1;
+}
+
+body.mobile-layout-active .task-items-table td.ti-cell-actions {
+  grid-column: 1 / -1;
+  flex-direction: row !important;
+  flex-wrap: wrap;
+  justify-content: flex-end !important;
+  gap: 6px;
+  padding-top: 8px !important;
+  border-top: 1px dashed #e2e8f0;
+}
+
+body.mobile-layout-active .task-items-table td.ti-cell-actions::before {
+  display: none;
+}
+
+/* Кабельный журнал (.kj-table) */
+body.mobile-layout-active .kj-table-wrap {
+  overflow-x: visible !important;
+  border: none !important;
+  background: transparent !important;
+}
+
+body.mobile-layout-active .kj-table,
+body.mobile-layout-active .kj-table tbody {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+body.mobile-layout-active .kj-table thead {
+  display: none !important;
+}
+
+body.mobile-layout-active .kj-table tr.kj-card-row {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+body.mobile-layout-active .kj-table td.kj-cell {
+  display: flex !important;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 !important;
+  min-width: 0;
+  text-align: left !important;
+}
+
+body.mobile-layout-active .kj-table td.kj-cell::before {
+  content: attr(data-label);
+  font-size: 10px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+body.mobile-layout-active .kj-table td.kj-cell input,
+body.mobile-layout-active .kj-table td.kj-cell select {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-height: 36px;
+  font-size: 13px !important;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+
+body.mobile-layout-active .kj-table td.kj-cell-mark,
+body.mobile-layout-active .kj-table td.kj-cell-cable,
+body.mobile-layout-active .kj-table td.kj-cell-room,
+body.mobile-layout-active .kj-table td.kj-cell-mounted {
+  grid-column: 1 / -1;
+}
+
+body.mobile-layout-active .kj-table td.kj-cell-del {
+  grid-column: 1 / -1;
+  flex-direction: row !important;
+  justify-content: flex-end !important;
+  padding-top: 6px !important;
+  border-top: 1px dashed #e2e8f0;
+}
+
+body.mobile-layout-active .kj-table td.kj-cell-mounted::before,
+body.mobile-layout-active .kj-table td.kj-cell-del::before {
+  display: none;
+}
+
+body.mobile-layout-active .kj-mounted-label {
+  position: relative;
+  width: 100%;
+  min-height: 40px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  background: #f8fafc;
+  padding: 6px 12px;
+  justify-content: center !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+body.mobile-layout-active .kj-mounted-label .port-mounted-checkbox {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+body.mobile-layout-active .kj-mounted-pill-lbl {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #475569;
+}
+
+body.mobile-layout-active .kj-mounted-label:has(.port-mounted-checkbox:checked) {
+  background: #ecfdf5;
+  border-color: #10b981;
+}
+
+body.mobile-layout-active .port-mounted-checkbox:checked + .kj-mounted-pill-lbl {
+  color: #047857;
+}
+
+/* ТМЦ факт расхода (.tmc-fact-table) */
+body.mobile-layout-active .tmc-fact-table,
+body.mobile-layout-active .tmc-fact-table tbody {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+body.mobile-layout-active .tmc-fact-table thead {
+  display: none !important;
+}
+
+body.mobile-layout-active .tmc-fact-table tr.tmc-card-row {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+body.mobile-layout-active .tmc-fact-table td.tmc-cell {
+  display: flex !important;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 !important;
+  text-align: left !important;
+  min-width: 0;
+  white-space: normal !important;
+}
+
+body.mobile-layout-active .tmc-fact-table td.tmc-cell::before {
+  content: attr(data-label);
+  font-size: 10px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+body.mobile-layout-active .tmc-fact-table td.tmc-cell-pos {
+  grid-column: 1 / -1;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 6px;
+}
+
+body.mobile-layout-active .tmc-fact-table td.tmc-cell-name,
+body.mobile-layout-active .tmc-fact-table td.tmc-cell-fact,
+body.mobile-layout-active .tmc-fact-table td.tmc-cell-note {
+  grid-column: 1 / -1;
+}
+
+body.mobile-layout-active .tmc-fact-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+body.mobile-layout-active .tmc-fact-input-row input {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 36px;
+  font-size: 14px !important;
+  text-align: left !important;
+}
+
+body.mobile-layout-active .mob-tmc-fill-plan {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+body.mobile-layout-active .tmc-fact-table td.tmc-cell-price input,
+body.mobile-layout-active .tmc-fact-table td.tmc-cell-note input {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-height: 36px;
+  font-size: 13px !important;
+  box-sizing: border-box;
+}
+
+body.mobile-layout-active .tmc-fact-table tr.tmc-total-row {
+  display: flex !important;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px;
+  background: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 10px;
+  margin-bottom: 10px;
+}
+
+body.mobile-layout-active .tmc-actions-bar {
+  flex-direction: column;
+  align-items: stretch !important;
+  gap: 8px;
+}
+
+body.mobile-layout-active .tmc-actions-bar button {
+  width: 100%;
+  min-height: 40px;
+  justify-content: center;
+}
+
+/* Фотоотчёт чек-лист (ФО) */
+body.mobile-layout-active .fo-checklist-box.mob-office-fo-checklist {
+  display: flex !important;
+  flex-direction: column;
+  gap: 6px;
+}
+
+body.mobile-layout-active .fo-checklist-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 10px;
+  margin-top: 8px !important;
+}
+
+body.mobile-layout-active .fo-thumb-img {
+  height: 110px;
+}
+
+body.mobile-layout-active .fo-thumb-mini {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
 }
