@@ -52,7 +52,8 @@ jobs:
         run: |
           if [ -n "$ANDROID_GOOGLE_SERVICES_JSON" ]; then
             printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON" > android/app/google-services.json
-            echo "google-services.json written for FCM."
+            printf 'window.STOCKEASY_FCM_ENABLED = true;\n' > www/js/fcm-config.js
+            echo "google-services.json written for FCM and STOCKEASY_FCM_ENABLED activated."
           else
             echo "No ANDROID_GOOGLE_SERVICES_JSON secret found; local notifications work without FCM."
           fi

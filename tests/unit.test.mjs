@@ -132,6 +132,37 @@ test('StockeasyPush classifies, seeds silently once, deduplicates, and caps seen
   assert.equal(scheduled.length, 1);
 });
 
+test('StockeasyPush syncs and unregisters FCM token via /push/register', async () => {
+  const apiCalls = [];
+  const storage = makeStorage();
+  storage.setItem('stockeasy_fcm_token', 'fcm-device-token-123');
+
+  const ctx = runScriptInSandbox('www/js/mobile-push.js', {
+    localStorage: storage,
+    APP_VERSION: '1.4.0',
+    S: { token: 'jwt-user-token' },
+    api: async (url, opts) => {
+      apiCalls.push({ url, method: opts.method, body: JSON.parse(opts.body) });
+      return { success: true };
+    },
+  });
+
+  const synced = await ctx.StockeasyPush.syncFcmTokenWithServer();
+  assert.equal(synced, true);
+  assert.equal(apiCalls.length, 1);
+  assert.equal(apiCalls[0].url, '/push/register');
+  assert.equal(apiCalls[0].method, 'POST');
+  assert.equal(apiCalls[0].body.token, 'fcm-device-token-123');
+  assert.equal(apiCalls[0].body.platform, 'android');
+
+  ctx.StockeasyPush.setEnabled(false);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(apiCalls.length, 2);
+  assert.equal(apiCalls[1].url, '/push/register');
+  assert.equal(apiCalls[1].method, 'DELETE');
+  assert.equal(apiCalls[1].body.token, 'fcm-device-token-123');
+});
+
 test('MobilePullToRefresh guards inner scrolls and computes damped threshold', () => {
   const ctx = runScriptInSandbox('www/js/mobile-gestures.js');
   const G = ctx.MobilePullToRefresh;

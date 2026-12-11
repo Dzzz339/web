@@ -146,11 +146,60 @@
     return safeGetStorage(ENABLED_KEY) !== 'false';
   }
 
+  function syncFcmTokenWithServer(token) {
+    var tok = token || safeGetStorage(FCM_TOKEN_KEY);
+    var state = global.S || (typeof S !== 'undefined' ? S : null);
+    var apiFn = typeof global.api === 'function' ? global.api : (typeof api === 'function' ? api : null);
+    if (!tok || !isEnabled() || !state || !state.token || !apiFn) {
+      return Promise.resolve(false);
+    }
+    try {
+      return Promise.resolve(apiFn('/push/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          token: tok,
+          platform: 'android',
+          appVersion: global.APP_VERSION || '1.4.0'
+        })
+      })).then(function() {
+        return true;
+      }).catch(function() {
+        return false;
+      });
+    } catch (e) {
+      return Promise.resolve(false);
+    }
+  }
+
+  function unregisterFcmToken() {
+    var tok = safeGetStorage(FCM_TOKEN_KEY);
+    var state = global.S || (typeof S !== 'undefined' ? S : null);
+    var apiFn = typeof global.api === 'function' ? global.api : (typeof api === 'function' ? api : null);
+    if (!tok || !state || !state.token || !apiFn) {
+      return Promise.resolve(false);
+    }
+    try {
+      return Promise.resolve(apiFn('/push/register', {
+        method: 'DELETE',
+        body: JSON.stringify({ token: tok })
+      })).then(function() {
+        return true;
+      }).catch(function() {
+        return false;
+      });
+    } catch (e) {
+      return Promise.resolve(false);
+    }
+  }
+
   function setEnabled(flag) {
     var enabled = Boolean(flag);
     safeSetStorage(ENABLED_KEY, enabled ? 'true' : 'false');
     if (enabled) {
       ensureLocalPermission();
+      syncFcmTokenWithServer();
+    } else {
+      unregisterFcmToken();
     }
     return enabled;
   }
@@ -221,6 +270,7 @@
         push.addListener('registration', function(token) {
           if (token && token.value) {
             safeSetStorage(FCM_TOKEN_KEY, token.value);
+            syncFcmTokenWithServer(token.value);
           }
         });
         push.addListener('registrationError', function(err) {
@@ -283,6 +333,9 @@
       }
     }
     initOptionalFcm();
+    if (isEnabled() && safeGetStorage(FCM_TOKEN_KEY)) {
+      syncFcmTokenWithServer();
+    }
   }
 
   function notifyLocal(payload) {
@@ -414,6 +467,8 @@
     notifyLocal: notifyLocal,
     processServerNotifications: processServerNotifications,
     notifyIncomingChatMessage: notifyIncomingChatMessage,
+    syncFcmTokenWithServer: syncFcmTokenWithServer,
+    unregisterFcmToken: unregisterFcmToken,
     sendTestNotification: sendTestNotification
   };
 })(typeof window !== 'undefined' ? window : globalThis);
