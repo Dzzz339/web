@@ -261,3 +261,171 @@ test('offline.js handleOfflineMutation & applyOptimisticMutation support KJ, TMC
   assert.equal(appRenders, 0, 'Inline mutations must not force full renderApp');
   assert.equal(outbox.length, 3);
 });
+
+test('mobile-policy.js enforces per-role mobile capabilities across all 9 roles without affecting desktop', () => {
+  let mobileMedia = true;
+  const activeClasses = new Set(['mobile-layout-active']);
+  const context = {
+    console,
+    Date,
+    Math,
+    JSON,
+    Promise,
+    Array,
+    Object,
+    String,
+    Number,
+    Boolean,
+    RegExp,
+    Error,
+    setTimeout,
+    clearTimeout,
+    setInterval: () => 0,
+    clearInterval: () => {},
+    encodeURIComponent,
+    decodeURIComponent,
+    localStorage: makeStorage(),
+    sessionStorage: makeStorage(),
+    navigator: { onLine: true, userAgent: 'node-test' },
+    matchMedia: () => ({ matches: mobileMedia, addEventListener() {}, addListener() {} }),
+    document: {
+      visibilityState: 'visible',
+      readyState: 'complete',
+      body: {
+        classList: {
+          contains(cls) { return activeClasses.has(cls); },
+        },
+      },
+      addEventListener() {},
+      getElementById() { return null; },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+      createElement() { return {}; },
+    },
+    addEventListener() {},
+    fetch: async () => ({ ok: true, status: 200, json: async () => ({}) }),
+  };
+  context.window = context;
+  context.globalThis = context;
+  vm.createContext(context);
+
+  for (const rel of ['www/js/state.js', 'www/js/helpers.js', 'www/js/mobile-policy.js']) {
+    const code = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    vm.runInContext(code, context, { filename: rel });
+  }
+
+  // Alias normalization
+  assert.equal(context.normalizeStockRole('worker'), 'installer');
+  assert.equal(context.normalizeStockRole('contractor'), 'installer');
+  assert.equal(context.normalizeStockRole('foreman'), 'installer');
+  assert.equal(context.normalizeStockRole('master'), 'installer');
+  assert.equal(context.normalizeStockRole({ role: 'director' }), 'director');
+
+  // Capabilities across all 9 roles
+  const expected = {
+    admin: {
+      contracts_edit: true,
+      contracts_delete_import: true,
+      users_manage: true,
+      smr_calc_edit: true,
+      card_tab_finance: true,
+      templates_edit: true,
+    },
+    director: {
+      contracts_edit: true,
+      contracts_delete_import: true,
+      users_manage: false,
+      smr_calc_edit: true,
+      card_tab_finance: true,
+      templates_edit: true,
+    },
+    manager: {
+      task_create: true,
+      task_cancel: true,
+      contracts_edit: true,
+      contractors_delete: false,
+      templates_edit: false,
+      users_manage: false,
+    },
+    to_engineer: {
+      task_create: true,
+      task_cancel: false,
+      items_delete: false,
+      specialists_edit: false,
+      marches_delete: false,
+      smr_calc_edit: true,
+    },
+    logistics: {
+      task_create: true,
+      shipments_edit: true,
+      marches_edit: true,
+      contracts_edit: false,
+      card_tab_finance: false,
+    },
+    designer: {
+      smr_field_work: true,
+      id_submit_review: true,
+      contracts_edit: false,
+      task_create: false,
+      card_tab_finance: false,
+    },
+    accountant: {
+      docs_ks2_ks3: true,
+      card_tab_finance: true,
+      finance_edit: true,
+      contracts_edit: true,
+      poa_edit: true,
+      task_create: false,
+      smr_calc_edit: false,
+    },
+    installer: {
+      smr_field_work: true,
+      shipments_accept: true,
+      tmc_fact_edit: true,
+      smr_calc_edit: false,
+      card_tab_finance: false,
+      contracts_edit: false,
+      users_manage: false,
+    },
+    contractor_admin: {
+      smr_field_work: true,
+      shipments_accept: true,
+      tmc_fact_edit: true,
+      contractor_portal_assign: true,
+      contracts_edit: false,
+      smr_calc_edit: false,
+    },
+  };
+
+  for (const [role, checks] of Object.entries(expected)) {
+    const caps = context.getRoleCapabilities(role);
+    for (const [capKey, capVal] of Object.entries(checks)) {
+      assert.equal(caps[capKey], capVal, `Role ${role} cap ${capKey} expected ${capVal}, got ${caps[capKey]}`);
+    }
+  }
+
+  // Mobile layout active: enforces role permissions
+  assert.equal(context.isMobileLayoutActive(), true);
+  assert.equal(context.mobileRoleCan('contracts_edit', 'installer'), false);
+  assert.equal(context.mobileRoleCan('smr_field_work', 'installer'), true);
+  assert.equal(context.mobileRoleCan('users_manage', 'director'), false);
+  assert.equal(context.mobileRoleCan('contracts_edit', 'director'), true);
+
+  assert.equal(context.mobileCanEditCardSection('object', { role: 'installer' }), false);
+  assert.equal(context.mobileCanEditCardSection('inflow', { role: 'installer' }), false);
+  assert.equal(context.mobileCanEditCardSection('team', { role: 'installer' }), true);
+  assert.equal(context.mobileCanEditCardSection('team', { role: 'guest' }), false);
+  assert.equal(context.mobileCanEditCardSection('object', { role: 'admin' }), true);
+  assert.equal(context.mobileCanEditCardSection('inflow', { role: 'admin' }), true);
+  assert.equal(context.mobileCanEditCardSection('team', { role: 'admin' }), true);
+
+  // Desktop mode: mobile guards are completely bypassed
+  mobileMedia = false;
+  activeClasses.clear();
+  assert.equal(context.isMobileLayoutActive(), false);
+  assert.equal(context.mobileRoleCan('contracts_edit', 'installer'), true);
+  assert.equal(context.mobileRoleCan('users_manage', 'director'), true);
+  assert.equal(context.mobileCanEditCardSection('object', { role: 'installer' }), true);
+  assert.equal(context.mobileCanEditCardSection('inflow', { role: 'installer' }), true);
+  assert.equal(context.mobileCanEditCardSection('team', { role: 'installer' }), true);
+});

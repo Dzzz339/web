@@ -806,6 +806,182 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     `);
     await cdp.screenshot('e2e_v14_profile_notif.png');
 
+    // 5b. Mobile Role-Based Hiding (360x800): installer, designer, director, accountant, logistics
+    await cdp.eval(`window.__e2eOrigUser = Object.assign({}, window.S.user);`);
+
+    const switchRoleMobile = async (role) => {
+      await cdp.eval(`(() => {
+        const u = Object.assign({}, window.__e2eOrigUser, { role: ${JSON.stringify(role)} });
+        window.S.user = u;
+        localStorage.setItem('user', JSON.stringify(u));
+        if (typeof window.renderNav === 'function') window.renderNav();
+      })()`);
+    };
+
+    // 5b-1: Installer — hides bottom-nav forbidden tabs, finance tab, card edit modals, SMR calc add/del; preserves KJ/TMC/FO field work
+    await switchRoleMobile('installer');
+    await cdp.eval(`document.getElementById('toast-container')?.replaceChildren(); openCard('1001'); setCardTab('main');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#cardTabPane-main') && getComputedStyle(document.querySelector('#cardTabPane-main')).display !== 'none')`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+
+    const installerCardCheck = await cdp.eval(`(() => {
+      const navChecks = Array.from(document.querySelectorAll('#mobile-bottom-nav .mob-nav-item')).map(btn => ({
+        tab: btn.dataset.tab,
+        visible: getComputedStyle(btn).display !== 'none',
+        allowed: typeof window.isPageAllowedForRole === 'function' ? window.isPageAllowedForRole(btn.dataset.tab, 'installer') : true,
+      }));
+      const finPill = document.querySelector('.mob-card-subtab-pill[data-card-tab="finance"], .card-tab-btn[data-tab="finance"]');
+      const finPane = document.getElementById('cardTabPane-finance');
+      const isElVis = (el) => Boolean(el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0);
+      const heroEdits = Array.from(document.querySelectorAll('.mob-hero-edit-btn, .mob-slide-action-ic')).filter(isElVis).length;
+      const modalBtns = Array.from(document.querySelectorAll('[onclick*="openCardSectionModal"]')).filter(el => {
+        const oc = el.getAttribute('onclick') || '';
+        return isElVis(el) && (oc.includes("openCardSectionModal('object'") || oc.includes("openCardSectionModal('inflow'"));
+      }).length;
+      return {
+        navChecks,
+        finTabHidden: !isElVis(finPill) && !finPane,
+        heroEdits,
+        modalBtns,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.ok(installerCardCheck.navChecks.length >= 4);
+    for (const nc of installerCardCheck.navChecks) {
+      assert.equal(nc.visible, nc.allowed, `Installer bottom-nav tab ${nc.tab} visibility mismatch`);
+    }
+    assert.equal(installerCardCheck.finTabHidden, true, 'Installer must not see finance tab on mobile');
+    assert.equal(installerCardCheck.heroEdits, 0, 'Installer must not see hero/object edit icons on mobile');
+    assert.equal(installerCardCheck.modalBtns, 0, 'Installer must not see object/inflow section edit modal triggers on mobile');
+    assert.ok(installerCardCheck.scrollWidth <= installerCardCheck.innerWidth + 2, `Installer card overflow: ${installerCardCheck.scrollWidth}`);
+    await cdp.screenshot('e2e_v16_installer_card.png');
+
+    await cdp.eval(`setCardTab('items')`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('.kj-mounted-label') && document.querySelector('#fact_mat_21') && document.querySelector('#workerPhotoChecklistBox'))`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+    const installerSmrCheck = await cdp.eval(`(() => {
+      const btns = Array.from(document.querySelectorAll('#cardTabPane-items button')).filter(b => getComputedStyle(b).display !== 'none');
+      const hasSmrAdd = btns.some(b => b.textContent.includes('Добавить позицию из прайса')) || Boolean(document.querySelector('[id^="btnAddSecondContractorTop_"]'));
+      const hasSmrDel = Array.from(document.querySelectorAll('#cardTabPane-items .smr-spec-row button')).some(b => getComputedStyle(b).display !== 'none');
+      const ownSel = document.getElementById('smr_spec_own_company');
+      const kjLbl = document.querySelector('.kj-mounted-label');
+      const factInp = document.querySelector('#fact_mat_21');
+      const foBox = document.querySelector('#workerPhotoChecklistBox');
+      const smrWrap = document.querySelector('.smr-spec-wrap');
+      if (smrWrap) smrWrap.scrollIntoView({ block: 'start' });
+      else if (foBox) foBox.scrollIntoView({ block: 'nearest' });
+      return {
+        hasSmrAdd,
+        hasSmrDel,
+        ownCompanyLocked: !ownSel || Boolean(ownSel.disabled),
+        kjVisible: Boolean(kjLbl && getComputedStyle(kjLbl).display !== 'none'),
+        tmcEditable: Boolean(factInp && !factInp.disabled && !factInp.readOnly),
+        foVisible: Boolean(foBox && getComputedStyle(foBox).display !== 'none'),
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.equal(installerSmrCheck.hasSmrAdd, false, 'Installer must not see SMR calc add/split controls on mobile');
+    assert.equal(installerSmrCheck.hasSmrDel, false, 'Installer must not see SMR calc delete button on mobile');
+    assert.equal(installerSmrCheck.ownCompanyLocked, true, 'Installer must not change own company in SMR calc on mobile');
+    assert.equal(installerSmrCheck.kjVisible, true, 'Installer must keep KJ 1-tap toggle on mobile');
+    assert.equal(installerSmrCheck.tmcEditable, true, 'Installer must keep TMC fact input editable on mobile');
+    assert.equal(installerSmrCheck.foVisible, true, 'Installer must keep FO checklist on mobile');
+    assert.ok(installerSmrCheck.scrollWidth <= installerSmrCheck.innerWidth + 2, `Installer SMR overflow: ${installerSmrCheck.scrollWidth}`);
+    await cdp.screenshot('e2e_v16_installer_smr.png');
+
+    // 5b-2: Designer on contracts — hides + Новый контракт, Импорт реестра, and ✏️ Изменить
+    await switchRoleMobile('designer');
+    await cdp.eval(`go('contracts')`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('contracts_stats_widget'))`), 6000);
+    const designerListCheck = await cdp.eval(`(() => {
+      const visibleText = Array.from(document.querySelectorAll('button')).filter(b => getComputedStyle(b).display !== 'none').map(b => b.textContent);
+      return {
+        hasNewContract: visibleText.some(t => t.includes('Новый контракт')),
+        hasImport: visibleText.some(t => t.includes('Импорт реестра')),
+      };
+    })()`);
+    assert.equal(designerListCheck.hasNewContract, false, 'Designer must not see + Новый контракт on mobile');
+    assert.equal(designerListCheck.hasImport, false, 'Designer must not see Импорт реестра on mobile');
+
+    await cdp.eval(`openContractModal(501)`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('contract_detail_modal') && document.getElementById('contract_detail_modal').innerText.includes('ДОГ-2026-501'))`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+    const designerModalCheck = await cdp.eval(`(() => {
+      const modal = document.getElementById('contract_detail_modal');
+      const hasEditBtn = modal ? Array.from(modal.querySelectorAll('button')).some(b => getComputedStyle(b).display !== 'none' && (b.getAttribute('onclick') || '').includes('openContractForm')) : true;
+      return {
+        hasEditBtn,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.equal(designerModalCheck.hasEditBtn, false, 'Designer must not see ✏️ Изменить on contract modal on mobile');
+    assert.ok(designerModalCheck.scrollWidth <= designerModalCheck.innerWidth + 2);
+    await cdp.screenshot('e2e_v16_designer_contracts.png');
+    await cdp.eval(`closeContractModal()`);
+
+    // 5b-3: Director on users — hides + Добавить пользователя, editUser, deleteUser, and toggleUserForm(true)
+    await switchRoleMobile('director');
+    await cdp.eval(`window.S.userFormOpen = false; window.S.teamActiveTab = 'users'; go('users');`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('user_add_card'))`), 6000);
+    await cdp.eval(`toggleUserForm(true);`);
+    await new Promise((r) => setTimeout(r, 120));
+    const directorUsersCheck = await cdp.eval(`(() => {
+      const btns = Array.from(document.querySelectorAll('button')).filter(b => getComputedStyle(b).display !== 'none' && b.getClientRects().length > 0);
+      const addCard = document.getElementById('user_add_card');
+      return {
+        hasAddUser: btns.some(b => b.textContent.includes('Добавить пользователя') || (b.getAttribute('onclick') || '').includes('toggleUserForm(')),
+        hasEditUser: btns.some(b => (b.getAttribute('onclick') || '').includes('editUser(')),
+        hasDeleteUser: btns.some(b => (b.getAttribute('onclick') || '').includes('deleteUser(')),
+        addCardDisplay: addCard ? getComputedStyle(addCard).display : null,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.equal(directorUsersCheck.hasAddUser, false, 'Director must not see + Добавить пользователя on mobile');
+    assert.equal(directorUsersCheck.hasEditUser, false, 'Director must not see editUser on mobile');
+    assert.equal(directorUsersCheck.hasDeleteUser, false, 'Director must not see deleteUser on mobile');
+    assert.equal(directorUsersCheck.addCardDisplay, 'none', 'Director toggleUserForm(true) must stay blocked on mobile');
+    assert.ok(directorUsersCheck.scrollWidth <= directorUsersCheck.innerWidth + 2);
+    await cdp.screenshot('e2e_v16_director_users.png');
+
+    // 5b-4: Accountant on Card 1001 — sees finance tab pill & pane, does NOT see cancel task / SMR calc add
+    await switchRoleMobile('accountant');
+    await cdp.eval(`openCard('1001')`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#cardTabPane-main') && document.querySelector('.mob-card-subtab-pill[data-card-tab="finance"]'))`), 6000);
+    const accountantCardCheck = await cdp.eval(`(() => {
+      const isElVis = (el) => Boolean(el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0);
+      const finPill = document.querySelector('.mob-card-subtab-pill[data-card-tab="finance"]');
+      const finPane = document.getElementById('cardTabPane-finance');
+      const hasCancelBtn = Array.from(document.querySelectorAll('button')).some(b => isElVis(b) && b.textContent.includes('Отменить заявку'));
+      return {
+        finTabVisible: isElVis(finPill) && Boolean(finPane),
+        hasCancelBtn,
+      };
+    })()`);
+    assert.equal(accountantCardCheck.finTabVisible, true, 'Accountant must see finance tab on mobile');
+    assert.equal(accountantCardCheck.hasCancelBtn, false, 'Accountant must not see cancel task button on mobile');
+    await cdp.eval(`setCardTab('items')`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#cardTabPane-items'))`), 6000);
+    const accountantSmrAdd = await cdp.eval(`Array.from(document.querySelectorAll('#cardTabPane-items button')).some(b => getComputedStyle(b).display !== 'none' && b.textContent.includes('Добавить позицию из прайса'))`);
+    assert.equal(accountantSmrAdd, false, 'Accountant must not see SMR calc add button on mobile');
+
+    // 5b-5: Logistics — hides + Новый контракт, allows task creation in Kanban
+    await switchRoleMobile('logistics');
+    await cdp.eval(`go('contracts')`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('contracts_stats_widget'))`), 6000);
+    const logisticsNewContract = await cdp.eval(`Array.from(document.querySelectorAll('button')).some(b => getComputedStyle(b).display !== 'none' && b.textContent.includes('Новый контракт'))`);
+    assert.equal(logisticsNewContract, false, 'Logistics must not see + Новый контракт on mobile');
+    await cdp.eval(`go('kanban')`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('ntask'))`), 6000);
+    const logisticsCanCreateTask = await cdp.eval(`Boolean(document.getElementById('ntask') && getComputedStyle(document.getElementById('ntask')).display !== 'none' && document.getElementById('addBtn') && getComputedStyle(document.getElementById('addBtn')).display !== 'none')`);
+    assert.equal(logisticsCanCreateTask, true, 'Logistics must keep task creation controls on mobile');
+
+    // Restore admin before Section 6
+    await switchRoleMobile('admin');
+
     // 6. Desktop 1280x800 regression check
     await cdp.send('Emulation.setDeviceMetricsOverride', {
       width: 1280,
@@ -850,6 +1026,51 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(desktopCheck.tmcDisplay, 'table');
     assert.equal(desktopCheck.smrDisplay, 'table');
     await cdp.screenshot('e2e_v14_desktop_1280.png');
+
+    // Desktop parity check for non-admin roles: all controls stay visible at 1280x800
+    await cdp.eval(`(() => {
+      const u = Object.assign({}, window.__e2eOrigUser, { role: 'director' });
+      window.S.user = u;
+      localStorage.setItem('user', JSON.stringify(u));
+      window.S.userFormOpen = false;
+      window.S.teamActiveTab = 'users';
+      if (typeof window.renderNav === 'function') window.renderNav();
+      go('users');
+    })()`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('user_add_card'))`), 6000);
+    const desktopDirectorUsers = await cdp.eval(`(() => {
+      const btns = Array.from(document.querySelectorAll('button')).filter(b => getComputedStyle(b).display !== 'none' && b.getClientRects().length > 0);
+      return {
+        hasAddUser: btns.some(b => b.textContent.includes('Добавить пользователя')),
+        hasEditUser: btns.some(b => (b.getAttribute('onclick') || '').includes('editUser(')),
+      };
+    })()`);
+    assert.equal(desktopDirectorUsers.hasAddUser, true, 'Desktop 1280x800 must keep + Добавить пользователя for director');
+    assert.equal(desktopDirectorUsers.hasEditUser, true, 'Desktop 1280x800 must keep editUser for director');
+
+    await cdp.eval(`(() => {
+      const u = Object.assign({}, window.__e2eOrigUser, { role: 'designer' });
+      window.S.user = u;
+      localStorage.setItem('user', JSON.stringify(u));
+      if (typeof window.renderNav === 'function') window.renderNav();
+      go('contracts');
+    })()`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('contracts_stats_widget'))`), 6000);
+    const desktopDesignerContracts = await cdp.eval(`(() => {
+      const btns = Array.from(document.querySelectorAll('button')).filter(b => getComputedStyle(b).display !== 'none' && b.getClientRects().length > 0);
+      return {
+        hasNewContract: btns.some(b => b.textContent.includes('Новый контракт')),
+        hasImport: btns.some(b => b.textContent.includes('Импорт реестра')),
+      };
+    })()`);
+    assert.equal(desktopDesignerContracts.hasNewContract, true, 'Desktop 1280x800 must keep + Новый контракт for designer');
+    assert.equal(desktopDesignerContracts.hasImport, true, 'Desktop 1280x800 must keep Импорт реестра for designer');
+
+    await cdp.eval(`(() => {
+      window.S.user = Object.assign({}, window.__e2eOrigUser);
+      localStorage.setItem('user', JSON.stringify(window.S.user));
+      if (typeof window.renderNav === 'function') window.renderNav();
+    })()`);
 
     assert.deepEqual(cdp.pageErrors, [], `Unexpected page errors: ${cdp.pageErrors.join(' | ')}`);
   } finally {
