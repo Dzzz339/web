@@ -5242,7 +5242,7 @@ window.openCreateShipmentModal = function(taskId, preselectedIds) {
             '<input type="text" id="c_shipment_comment" class="field-input" placeholder="Дополнительная информация к отгрузке..." style="width:100%;padding:4px 8px;font-size:.82rem">' +
           '</div>' +
         '</div>' +
-        '<div style="flex:1;overflow-y:auto;border:1px solid var(--border);border-radius:6px;margin-bottom:12px">' +
+        '<div class="shipment-modal-items-wrap" style="flex:1;overflow-y:auto;border:1px solid var(--border);border-radius:6px;margin-bottom:12px">' +
           '<table style="width:100%;border-collapse:collapse;text-align:left;line-height:1.25">' +
             '<thead><tr style="background:var(--bg);font-size:.72rem;color:var(--text-3);border-bottom:1.5px solid var(--border);position:sticky;top:0;z-index:2">' +
               '<th style="padding:5px 6px;width:30px;text-align:center"><input type="checkbox" id="c_ship_select_all" checked title="Выбрать все"></th>' +
@@ -5258,9 +5258,9 @@ window.openCreateShipmentModal = function(taskId, preselectedIds) {
             '<tbody>' + rowsHtml + '</tbody>' +
           '</table>' +
         '</div>' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto">' +
+        '<div class="shipment-modal-footer" style="display:flex;justify-content:space-between;align-items:center;margin-top:auto">' +
           '<button type="button" class="btn btn-sm btn-ghost" id="btnCancelCreateShipment">Отмена</button>' +
-          '<div style="display:flex;gap:8px">' +
+          '<div class="shipment-modal-footer-actions" style="display:flex;gap:8px">' +
             '<button type="button" class="btn btn-sm btn-outline" id="btnSaveShipmentDraftAction">Сохранить черновик</button>' +
             '<button type="button" class="btn btn-sm btn-primary" id="btnSubmitShipmentAction">Отгрузить ↵</button>' +
           '</div>' +
@@ -5536,17 +5536,17 @@ window.openViewShipmentModal = function(taskId, shipmentId, isEditMode) {
 
       var footerHtml = '';
       if (!editable) {
-        footerHtml = '<div style="display:flex;justify-content:space-between;align-items:center">' +
+        footerHtml = '<div class="shipment-modal-footer" style="display:flex;justify-content:space-between;align-items:center">' +
           '<button type="button" class="btn btn-sm btn-outline" id="btnExportShipmentExcel" style="display:flex;align-items:center;gap:4px">📥 Скачать Excel</button>' +
-          '<div style="display:flex;gap:8px">' +
+          '<div class="shipment-modal-footer-actions" style="display:flex;gap:8px">' +
             (isShipped && canAcceptShipment ? '<button type="button" class="btn btn-sm btn-primary" id="btnAcceptShipmentFromView">✍️ Принять отгрузку</button>' : '') +
             '<button type="button" class="btn btn-sm btn-ghost" id="btnCloseShipmentViewModal">Закрыть</button>' +
           '</div>' +
         '</div>';
       } else {
-        footerHtml = '<div style="display:flex;justify-content:space-between;align-items:center">' +
+        footerHtml = '<div class="shipment-modal-footer" style="display:flex;justify-content:space-between;align-items:center">' +
           '<button type="button" class="btn btn-sm btn-ghost" id="btnDeleteDraftShipmentAction" style="color:var(--red)">Удалить черновик</button>' +
-          '<div style="display:flex;gap:8px">' +
+          '<div class="shipment-modal-footer-actions" style="display:flex;gap:8px">' +
             '<button type="button" class="btn btn-sm btn-ghost" id="btnCloseShipmentViewModal">Закрыть</button>' +
             '<button type="button" class="btn btn-sm btn-outline" id="btnSaveDraftShipmentAction">Сохранить изменения</button>' +
             '<button type="button" class="btn btn-sm btn-primary" id="btnShipDraftShipmentAction">Отгрузить ↵</button>' +
@@ -5570,7 +5570,7 @@ window.openViewShipmentModal = function(taskId, shipmentId, isEditMode) {
         '</div>' +
         bannerHtml +
         headerHtml +
-        '<div style="flex:1;overflow-y:auto;border:1px solid var(--border);border-radius:6px;margin-bottom:12px">' +
+        '<div class="shipment-modal-items-wrap" style="flex:1;overflow-y:auto;border:1px solid var(--border);border-radius:6px;margin-bottom:12px">' +
           '<table style="width:100%;border-collapse:collapse;text-align:left;line-height:1.25">' +
             '<thead><tr style="background:var(--bg);font-size:.72rem;color:var(--text-3);border-bottom:1.5px solid var(--border);position:sticky;top:0;z-index:2">' +
               '<th style="padding:5px 6px;width:24px;text-align:center">№</th>' +
@@ -5772,7 +5772,7 @@ window.openAcceptShipmentModal = function(taskId, shipmentId) {
         '<div style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;border-radius:6px;padding:8px 12px;margin-bottom:12px;font-size:.8rem">' +
           'Проверьте количество поступивших позиций. Если фактическое количество отличается от отгруженного, укажите причину расхождения в строке и обязательный комментарий к приёмке.' +
         '</div>' +
-        '<div style="flex:1;overflow-y:auto;border:1px solid var(--border);border-radius:6px;margin-bottom:12px">' +
+        '<div class="shipment-modal-items-wrap" style="flex:1;overflow-y:auto;border:1px solid var(--border);border-radius:6px;margin-bottom:12px">' +
           '<table style="width:100%;border-collapse:collapse;text-align:left;line-height:1.25">' +
             '<thead><tr style="background:var(--bg);font-size:.72rem;color:var(--text-3);border-bottom:1.5px solid var(--border);position:sticky;top:0;z-index:2">' +
               '<th style="padding:5px 6px;width:24px;text-align:center">№</th>' +
@@ -5791,7 +5791,7 @@ window.openAcceptShipmentModal = function(taskId, shipmentId) {
           '<label style="display:block;font-size:.74rem;font-weight:700;margin-bottom:3px">Комментарий к приёмке (обязателен при расхождениях)</label>' +
           '<input type="text" id="acc_general_comment" class="field-input" placeholder="Например: приняты все позиции, упаковка цела / недовоз 2 шт..." style="width:100%;padding:5px 8px;font-size:.82rem">' +
         '</div>' +
-        '<div style="display:flex;justify-content:space-between;align-items:center">' +
+        '<div class="shipment-modal-footer" style="display:flex;justify-content:space-between;align-items:center">' +
           '<button type="button" class="btn btn-sm btn-ghost" id="btnCancelAcceptShipment">Отмена</button>' +
           '<button type="button" class="btn btn-sm btn-primary" id="btnConfirmAcceptShipmentAction">Подтвердить приёмку ТМЦ ↵</button>' +
         '</div>' +

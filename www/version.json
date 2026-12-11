@@ -1,8 +1,8 @@
 {
-  "version": "1.3.0",
+  "version": "1.3.1",
   "branch": "phone-master",
-  "commit": "1.3.0-okdesk",
-  "updatedAt": "2026-12-11T13:00:00Z",
-  "message": "Полный мобильный редизайн Stockeasy: заявки, карточка с каруселью, чат, обзор, канбан, цепи и профиль",
+  "commit": "1.3.1-shipment-fix",
+  "updatedAt": "2026-12-11T15:00:00Z",
+  "message": "Исправлены кнопки «Отгрузить» и таблица позиций в мобильном окне отгрузок",
   "apkUrl": "https://github.com/Dzzz339/web/releases/download/latest/app-debug.apk"
 }
