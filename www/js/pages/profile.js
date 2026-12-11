@@ -30,12 +30,18 @@ function pageProfile() {
 
   var u = S.user || {};
   var userName = (u.fullName || u.username) || 'Пользователь';
-  var userRole = u.role === 'admin' ? 'Администратор' : 'Исполнитель';
+  var roleMeta = (typeof STOCK_ROLES !== 'undefined' && STOCK_ROLES[u.role]) ? STOCK_ROLES[u.role] : null;
+  var userRole = roleMeta ? roleMeta.name : (u.role === 'admin' ? 'Администратор' : 'Исполнитель');
+  var roleBadgeCls = roleMeta && roleMeta.badgeClass ? roleMeta.badgeClass : (u.role === 'admin' ? 'b-red' : 'b-gray');
+  var appVerLabel = window.APP_VERSION ? ('v' + window.APP_VERSION) : 'v1.3.0';
+  setTimeout(function() {
+    if (typeof window.refreshUpdateUI === 'function') window.refreshUpdateUI();
+  }, 0);
   var initial = (userName.trim()[0] || 'U').toUpperCase();
 
   return `
     <div style="max-width: 960px; margin: 0 auto;">
-      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1.5rem; flex-wrap:wrap; gap:1rem;">
+      <div class="mob-profile-header" style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1.5rem; flex-wrap:wrap; gap:1rem;">
         <div>
           <h1 class="page-title" style="margin-bottom:4px;">Мой профиль</h1>
           <div style="font-size:0.85rem; color:var(--text-2);">Управление личными данными, фото и безопасностью аккаунта</div>
@@ -44,7 +50,7 @@ function pageProfile() {
 
       <div id="profile-update-container" class="mobile-profile-update"></div>
 
-      <div class="g2" style="align-items:start;">
+      <div class="g2 mob-profile-grid" style="align-items:start;">
         <!-- КАРТОЧКА 1: ЛИЧНЫЕ ДАННЫЕ И АВАТАР -->
         <div class="card p" style="display:flex; flex-direction:column; gap:1.25rem;">
           <div style="font-weight:700; font-size:1.05rem; border-bottom:1px solid var(--border); padding-bottom:0.75rem; display:flex; align-items:center; gap:8px;">
@@ -78,11 +84,11 @@ function pageProfile() {
               <input type="text" value="${escHtml(u.username || '')}" disabled style="width:100%; background:var(--bg); color:var(--text-2); cursor:not-allowed;">
             </div>
 
-            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+            <div class="mob-profile-meta-grid" style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
               <div>
                 <label style="display:block; font-size:0.75rem; font-weight:700; text-transform:uppercase; letter-spacing:0.4px; color:var(--text-3); margin-bottom:4px;">Роль</label>
                 <div style="padding:7px 11px; background:var(--bg); border:1.5px solid var(--border); border-radius:7px; font-weight:600; font-size:0.85rem;">
-                  ${badge(u.role === 'admin' ? 'b-red' : 'b-gray', userRole)}
+                  ${badge(roleBadgeCls, userRole)}
                 </div>
               </div>
               <div>
@@ -143,6 +149,17 @@ function pageProfile() {
               🔑 Обновить пароль
             </button>
           </div>
+        </div>
+      </div>
+
+      <div class="card p mob-profile-logout-card">
+        <div class="mob-profile-app-meta">
+          <span class="mob-profile-app-name">Stockeasy Mobile</span>
+          <span class="mob-profile-app-ver" id="mob-profile-app-ver">${escHtml(appVerLabel)}</span>
+        </div>
+        <div class="mob-profile-logout-actions">
+          <button type="button" class="btn btn-sm btn-ghost mob-profile-check-upd-btn" onclick="if(window.checkForAppUpdate) window.checkForAppUpdate(false)">Проверить обновления</button>
+          <button type="button" class="btn mob-profile-logout-btn" onclick="doLogout()">Выйти из аккаунта</button>
         </div>
       </div>
     </div>

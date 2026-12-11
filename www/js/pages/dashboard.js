@@ -202,7 +202,7 @@ function pageDash(subSection) {
       </div>
 
       <!-- Сводные показатели -->
-      <div class="g4 mb" style="gap:.75rem">
+      <div class="g4 mb mob-dash-kpi-grid" style="gap:.75rem">
         <div class="card stat">
           <div class="stat-val" style="color:var(--text)">${custList.length}</div>
           <div class="stat-lbl">Всего заказчиков</div>
@@ -300,7 +300,7 @@ function pageDash(subSection) {
     }).join('');
 
     return `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:1rem">
         <h1 class="page-title" style="margin:0; display:inline-flex; align-items:center; gap:8px"><span class="topbar-title-icon">${ICONS.analytics}</span><span>Аналитика: Исполнители</span></h1>
         <button class="btn btn-sm btn-ghost" onclick="go('dashboard')">← Назад в Обзор</button>
       </div>
@@ -348,7 +348,7 @@ function pageDash(subSection) {
     var debt = Math.max(0, totalSum - paidSum);
 
     return `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:1rem">
         <h1 class="page-title" style="margin:0">${title}</h1>
         <button class="btn btn-sm btn-ghost" onclick="go('dashboard')">← Назад в Обзор</button>
       </div>
@@ -367,7 +367,7 @@ function pageDash(subSection) {
   if (subSection === 'materials') {
     var totalTmc = S.tasks.reduce(function(acc, t){ return acc + (t.tmc || 0); }, 0);
     return `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:1rem">
         <h1 class="page-title" style="margin:0; display:inline-flex; align-items:center; gap:8px"><span class="topbar-title-icon">${ICONS.analytics}</span><span>Аналитика: Материалы (ТМЦ)</span></h1>
         <button class="btn btn-sm btn-ghost" onclick="go('dashboard')">← Назад в Обзор</button>
       </div>
@@ -407,7 +407,7 @@ function pageDash(subSection) {
     }).join('');
 
     return `
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:1rem">
         <h1 class="page-title" style="margin:0">Календарь дедлайнов</h1>
         <button class="btn btn-sm btn-ghost" onclick="go('dashboard')">← Назад в Обзор</button>
       </div>
@@ -426,16 +426,16 @@ function pageDash(subSection) {
   var topChains = chainsArray.slice().sort(function(a,b){ return b.totalTasks - a.totalTasks; }).slice(0,8);
   topChains.forEach(function(c) {
     var cp = pct(c.doneTasks, c.totalTasks);
-    top += '<div style="margin-bottom:.6rem; cursor:pointer; padding:4px 6px; border-radius:6px" onmouseover="this.style.background=\'var(--orange-bg)\'" onmouseout="this.style.background=\'none\'" onclick="filterAndGoTasks({reg:\'' + escHtml(c.id) + '\'})" title="Перейти к заявкам региона ' + escHtml(c.id) + '">' +
+    top += '<div class="mob-dash-region-row" style="margin-bottom:.6rem; cursor:pointer; padding:4px 6px; border-radius:6px" onmouseover="this.style.background=\'var(--orange-bg)\'" onmouseout="this.style.background=\'none\'" onclick="filterAndGoTasks({reg:\'' + escHtml(c.id) + '\'})" title="Перейти к заявкам региона ' + escHtml(c.id) + '">' +
       '<div class="row" style="justify-content:space-between;margin-bottom:3px">' +
         '<span class="fw6" style="font-size:.82rem">📍 ' + c.id + ' <span style="font-size:.7rem; color:var(--orange)">➔</span></span>' +
         '<span class="t3" style="font-size:.75rem">' + c.doneTasks + '/' + c.totalTasks + ' · ' + cp + '% · ' + fmtMoney(c.totalAmount) + '</span>' +
       '</div>' + bar(c.doneTasks, c.totalTasks) + '</div>';
   });
 
-  return '<h1 class="page-title">Дашборд</h1>' +
+  return '<h1 class="page-title mob-hide-page-title">Дашборд</h1>' +
     importBanner() +
-    '<div class="g4">' +
+    '<div class="g4 mob-dash-kpi-grid">' +
       // ПЛИТКА 1: Всего заявок (Интерактивная)
       '<div class="card stat" style="cursor:pointer; transition:transform 0.12s;" onmouseover="this.style.transform=\'translateY(-2px)\'" onmouseout="this.style.transform=\'none\'" onclick="filterAndGoTasks({})" title="Перейти ко всем заявкам">' +
         '<div class="stat-lbl">Всего заявок ➔</div><div class="stat-val">' + fmtN(total) + '</div>' +
@@ -457,7 +457,7 @@ function pageDash(subSection) {
         '<div class="stat-lbl">Сумма договоров ➔</div><div class="stat-val" style="font-size:1.4rem">' + fmtMoney(revenue) + '</div>' +
         '<div class="stat-sub">по всем заявкам (клик для среза по Заказчикам)</div></div>' +
     '</div>' +
-    '<div class="card p"><div class="sec-title" style="display:flex; justify-content:space-between; align-items:center"><span>Топ регионов (кликните для отбора заявок)</span><button class="btn btn-sm btn-ghost" onclick="go(\'dash-customers\')">Группировка по Заказчикам ➔</button></div>' + (top || '<p class="t3">Нет данных</p>') + '</div>';
+    '<div class="card p mob-dash-regions-card"><div class="sec-title" style="display:flex; justify-content:space-between; align-items:center"><span>Топ регионов (кликните для отбора заявок)</span><button class="btn btn-sm btn-ghost" onclick="go(\'dash-customers\')">Группировка по Заказчикам ➔</button></div>' + (top || '<p class="t3">Нет данных</p>') + '</div>';
 }
 
 // ─── PAGE: SUPPLY ─────────────────────────────────────────────────────────────

@@ -581,7 +581,7 @@ function pageKanban() {
       '</button>')
     : '';
 
-  var scrollButtonsHtml = '<div style="display:flex;gap:3px;align-items:center">' +
+  var scrollButtonsHtml = '<div class="mob-kanban-scroll-btns" style="display:flex;gap:3px;align-items:center">' +
     '<button type="button" class="btn btn-sm btn-ghost" style="padding:3px 8px;font-size:.74rem;border:1px solid var(--border);background:#fff" onclick="scrollKanban(-320)" title="Прокрутить доску влево (или используйте Shift+колесико мыши)">◀</button>' +
     '<button type="button" class="btn btn-sm btn-ghost" style="padding:3px 8px;font-size:.74rem;border:1px solid var(--border);background:#fff" onclick="scrollKanban(320)" title="Прокрутить доску вправо (или используйте Shift+колесико мыши)">▶</button>' +
   '</div>';
@@ -591,7 +591,7 @@ function pageKanban() {
   return '<div class="kanban-top-section">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.4rem">' +
         '<div style="display:flex;align-items:center;gap:.65rem;flex-wrap:wrap;min-width:0;max-width:100%">' +
-          '<h1 class="page-title" style="margin-bottom:0;font-size:1.15rem">Канбан</h1>' +
+          '<h1 class="page-title mob-hide-page-title" style="margin-bottom:0;font-size:1.15rem">Канбан</h1>' +
           phaseTabsHtml +
         '</div>' +
         '<div style="display:flex;align-items:center;gap:6px">' +
@@ -600,7 +600,7 @@ function pageKanban() {
         '</div>' +
       '</div>' +
       quickFiltersHtml +
-      '<div style="display:flex;flex-wrap:wrap;gap:.4rem;align-items:center">' +
+      '<div class="mob-kanban-controls" style="display:flex;flex-wrap:wrap;gap:.4rem;align-items:center">' +
         '<input id="kq" type="text" placeholder="Поиск по ID, адресу, исполнителю..." style="flex:2;min-width:180px" value="' + escHtml(S.kanbanQ || '') + '">' +
         '<select id="kreg"><option value="">Все регионы (' + regions.length + ')</option>' + mkKanbanOpts(regions, reg) + '</select>' +
         '<select id="kmgr"><option value="">Все менеджеры (' + managers.length + ')</option>' + mkKanbanOpts(managers, mgr) + '</select>' +

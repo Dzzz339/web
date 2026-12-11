@@ -166,6 +166,10 @@
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
       var App = window.Capacitor.Plugins.App;
       App.addListener('backButton', function() {
+        if (document.getElementById('app_update_modal') && typeof window.dismissUpdateModal === 'function') {
+          window.dismissUpdateModal();
+          return;
+        }
         if (document.getElementById('_mob_status_popover_backdrop') && typeof window.closeMobileStatusPopover === 'function') {
           window.closeMobileStatusPopover();
           return;

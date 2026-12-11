@@ -1,7 +1,7 @@
 function pageSupply() {
   S.supplyTab = S.supplyTab || 'stages';
 
-  var tabSwitcher = '<div class="swipe-carousel-row" style="margin-bottom:1rem">' +
+  var tabSwitcher = '<div class="swipe-carousel-row mob-supply-tabs" style="margin-bottom:1rem">' +
     '<button class="btn btn-sm carousel-card ' + (S.supplyTab === 'stages' ? 'btn-primary' : 'btn-ghost') + '" onclick="S.supplyTab=\'stages\';renderApp()"><span class="btn-svg-icon">' + ICONS.link + '</span><span>Этапы по регионам</span></button>' +
     '<button class="btn btn-sm carousel-card ' + (S.supplyTab === 'cpsat' ? 'btn-primary' : 'btn-ghost') + '" onclick="S.supplyTab=\'cpsat\';renderApp();loadSupplyWarehousesView()"><span class="btn-svg-icon">' + ICONS.box + '</span><span>Склады и CP-SAT снабжение</span></button>' +
     '<button class="btn btn-sm carousel-card ' + (S.supplyTab === 'forecast' ? 'btn-primary' : 'btn-ghost') + '" onclick="S.supplyTab=\'forecast\';renderApp();loadSupplyForecastView()"><span class="btn-svg-icon">' + ICONS.trendingUp + '</span><span>Прогнозирование и Заказы (MRP)</span></button>' +
@@ -10,7 +10,7 @@ function pageSupply() {
   // ─── ВКЛАДКА 3: ПРОГНОЗИРОВАНИЕ И ЗАКАЗЫ (MRP) ─────────────────────────────
   if (S.supplyTab === 'forecast') {
     setTimeout(loadSupplyForecastView, 20);
-    return '<h1 class="page-title">Прогнозирование поставок и Заказы (MRP)</h1>' +
+    return '<h1 class="page-title mob-hide-page-title">Прогнозирование поставок и Заказы (MRP)</h1>' +
       tabSwitcher +
       '<div id="supply-forecast-container">' +
         '<div class="t3" style="text-align:center;padding:3rem">Загрузка прогноза потребностей и заказов…</div>' +
@@ -20,7 +20,7 @@ function pageSupply() {
   // ─── ВКЛАДКА 2: СКЛАДЫ И CP-SAT СНАБЖЕНИЕ ───────────────────────────────────
   if (S.supplyTab === 'cpsat') {
     setTimeout(loadSupplyWarehousesView, 20);
-    return '<h1 class="page-title">Склады и Снабжение (CP-SAT)</h1>' +
+    return '<h1 class="page-title mob-hide-page-title">Склады и Снабжение (CP-SAT)</h1>' +
       tabSwitcher +
       '<div class="g2 mb">' +
         '<div class="card p">' +
@@ -49,7 +49,7 @@ function pageSupply() {
   var STAGE_KEYS  = ['request','survey','install','control','acceptance','payment'];
   var STAGE_NAMES = ['Заявка','Обследование','Монтаж','Контроль','Приёмка','Оплата'];
 
-  if (!S.chains || !S.chains.length) return '<h1 class="page-title">Цепи по регионам</h1>' +
+  if (!S.chains || !S.chains.length) return '<h1 class="page-title mob-hide-page-title">Цепи по регионам</h1>' +
     tabSwitcher +
     '<div class="card p" style="text-align:center;padding:3rem"><p class="t3">Нет данных.</p><button class="btn" style="margin-top:1rem" onclick="go(\'data\')">Загрузить</button></div>';
 
@@ -121,8 +121,8 @@ function pageSupply() {
   });
 
   return tabSwitcher +
-    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:.75rem; flex-wrap:wrap; gap:.5rem">' +
-      '<h1 class="page-title" style="margin:0">Цепи по регионам</h1>' +
+    '<div class="mob-supply-mgr-bar" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:.75rem; flex-wrap:wrap; gap:.5rem">' +
+      '<h1 class="page-title mob-hide-page-title" style="margin:0">Цепи по регионам</h1>' +
       '<div style="display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; max-width:100%">' +
         '<label style="font-size:.8rem; font-weight:600; color:var(--text-2)">Ведущий менеджер:</label>' +
         '<select id="chain_mgr_filter" style="min-width:140px; max-width:100%">' +

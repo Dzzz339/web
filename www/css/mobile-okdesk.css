@@ -12,7 +12,8 @@
 .mob-card-hero,
 .mob-card-subtab-bar,
 .mob-card-main-view,
-.mob-card-bottom-bar {
+.mob-card-bottom-bar,
+.mob-profile-logout-card {
   display: none;
 }
 
@@ -209,7 +210,7 @@ body.mobile-layout-active.page-kanban-active .main {
 
 body.mobile-layout-active.not-authenticated .app-layout main.main,
 body.mobile-layout-active:has(.login-screen) .app-layout main.main {
-  padding-bottom: 0 !important;
+  padding: 0 !important;
 }
 
 /* 2. CLEAN MOBILE APP BAR */
@@ -1801,4 +1802,538 @@ body.mobile-layout-active #chat-title > span {
 body.mobile-layout-active #_card_section_modal > div {
   border-radius: 18px !important;
   max-height: 88dvh !important;
+}
+
+/* 10. OKDESK-STYLE LOGIN SCREEN */
+body.mobile-layout-active:has(.login-screen) .mobile-bottom-nav {
+  display: none !important;
+}
+
+body.mobile-layout-active .login-screen {
+  min-height: 100dvh;
+  padding: 20px 16px;
+  background: radial-gradient(circle at 50% 8%, rgba(255, 98, 0, 0.10) 0%, #F2F4F7 52%, #EDF1F6 100%);
+  box-sizing: border-box;
+}
+
+body.mobile-layout-active .login-card {
+  border-radius: 22px;
+  padding: 26px 20px 22px;
+  border: 1px solid #EEF1F6;
+  background: #FFFFFF;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08), 0 2px 8px rgba(15, 23, 42, 0.03);
+}
+
+body.mobile-layout-active .login-logo-badge {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: #FFF3EB;
+  border: 1.5px solid #FFDCC7;
+  box-shadow: 0 4px 14px rgba(255, 98, 0, 0.16);
+}
+
+body.mobile-layout-active .login-title {
+  font-size: 1.32rem;
+  font-weight: 800;
+  color: #0F172A;
+}
+
+body.mobile-layout-active .login-subtitle {
+  font-size: 0.82rem;
+  color: #64748B;
+}
+
+body.mobile-layout-active .login-input {
+  height: 46px;
+  border-radius: 12px !important;
+  background: #F8FAFC !important;
+  border: 1.5px solid #E2E8F0 !important;
+  font-size: 0.92rem;
+}
+
+body.mobile-layout-active .login-input:focus {
+  background: #FFFFFF !important;
+  border-color: var(--mob-accent) !important;
+  box-shadow: 0 0 0 3px rgba(255, 98, 0, 0.14) !important;
+}
+
+body.mobile-layout-active .login-submit-btn {
+  height: 46px;
+  border-radius: 14px;
+  font-size: 0.96rem;
+  font-weight: 700;
+  background: linear-gradient(135deg, #FF7018 0%, #FF6200 100%);
+  box-shadow: 0 6px 18px rgba(255, 98, 0, 0.30);
+}
+
+/* 11. OKDESK-STYLE DASHBOARD */
+body.mobile-layout-active .mob-dash-kpi-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  margin-bottom: 12px !important;
+}
+
+body.mobile-layout-active .mob-dash-kpi-grid > .card.stat {
+  border-radius: 16px !important;
+  padding: 13px 12px !important;
+  background: #FFFFFF;
+  border: 1px solid #EEF1F6;
+  box-shadow: var(--mob-shadow-card);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+body.mobile-layout-active .mob-dash-kpi-grid .stat-lbl {
+  font-size: 0.68rem !important;
+  color: #64748B !important;
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+}
+
+body.mobile-layout-active .mob-dash-kpi-grid .stat-val {
+  font-size: 1.32rem !important;
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+body.mobile-layout-active .mob-dash-kpi-grid .stat-sub {
+  font-size: 0.72rem !important;
+  line-height: 1.3;
+  color: #64748B;
+}
+
+body.mobile-layout-active .mob-dash-regions-card {
+  border-radius: 16px !important;
+  padding: 14px !important;
+}
+
+body.mobile-layout-active .mob-dash-regions-card .sec-title {
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.92rem;
+}
+
+body.mobile-layout-active .mob-dash-region-row {
+  background: #F8FAFC !important;
+  border: 1px solid #EEF1F6;
+  border-radius: 12px !important;
+  padding: 10px 11px !important;
+  margin-bottom: 8px !important;
+}
+
+body.mobile-layout-active .mob-dash-region-row .row {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+/* 12. OKDESK-STYLE PROFILE */
+body.mobile-layout-active .mob-profile-header {
+  display: none !important;
+}
+
+body.mobile-layout-active .mob-profile-grid {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 12px !important;
+}
+
+body.mobile-layout-active .mob-profile-grid > .card.p {
+  border-radius: 16px !important;
+  padding: 15px 14px !important;
+  gap: 14px !important;
+}
+
+body.mobile-layout-active .mob-profile-meta-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+}
+
+body.mobile-layout-active .mob-profile-meta-grid > div {
+  min-width: 0;
+}
+
+body.mobile-layout-active .mob-profile-grid .btn:not(.btn-sm) {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
+  border-radius: 12px;
+}
+
+body.mobile-layout-active .mobile-profile-update .profile-update-action {
+  border-radius: 14px;
+  background: linear-gradient(135deg, #FF7018 0%, #FF6200 100%);
+  color: #FFFFFF;
+  font-weight: 700;
+  border: none;
+  box-shadow: 0 4px 14px rgba(255, 98, 0, 0.25);
+}
+
+body.mobile-layout-active .mob-profile-logout-card {
+  display: flex !important;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 14px !important;
+  border-radius: 16px !important;
+  background: #FFFFFF;
+  border: 1px solid #EEF1F6;
+  box-shadow: var(--mob-shadow-card);
+}
+
+body.mobile-layout-active .mob-profile-app-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+body.mobile-layout-active .mob-profile-app-name {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+body.mobile-layout-active .mob-profile-app-ver {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--mob-accent-dark);
+  background: var(--mob-accent-soft);
+  border: 1px solid var(--mob-accent-border);
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+
+body.mobile-layout-active .mob-profile-logout-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+body.mobile-layout-active .mob-profile-check-upd-btn {
+  width: 100%;
+  min-height: 40px;
+  border-radius: 12px !important;
+  border: 1px solid #E2E8F0 !important;
+  background: #F8FAFC !important;
+  color: #334155 !important;
+  font-weight: 600;
+  justify-content: center;
+}
+
+body.mobile-layout-active .mob-profile-logout-btn {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 12px !important;
+  background: #FEF2F2 !important;
+  color: #DC2626 !important;
+  border: 1px solid #FECACA !important;
+  font-weight: 700;
+  justify-content: center;
+  box-shadow: none !important;
+}
+
+/* 13. OKDESK-STYLE KANBAN */
+body.mobile-layout-active.page-kanban-active .main {
+  height: calc(100dvh - 52px - var(--safe-top, 0px)) !important;
+  padding: 8px 10px calc(72px + var(--safe-bottom, 0px)) !important;
+}
+
+body.mobile-layout-active .mob-kanban-scroll-btns {
+  display: none !important;
+}
+
+body.mobile-layout-active .kanban-top-section {
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+body.mobile-layout-active .kanban-phase-tabs {
+  background: transparent;
+  padding: 0 0 2px;
+  gap: 6px;
+  border-radius: 0;
+}
+
+body.mobile-layout-active .kanban-phase-btn {
+  border-radius: 999px !important;
+  padding: 6px 11px !important;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  color: #475569;
+  font-size: 0.74rem;
+}
+
+body.mobile-layout-active .kanban-phase-btn.active {
+  background: var(--mob-accent-soft);
+  border-color: var(--mob-accent);
+  color: var(--mob-accent-dark);
+  box-shadow: none;
+}
+
+body.mobile-layout-active .quick-filter-chip {
+  border-radius: 999px !important;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  color: #475569;
+  font-size: 0.73rem;
+  padding: 5px 10px;
+}
+
+body.mobile-layout-active .quick-filter-chip.active {
+  background: var(--mob-accent-soft);
+  border-color: var(--mob-accent);
+  color: var(--mob-accent-dark);
+}
+
+body.mobile-layout-active .mob-kanban-controls {
+  gap: 5px !important;
+}
+
+body.mobile-layout-active .mob-kanban-controls #kq {
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 34px;
+  padding: 0 10px;
+  font-size: 0.8rem;
+  background: #FFFFFF;
+}
+
+body.mobile-layout-active .mob-kanban-controls select {
+  flex: 1 1 calc(33.3% - 4px) !important;
+  min-width: 90px !important;
+  height: 32px;
+  font-size: 0.72rem;
+  padding: 0 20px 0 7px !important;
+  background: #FFFFFF;
+  text-overflow: ellipsis;
+}
+
+body.mobile-layout-active .mob-kanban-controls #ntask {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: 34px;
+  font-size: 0.78rem;
+  background: #FFFFFF;
+}
+
+body.mobile-layout-active .mob-kanban-controls #addBtn {
+  height: 34px;
+  border-radius: 10px;
+  padding: 0 12px;
+  flex-shrink: 0;
+}
+
+body.mobile-layout-active .kanban-summary {
+  background: #FFFFFF;
+  border: 1px solid #EEF1F6;
+  border-radius: 12px;
+  padding: 6px 10px !important;
+  font-size: 0.72rem;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+}
+
+body.mobile-layout-active .kcol {
+  background: #E8EDF4;
+  border-radius: 16px;
+  padding: 6px;
+  box-sizing: border-box;
+}
+
+body.mobile-layout-active .kcol-hdr {
+  border-radius: 12px;
+  padding: 9px 10px;
+}
+
+body.mobile-layout-active .kcard {
+  border-radius: 14px !important;
+  border: 1px solid #EEF1F6 !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05) !important;
+  padding: 10px 11px !important;
+}
+
+body.mobile-layout-active .kcard-status-select,
+body.mobile-layout-active .kcard-step-btn {
+  border-radius: 10px !important;
+}
+
+/* 14. OKDESK-STYLE SUPPLY ("ЦЕПИ И СНАБЖЕНИЕ") */
+body.mobile-layout-active .mob-supply-tabs.swipe-carousel-row {
+  gap: 6px !important;
+  margin-bottom: 10px !important;
+}
+
+body.mobile-layout-active .mob-supply-tabs .btn {
+  border-radius: 999px !important;
+  padding: 7px 12px !important;
+  font-size: 0.76rem !important;
+}
+
+body.mobile-layout-active .mob-supply-tabs .btn.btn-ghost {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  color: #475569;
+}
+
+body.mobile-layout-active .mob-supply-mgr-bar {
+  background: #FFFFFF;
+  border: 1px solid #EEF1F6;
+  border-radius: 14px;
+  padding: 10px 12px;
+  box-shadow: var(--mob-shadow-card);
+  margin-bottom: 10px !important;
+}
+
+body.mobile-layout-active .mob-supply-mgr-bar > div {
+  width: 100%;
+}
+
+body.mobile-layout-active #chain_mgr_filter {
+  flex: 1 1 auto;
+  min-width: 0 !important;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+}
+
+body.mobile-layout-active .chain-steps {
+  gap: 6px !important;
+  padding: 2px 0 8px !important;
+  overflow-x: auto !important;
+  flex-wrap: nowrap !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+body.mobile-layout-active .chain-steps .step {
+  flex: 0 0 auto !important;
+  min-width: 90px !important;
+  padding: 8px 10px !important;
+  border-radius: 12px !important;
+  border: 1.5px solid #E2E8F0 !important;
+  background: #F8FAFC !important;
+  font-size: 0.74rem !important;
+}
+
+body.mobile-layout-active .chain-steps .step.active {
+  background: var(--mob-accent-soft) !important;
+  border-color: var(--mob-accent) !important;
+  color: var(--mob-accent-dark) !important;
+}
+
+body.mobile-layout-active .rrow {
+  background: #F8FAFC;
+  border: 1px solid #EEF1F6 !important;
+  border-radius: 12px !important;
+  margin-bottom: 6px;
+  gap: 6px 8px !important;
+}
+
+body.mobile-layout-active .rrow .rname {
+  flex: 1 1 55% !important;
+  order: 1;
+}
+
+body.mobile-layout-active .rrow .ramt {
+  flex: 0 0 auto !important;
+  order: 2;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+body.mobile-layout-active .rrow .rstats {
+  flex: 1 1 100% !important;
+  order: 3;
+  flex-direction: row !important;
+  gap: 12px !important;
+}
+
+body.mobile-layout-active .rrow.sel {
+  background: var(--mob-accent-soft) !important;
+  border-color: var(--mob-accent) !important;
+}
+
+/* 15. OKDESK POLISH FOR SECONDARY LISTS, MODALS, BANNERS & DIALOGS */
+body.mobile-layout-active .page-container {
+  padding: 0 !important;
+}
+
+body.mobile-layout-active #team_top_actions,
+body.mobile-layout-active #contractor_top_actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+
+body.mobile-layout-active .mobile-card-table > tbody > tr {
+  border-radius: 16px !important;
+  border: 1px solid #EEF1F6 !important;
+  box-shadow: var(--mob-shadow-card) !important;
+  background: #FFFFFF !important;
+}
+
+body.mobile-layout-active .mobile-card-table > tbody > tr > td {
+  border-bottom-color: #F1F4F8 !important;
+}
+
+body.mobile-layout-active .mobile-readonly-note {
+  margin: 0 0 10px 0 !important;
+  border-radius: 14px !important;
+}
+
+body.mobile-layout-active .offline-banner {
+  background: #FFFBEB !important;
+  border-bottom: 1px solid #FDE68A !important;
+}
+
+body.mobile-layout-active .offline-sync-btn {
+  border-radius: 999px !important;
+  min-height: 34px !important;
+  padding: 4px 11px !important;
+}
+
+body.mobile-layout-active .app-confirm-card,
+body.mobile-layout-active .mobile-dialog-card {
+  position: relative;
+  border-radius: 22px 22px 0 0 !important;
+  padding: 22px 16px calc(16px + var(--safe-bottom, 0px)) !important;
+  box-shadow: 0 -8px 30px rgba(15, 23, 42, 0.16) !important;
+}
+
+body.mobile-layout-active .app-confirm-card::before,
+body.mobile-layout-active .mobile-dialog-card::before {
+  content: '';
+  display: block;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: #CBD5E1;
+  margin: -10px auto 14px;
+}
+
+body.mobile-layout-active .app-confirm-actions .btn,
+body.mobile-layout-active .mobile-dialog-actions .btn {
+  border-radius: 12px !important;
+}
+
+body.mobile-layout-active .update-modal-card {
+  border-radius: 22px !important;
+}
+
+body.mobile-layout-active .update-modal-main-btn {
+  border-radius: 14px !important;
+  background: linear-gradient(135deg, #FF7018 0%, #FF6200 100%) !important;
+}
+
+body.mobile-layout-active #toast-container > * {
+  border-radius: 14px !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16) !important;
 }
