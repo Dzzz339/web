@@ -432,8 +432,8 @@ function pageContracts() {
     </div>
 
     <!-- МОДАЛЬНОЕ ОКНО СОЗДАНИЯ/РЕДАКТИРОВАНИЯ -->
-    <div id="contract_form_modal_backdrop" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:9999; align-items:center; justify-content:center; padding:16px" onclick="if(event.target===this) closeContractFormModal()">
-      <div id="contract_form_modal" class="card" style="width:100%; max-width:820px; max-height:92vh; overflow-y:auto; background:#fff; border-radius:12px; box-shadow:0 20px 40px rgba(0,0,0,0.25); position:relative"></div>
+    <div id="contract_form_modal_backdrop" class="mob-modal-overlay" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:9999; align-items:center; justify-content:center; padding:16px" onclick="if(event.target===this) closeContractFormModal()">
+      <div id="contract_form_modal" class="card mob-modal-card" style="width:100%; max-width:820px; max-height:92vh; overflow-y:auto; background:#fff; border-radius:12px; box-shadow:0 20px 40px rgba(0,0,0,0.25); position:relative"></div>
     </div>
 
     <!-- МОДАЛЬНОЕ ОКНО СОЗДАНИЯ ЗАЯВКИ ПО ДОГОВОРУ -->
@@ -2941,7 +2941,7 @@ function openContractForm(id) {
         <textarea id="cf_terms_text" style="width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:6px; font-size:.85rem; min-height:60px" placeholder="Особые условия, спецификация, условия приёмки...">${escHtml(c ? c.terms_text : '')}</textarea>
       </div>
 
-      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px">
+      <div class="mob-modal-footer" style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px">
         <button type="button" class="btn btn-ghost" onclick="closeContractFormModal()">Отмена</button>
         <button type="submit" class="btn">${isEdit ? 'Сохранить изменения' : 'Создать договор'}</button>
       </div>

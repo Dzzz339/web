@@ -235,13 +235,20 @@
           return;
         }
 
-        var extraModalIds = ['modal_id_checklist', 'modal_id_moderation', '_mmodal', '_split_task_modal', '_quick_catalog_picker_modal', '_kj_generator_modal', '_access_letter_modal', '_upload_doc_modal', '_edit_doc_modal'];
+        var extraModalIds = ['modal_id_checklist', 'modal_id_moderation', '_mmodal', '_split_task_modal', '_quick_catalog_picker_modal', '_kj_generator_modal', '_access_letter_modal', '_upload_doc_modal', '_edit_doc_modal', '_sub_price_modal_backdrop', '_sub_contract_modal_backdrop', '_sub_items_modal_backdrop', '_edit_tmpl_modal'];
         for (var em = 0; em < extraModalIds.length; em++) {
           var emEl = document.getElementById(extraModalIds[em]);
           if (emEl) {
             emEl.remove();
             return;
           }
+        }
+
+        var contractFormBackdrop = document.getElementById('contract_form_modal_backdrop');
+        if (contractFormBackdrop && getComputedStyle(contractFormBackdrop).display !== 'none') {
+          if (typeof window.closeContractFormModal === 'function') window.closeContractFormModal();
+          else contractFormBackdrop.style.display = 'none';
+          return;
         }
 
         var contractBackdrop = document.getElementById('contract_detail_modal_backdrop');

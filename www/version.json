@@ -1,8 +1,8 @@
 {
-  "version": "1.4.0",
+  "version": "1.5.0",
   "branch": "phone-master",
-  "commit": "1.4.0-mobile-prod",
-  "updatedAt": "2026-12-11T10:35:00Z",
-  "message": "Подписанный release APK, push/локальные уведомления, pull-to-refresh и усиленная полевая офлайн-очередь (КЖ/ТМЦ/чат)",
+  "commit": "1.5.0-full-mobile-edit",
+  "updatedAt": "2026-12-11T11:15:00Z",
+  "message": "Полное редактирование всех разделов на телефоне (СМР, договоры, субподряд, прайсы, люди, шаблоны и редактор документов А4)",
   "apkUrl": "https://github.com/Dzzz339/web/releases/download/latest/app-release.apk"
 }

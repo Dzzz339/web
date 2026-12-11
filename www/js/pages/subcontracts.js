@@ -900,8 +900,8 @@
 
     var modalTitle = isEdit ? 'Настройки прайс-листа' : (isClone ? 'Клонирование прайс-листа' : 'Новый прайс-лист субподряда');
 
-    var modalHtml = '<div class="modal-overlay modal-backdrop" id="_sub_price_modal_backdrop" style="position:fixed;inset:0;background:rgba(0,0,0,0.5);backdrop-filter:blur(2px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px">' +
-      '<div class="modal-box card" style="background:#fff;border-radius:14px;max-width:620px;width:100%;max-height:92vh;box-shadow:0 16px 40px rgba(0,0,0,0.22);overflow:hidden;display:flex;flex-direction:column">' +
+    var modalHtml = '<div class="modal-overlay modal-backdrop mob-modal-overlay" id="_sub_price_modal_backdrop" style="position:fixed;inset:0;background:rgba(0,0,0,0.5);backdrop-filter:blur(2px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px">' +
+      '<div class="modal-box card mob-modal-card" style="background:#fff;border-radius:14px;max-width:620px;width:100%;max-height:92vh;box-shadow:0 16px 40px rgba(0,0,0,0.22);overflow:hidden;display:flex;flex-direction:column">' +
         '<div class="modal-header" style="display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1.5px solid var(--border);background:#fafafa;cursor:move;user-select:none">' +
           '<h3 class="modal-title" style="margin:0;font-size:1.1rem;display:flex;align-items:center;gap:8px">' +
             '<span>📊</span> <span>' + modalTitle + '</span>' +
@@ -917,7 +917,7 @@
               // 1. Выбор типа прайса (Базовый vs Персональный)
               '<div>' +
                 '<label style="display:block;font-size:.78rem;font-weight:700;color:var(--text-2);margin-bottom:6px">Тип прайса *</label>' +
-                '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
+                '<div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
                   '<label style="border:1.5px solid ' + (isBase ? '#15803d' : 'var(--border)') + ';background:' + (isBase ? '#f0fdf4' : '#fff') + ';border-radius:8px;padding:10px 12px;cursor:pointer;display:flex;align-items:flex-start;gap:8px" onclick="document.getElementById(\'rb_base\').checked=true;toggleSubPriceType(\'base\')">' +
                     '<input type="radio" id="rb_base" name="spl_type" value="base" ' + (isBase ? 'checked' : '') + ' onchange="toggleSubPriceType(this.value)" style="margin-top:2px">' +
                     '<div>' +
@@ -988,7 +988,7 @@
                 '</div>' : '') +
             '</div>' +
 
-            '<div style="display:flex;justify-content:flex-end;gap:10px;border-top:1.5px solid var(--border);padding-top:14px">' +
+            '<div class="mob-modal-footer" style="display:flex;justify-content:flex-end;gap:10px;border-top:1.5px solid var(--border);padding-top:14px">' +
               '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid var(--border);padding:8px 16px;border-radius:8px" onclick="var b=document.getElementById(\'_sub_price_modal_backdrop\'); if(b) b.remove();">Отмена</button>' +
               '<button type="submit" class="btn btn-sm btn-primary" style="padding:8px 18px;font-weight:700;border-radius:8px">' + (isEdit ? 'Сохранить изменения' : (isClone ? 'Создать копию' : 'Создать прайс-лист')) + '</button>' +
             '</div>' +
@@ -1151,8 +1151,8 @@
     var vTo = c && c.valid_to ? c.valid_to.split('T')[0] : '';
     var curEssence = c ? (c.contract_essence || 'subcontract') : 'subcontract';
 
-    var modalHtml = '<div class="modal-overlay modal-backdrop" id="_sub_contract_modal_backdrop" style="position:fixed;inset:0;background:rgba(0,0,0,0.5);backdrop-filter:blur(2px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px">' +
-      '<div class="modal-box card" style="background:#fff;border-radius:14px;max-width:680px;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 16px 40px rgba(0,0,0,0.22);overflow:hidden">' +
+    var modalHtml = '<div class="modal-overlay modal-backdrop mob-modal-overlay" id="_sub_contract_modal_backdrop" style="position:fixed;inset:0;background:rgba(0,0,0,0.5);backdrop-filter:blur(2px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px">' +
+      '<div class="modal-box card mob-modal-card" style="background:#fff;border-radius:14px;max-width:680px;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 16px 40px rgba(0,0,0,0.22);overflow:hidden">' +
         '<div class="modal-header" style="display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1.5px solid var(--border);background:#fafafa;cursor:move;user-select:none">' +
           '<h3 class="modal-title" style="margin:0;font-size:1.05rem;display:flex;align-items:center;gap:8px">' +
             '<span>📑</span> <span>' + (isEdit ? (isLocked ? 'Просмотр договора субподряда' : 'Редактирование договора субподряда') : 'Новый договор субподряда (Черновик)') + '</span>' +
@@ -1168,7 +1168,7 @@
             '</div>' : '') +
 
           '<form id="sub_contract_form" onsubmit="saveSubContract(event, ' + (isEdit ? c.id : 'null') + ')">' +
-            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">' +
+            '<div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">' +
               // Исполнитель
               '<div style="grid-column:1/-1">' +
                 '<label style="display:block;font-size:.78rem;font-weight:700;color:var(--text-2);margin-bottom:5px">Исполнитель (Субподрядчик) *</label>' +
@@ -1321,8 +1321,8 @@
             '</div>' +
 
             // Подвал модалки
-            '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1.5px solid var(--border);padding-top:14px;margin-top:14px;flex-wrap:wrap">' +
-              '<div>' +
+            '<div class="mob-modal-footer" style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1.5px solid var(--border);padding-top:14px;margin-top:14px;flex-wrap:wrap">' +
+              '<div class="mob-modal-footer-actions">' +
                 (isEdit ? (
                   '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid #93c5fd;color:#1d4ed8;font-weight:700;padding:8px 14px;border-radius:8px;display:inline-flex;align-items:center;gap:5px" onclick="window.openDocumentEditor({ templateCode: \'subcontract_agreement\', subcontractContractId: ' + c.id + ' }); var b=document.getElementById(\'_sub_contract_modal_backdrop\'); if(b) b.remove();">' +
                     '<span>📄</span> Открыть в редакторе DOCX' +
@@ -1333,7 +1333,7 @@
                   '</button>'
                 )) +
               '</div>' +
-              '<div style="display:flex;gap:10px;align-items:center">' +
+              '<div class="mob-modal-footer-actions" style="display:flex;gap:10px;align-items:center">' +
                 '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid var(--border);padding:8px 16px;border-radius:8px" onclick="var b=document.getElementById(\'_sub_contract_modal_backdrop\'); if(b) b.remove();">Отмена</button>' +
                 '<button type="submit" class="btn btn-sm btn-primary" style="padding:8px 18px;font-weight:700;border-radius:8px">' +
                   (isLocked ? 'Сохранить статус' : 'Сохранить договор') +
@@ -1597,24 +1597,24 @@
     var items = pl.items || [];
 
     var rowsHtml = items.map(function(it, idx) {
-      return '<tr style="border-bottom:1px solid #f1f5f9;transition:background .1s" onmouseover="this.style.background=\'#f9fafb\'" onmouseout="this.style.background=\'#fff\'">' +
-        '<td style="padding:8px 10px;font-size:.76rem;color:var(--text-3);font-family:monospace">' + (idx + 1) + '</td>' +
-        '<td style="padding:8px 10px">' +
+      return '<tr class="sub-item-card-row" style="border-bottom:1px solid #f1f5f9;transition:background .1s" onmouseover="this.style.background=\'#f9fafb\'" onmouseout="this.style.background=\'#fff\'">' +
+        '<td class="si-cell si-cell-num" data-label="#" style="padding:8px 10px;font-size:.76rem;color:var(--text-3);font-family:monospace">' + (idx + 1) + '</td>' +
+        '<td class="si-cell si-cell-name" data-label="Наименование" style="padding:8px 10px">' +
           '<input type="text" id="it_name_' + it.id + '" value="' + escHtml(it.work_name) + '" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.84rem;background:#fff">' +
         '</td>' +
-        '<td style="padding:8px 10px;width:75px">' +
+        '<td class="si-cell si-cell-unit" data-label="Ед." style="padding:8px 10px;width:75px">' +
           '<input type="text" id="it_unit_' + it.id + '" value="' + escHtml(it.unit || 'шт') + '" style="width:100%;padding:6px 8px;border:1.5px solid var(--border);border-radius:6px;font-size:.84rem;text-align:center;background:#fff">' +
         '</td>' +
-        '<td style="padding:8px 10px;width:105px">' +
+        '<td class="si-cell si-cell-t1" data-label="Тариф 1 (₽)" style="padding:8px 10px;width:105px">' +
           '<input type="number" id="it_t1_' + it.id + '" value="' + (it.price_tier_1 || 0) + '" style="width:100%;padding:6px 10px;border:1.5px solid #93c5fd;border-radius:6px;font-size:.85rem;font-weight:700;text-align:right;background:#eff6ff">' +
         '</td>' +
-        '<td style="padding:8px 10px;width:105px">' +
+        '<td class="si-cell si-cell-t2" data-label="Тариф 2 (₽)" style="padding:8px 10px;width:105px">' +
           '<input type="number" id="it_t2_' + it.id + '" value="' + (it.price_tier_2 || 0) + '" style="width:100%;padding:6px 10px;border:1.5px solid #86efac;border-radius:6px;font-size:.85rem;font-weight:700;text-align:right;background:#f0fdf4;color:#15803d">' +
         '</td>' +
-        '<td style="padding:8px 10px;width:65px">' +
+        '<td class="si-cell si-cell-th" data-label="Порог" style="padding:8px 10px;width:65px">' +
           '<input type="number" id="it_th_' + it.id + '" value="' + (it.tier_threshold || 1) + '" style="width:100%;padding:6px 8px;border:1.5px solid var(--border);border-radius:6px;font-size:.84rem;text-align:center;background:#fff">' +
         '</td>' +
-        '<td style="padding:8px 10px;text-align:right;width:85px">' +
+        '<td class="si-cell si-cell-actions" data-label="Действия" style="padding:8px 10px;text-align:right;width:85px">' +
           '<div style="display:flex;gap:6px;justify-content:flex-end">' +
             '<button type="button" class="btn btn-xs btn-primary" style="padding:6px 9px;border-radius:6px" title="Сохранить позицию" onclick="saveSubPriceListItem(' + pl.id + ', ' + it.id + ')">💾</button>' +
             '<button type="button" class="btn btn-xs btn-ghost" style="color:#ef4444;border:1.5px solid #fecaca;padding:6px 8px;border-radius:6px" title="Удалить" onclick="deleteSubPriceListItem(' + pl.id + ', ' + it.id + ')">✕</button>' +
@@ -1623,8 +1623,8 @@
       '</tr>';
     }).join('');
 
-    var modalHtml = '<div class="modal-overlay modal-backdrop" id="_sub_items_modal_backdrop" style="position:fixed;inset:0;background:rgba(0,0,0,0.5);backdrop-filter:blur(2px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px">' +
-      '<div class="modal-box card" style="background:#fff;border-radius:14px;max-width:960px;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 16px 40px rgba(0,0,0,0.22);overflow:hidden">' +
+    var modalHtml = '<div class="modal-overlay modal-backdrop mob-modal-overlay" id="_sub_items_modal_backdrop" style="position:fixed;inset:0;background:rgba(0,0,0,0.5);backdrop-filter:blur(2px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px">' +
+      '<div class="modal-box card mob-modal-card" style="background:#fff;border-radius:14px;max-width:960px;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 16px 40px rgba(0,0,0,0.22);overflow:hidden">' +
         '<div class="modal-header" style="display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1.5px solid var(--border);background:#fafafa;cursor:move;user-select:none">' +
           '<div>' +
             '<h3 class="modal-title" style="margin:0;font-size:1.15rem;display:flex;align-items:center;gap:8px">' +
@@ -1637,7 +1637,7 @@
 
         '<div class="modal-body" style="padding:16px 20px;overflow-y:auto;flex:1;display:flex;flex-direction:column">' +
           // Форма быстрого добавления позиции
-          '<div style="background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-bottom:14px;display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">' +
+          '<div class="sub-items-add-form" style="background:#f8fafc;border:1.5px solid #e2e8f0;border-radius:10px;padding:12px 14px;margin-bottom:14px;display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">' +
             '<div style="flex:2;min-width:200px">' +
               '<label style="display:block;font-size:.74rem;font-weight:700;color:var(--text-2);margin-bottom:4px">Новая работа / услуга</label>' +
               '<input type="text" id="new_it_name" placeholder="Например: Алмазное бурение d=110мм" style="width:100%;padding:8px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.84rem;background:#fff">' +
@@ -1662,8 +1662,8 @@
           '</div>' +
 
           // Скроллируемая таблица
-          '<div style="flex:1;overflow-y:auto;border:1.5px solid var(--border);border-radius:10px;background:#fff">' +
-            '<table style="width:100%;border-collapse:collapse;font-size:.82rem">' +
+          '<div class="sub-items-table-wrap" style="flex:1;overflow-y:auto;border:1.5px solid var(--border);border-radius:10px;background:#fff">' +
+            '<table class="sub-items-table" style="width:100%;border-collapse:collapse;font-size:.82rem">' +
               '<thead><tr style="background:#f8fafc;border-bottom:1.5px solid var(--border);position:sticky;top:0;z-index:2;color:var(--text-3);font-size:.74rem;text-transform:uppercase;letter-spacing:.03em">' +
                 '<th style="padding:10px 12px;text-align:left;width:35px">#</th>' +
                 '<th style="padding:10px 12px;text-align:left">Наименование работы / услуги</th>' +
@@ -1679,7 +1679,7 @@
             '</table>' +
           '</div>' +
 
-          '<div style="display:flex;justify-content:space-between;align-items:center;border-top:1.5px solid var(--border);padding-top:12px;margin-top:12px">' +
+          '<div class="mob-modal-footer" style="display:flex;justify-content:space-between;align-items:center;border-top:1.5px solid var(--border);padding-top:12px;margin-top:12px">' +
             '<div style="font-size:.76rem;color:var(--text-3)">Изменения вступают в силу немедленно для всех связанных смет</div>' +
             '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid var(--border);padding:8px 18px;border-radius:8px" onclick="var b=document.getElementById(\'_sub_items_modal_backdrop\'); if(b) b.remove();">Закрыть</button>' +
           '</div>' +

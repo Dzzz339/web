@@ -3152,3 +3152,378 @@ body.mobile-layout-active .mob-profile-notif-test-btn {
   padding: 0 10px;
   border-radius: 8px;
 }
+
+/* ==========================================================================
+   20. FULL MOBILE EDITING: SMR CALC, CONTRACTS, SUBCONTRACTS, USERS, TMPL, A4
+   ========================================================================== */
+
+/* Калькулятор сметы СМР и доп. расходы (.smr-spec-table / .smr-tp-table) */
+body.mobile-layout-active #cardSmrCalculatorBlock .card,
+body.mobile-layout-active #cardSmrCalculatorBlock .card > div,
+body.mobile-layout-active #cardSmrCalculatorBlock .sec-title,
+body.mobile-layout-active #cardSmrCalculatorBlock .sec-title > span {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  white-space: normal !important;
+  word-break: break-word;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .sec-title {
+  flex-wrap: wrap !important;
+  font-size: 14px !important;
+  line-height: 1.35;
+}
+
+body.mobile-layout-active #contract_form_modal div:has(> select#cf_customer_id) {
+  flex-wrap: wrap !important;
+}
+
+body.mobile-layout-active #contract_form_modal div:has(> select#cf_customer_id) > button {
+  width: 100%;
+  justify-content: center;
+}
+
+body.mobile-layout-active .smr-spec-wrap,
+body.mobile-layout-active .smr-tp-wrap {
+  overflow-x: visible !important;
+  border: none !important;
+  background: transparent !important;
+}
+
+body.mobile-layout-active .smr-spec-table,
+body.mobile-layout-active .smr-spec-table tbody,
+body.mobile-layout-active .smr-spec-table tfoot,
+body.mobile-layout-active .smr-tp-table,
+body.mobile-layout-active .smr-tp-table tbody,
+body.mobile-layout-active .smr-tp-table tfoot {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+body.mobile-layout-active .smr-spec-table thead,
+body.mobile-layout-active .smr-tp-table thead {
+  display: none !important;
+}
+
+body.mobile-layout-active .smr-spec-table tr.smr-spec-row,
+body.mobile-layout-active .smr-tp-table tr.smr-tp-row {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+body.mobile-layout-active .smr-spec-table tr:has(td[colspan]),
+body.mobile-layout-active .smr-tp-table tr:has(td[colspan]) {
+  display: block !important;
+}
+
+body.mobile-layout-active .smr-spec-table td[colspan],
+body.mobile-layout-active .smr-tp-table td[colspan] {
+  display: block !important;
+  width: 100% !important;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell,
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell {
+  display: flex !important;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 !important;
+  min-width: 0;
+  text-align: left !important;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell::before,
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell::before {
+  content: attr(data-label);
+  font-size: 10px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell-name,
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell-name,
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell-perf,
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell-payer {
+  grid-column: 1 / -1;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell-del,
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell-del {
+  grid-column: 1 / -1;
+  flex-direction: row !important;
+  justify-content: flex-end !important;
+  padding-top: 6px !important;
+  border-top: 1px dashed #e2e8f0;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell-del::before,
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell-del::before {
+  display: none;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell input,
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell input,
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell select,
+body.mobile-layout-active #cardSmrCalculatorBlock select {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  min-height: 36px;
+  font-size: 13px !important;
+  box-sizing: border-box;
+}
+
+body.mobile-layout-active .smr-price-wrap {
+  width: 100%;
+  justify-content: flex-start !important;
+}
+
+body.mobile-layout-active .smr-price-wrap input {
+  flex: 1 1 auto !important;
+}
+
+body.mobile-layout-active .smr-spec-table tr.smr-total-row,
+body.mobile-layout-active .smr-tp-table tr.smr-tp-total-row {
+  display: flex !important;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+
+body.mobile-layout-active .smr-spec-table tr.smr-total-row td,
+body.mobile-layout-active .smr-tp-table tr.smr-tp-total-row td {
+  width: auto !important;
+  padding: 0 !important;
+  text-align: left !important;
+}
+
+body.mobile-layout-active .smr-add-menu {
+  min-width: 0 !important;
+  width: min(320px, calc(100vw - 28px)) !important;
+  max-width: calc(100vw - 28px) !important;
+}
+
+/* Позиции прайс-листа субподряда (#_sub_items_modal_backdrop) */
+body.mobile-layout-active .sub-items-add-form {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px !important;
+  align-items: end !important;
+}
+
+body.mobile-layout-active .sub-items-add-form > div {
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+body.mobile-layout-active .sub-items-add-form > div:first-child,
+body.mobile-layout-active .sub-items-add-form > button:last-child {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 40px;
+}
+
+body.mobile-layout-active .sub-items-table-wrap {
+  overflow-x: visible !important;
+  border: none !important;
+  background: transparent !important;
+}
+
+body.mobile-layout-active .sub-items-table,
+body.mobile-layout-active .sub-items-table tbody {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+body.mobile-layout-active .sub-items-table thead {
+  display: none !important;
+}
+
+body.mobile-layout-active .sub-items-table tr.sub-item-card-row {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+
+body.mobile-layout-active .sub-items-table td.si-cell {
+  display: flex !important;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 !important;
+  width: auto !important;
+  min-width: 0;
+  text-align: left !important;
+}
+
+body.mobile-layout-active .sub-items-table td.si-cell::before {
+  content: attr(data-label);
+  font-size: 10px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+}
+
+body.mobile-layout-active .sub-items-table td.si-cell-name,
+body.mobile-layout-active .sub-items-table td.si-cell-actions {
+  grid-column: 1 / -1;
+}
+
+body.mobile-layout-active .sub-items-table td.si-cell-actions {
+  flex-direction: row !important;
+  justify-content: flex-end !important;
+  padding-top: 6px !important;
+  border-top: 1px dashed #e2e8f0;
+}
+
+body.mobile-layout-active .sub-items-table td.si-cell-actions::before {
+  display: none;
+}
+
+/* Формы договоров, субподряда, шаблонов и добавления сотрудника на 360px */
+body.mobile-layout-active #contract_form_modal .modal-body,
+body.mobile-layout-active #_sub_contract_modal_backdrop .modal-body,
+body.mobile-layout-active #_sub_price_modal_backdrop .modal-body,
+body.mobile-layout-active #_sub_items_modal_backdrop .modal-body {
+  padding: 14px 14px 0 !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+body.mobile-layout-active #contract_form_modal,
+body.mobile-layout-active #_edit_tmpl_modal .mob-modal-card {
+  padding: 14px 14px 0 !important;
+}
+
+body.mobile-layout-active #contract_form_modal [style*="grid-template-columns"],
+body.mobile-layout-active #_sub_contract_modal_backdrop [style*="grid-template-columns"],
+body.mobile-layout-active #_sub_price_modal_backdrop [style*="grid-template-columns"],
+body.mobile-layout-active #_edit_tmpl_modal [style*="grid-template-columns"],
+body.mobile-layout-active #user_add_card [style*="grid-template-columns"] {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 8px !important;
+}
+
+body.mobile-layout-active #contract_form_modal input,
+body.mobile-layout-active #contract_form_modal select,
+body.mobile-layout-active #contract_form_modal textarea,
+body.mobile-layout-active #_sub_contract_modal_backdrop input,
+body.mobile-layout-active #_sub_contract_modal_backdrop select,
+body.mobile-layout-active #_sub_contract_modal_backdrop textarea,
+body.mobile-layout-active #_sub_price_modal_backdrop input,
+body.mobile-layout-active #_sub_price_modal_backdrop select,
+body.mobile-layout-active #_edit_tmpl_modal input,
+body.mobile-layout-active #_edit_tmpl_modal select,
+body.mobile-layout-active #_edit_tmpl_modal textarea,
+body.mobile-layout-active #user_add_card input,
+body.mobile-layout-active #user_add_card select {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-layout-active #_edit_tmpl_modal textarea#_tmpl_body {
+  min-height: 200px !important;
+}
+
+body.mobile-layout-active #_sub_contract_modal_backdrop .mob-modal-footer-actions {
+  width: 100%;
+}
+
+body.mobile-layout-active #user_add_card .mob-user-add-actions {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  text-align: left !important;
+}
+
+body.mobile-layout-active #user_add_card .mob-user-add-actions > .btn {
+  flex: 1 1 auto;
+  min-height: 40px;
+  justify-content: center;
+  margin-right: 0 !important;
+}
+
+/* Редактор документов A4 (#_doc_editor_modal) — полноценная мобильная правка */
+body.mobile-layout-active #_doc_editor_modal header {
+  padding: 8px 10px !important;
+  gap: 6px !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal header > div {
+  width: 100%;
+  flex: 1 1 100% !important;
+  min-width: 0 !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal #_doc_edit_title {
+  width: 100% !important;
+  max-width: 100% !important;
+  font-size: 15px !important;
+  padding: 4px 6px !important;
+  box-sizing: border-box;
+}
+
+body.mobile-layout-active #_doc_editor_modal #_doc_edit_template_sel {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100% !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal #_doc_toolbar {
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  padding: 6px 8px !important;
+  gap: 4px !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal #_doc_toolbar button {
+  flex-shrink: 0;
+}
+
+body.mobile-layout-active #_doc_editor_modal #_doc_vars_dropdown {
+  position: fixed !important;
+  left: 10px !important;
+  right: 10px !important;
+  top: 120px !important;
+  width: auto !important;
+  max-width: calc(100vw - 20px) !important;
+  max-height: 55dvh !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal #_doc_download_dropdown {
+  max-width: calc(100vw - 20px) !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal #_doc_sheet {
+  padding: 16px 12px !important;
+  font-size: 14px;
+  line-height: 1.45;
+  min-height: 320px !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal #_doc_sheet table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}

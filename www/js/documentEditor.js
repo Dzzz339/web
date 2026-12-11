@@ -294,10 +294,6 @@
       document.body.classList.contains('in-phone-frame');
     var modalEl = document.getElementById('_doc_editor_modal');
     if (modalEl) modalEl.classList.toggle('mobile-document-viewer', mobileView);
-    if (mobileView) {
-      isLocked = true;
-      reasonText = 'Полное редактирование доступно в веб-версии';
-    }
     var sheetEl = document.getElementById('_doc_sheet');
     var bannerEl = document.getElementById('_doc_locked_banner');
     var reasonEl = document.getElementById('_doc_locked_status_text');
@@ -331,7 +327,7 @@
       if (selEl.parentElement) selEl.parentElement.style.display = readOnlyMode ? 'none' : 'flex';
     }
     if (statusEl) {
-      statusEl.disabled = Boolean(readOnlyMode || workerMode || mobileView);
+      statusEl.disabled = Boolean(readOnlyMode || workerMode);
       var statusLabel = statusEl.closest('label');
       if (statusLabel) {
         statusLabel.style.display = (readOnlyMode || workerMode) ? 'none' : 'inline-flex';

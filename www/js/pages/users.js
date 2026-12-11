@@ -869,7 +869,7 @@ function renderUsersView(container) {
           ${(S.specialists || []).map(function(s) { return '<option value="' + s.id + '">' + escHtml(s.full_name) + (s.contractor_name ? ' (' + escHtml(s.contractor_name) + ')' : '') + '</option>'; }).join('')}
         </select>
       </div>
-      <div style="text-align:right">
+      <div class="mob-user-add-actions" style="text-align:right">
         <button class="btn btn-ghost btn-sm" onclick="toggleUserForm(false)" style="margin-right:8px">Отмена</button>
         <button class="btn" onclick="addUser()">+ Сохранить сотрудника</button>
       </div>

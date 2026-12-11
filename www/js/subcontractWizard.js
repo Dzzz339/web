@@ -1828,25 +1828,25 @@
     var rowsHtml = spec.map(function(l, idx) {
       var rowSum = Math.round((Number(l.qty) || 0) * (Number(l.price) || 0) * 100) / 100;
       totalSubAmount += rowSum;
-      return '<tr style="border-bottom:1px solid var(--border);font-size:.82rem">' +
-        '<td style="padding:6px 8px;font-weight:600;color:var(--text-3);text-align:center">' + (idx + 1) + '</td>' +
-        '<td style="padding:6px 8px">' +
+      return '<tr class="smr-spec-row" style="border-bottom:1px solid var(--border);font-size:.82rem">' +
+        '<td class="smr-cell smr-cell-num" data-label="№" style="padding:6px 8px;font-weight:600;color:var(--text-3);text-align:center">' + (idx + 1) + '</td>' +
+        '<td class="smr-cell smr-cell-name" data-label="Наименование" style="padding:6px 8px">' +
           '<input type="text" value="' + escHtml(l.name || '') + '" ' + ((!isAccepted || isWorkerLocked) ? 'disabled ' : '') + 'style="width:100%;min-width:240px;padding:3px 6px;border:1px solid var(--border);border-radius:4px;font-weight:600;font-size:.82rem" placeholder="Наименование работы / позиции" oninput="window._updateCardSmrLine(\'' + escHtml(taskId) + '\', ' + idx + ', \'name\', this.value)">' +
         '</td>' +
-        '<td style="padding:6px 8px;text-align:center;color:var(--text-2)">' +
+        '<td class="smr-cell smr-cell-unit" data-label="Ед." style="padding:6px 8px;text-align:center;color:var(--text-2)">' +
           '<input type="text" value="' + escHtml(l.unit || 'шт') + '" ' + ((!isAccepted || isWorkerLocked) ? 'disabled ' : '') + 'style="width:48px;padding:3px 4px;border:1px solid var(--border);border-radius:4px;text-align:center;font-size:.8rem" oninput="window._updateCardSmrLine(\'' + escHtml(taskId) + '\', ' + idx + ', \'unit\', this.value)">' +
         '</td>' +
-        '<td style="padding:6px 8px;text-align:center">' +
+        '<td class="smr-cell smr-cell-qty" data-label="Кол-во" style="padding:6px 8px;text-align:center">' +
           '<input type="text" id="smr_row_qty_inp_' + escHtml(taskId) + '_' + idx + '" value="' + l.qty + '" ' + ((!isAccepted || isWorkerLocked) ? 'disabled ' : '') + 'style="width:65px;padding:3px 6px;border:1px solid var(--border);border-radius:4px;text-align:center;font-weight:700" onchange="window._onSmrCellExprChange(\'' + escHtml(taskId) + '\', ' + idx + ', \'qty\', this)" onkeydown="if(event.key===\'Enter\'){this.blur();}">' +
         '</td>' +
-        '<td style="padding:6px 8px;text-align:right">' +
-          '<div style="display:flex;align-items:center;justify-content:flex-end;gap:3px">' +
+        '<td class="smr-cell smr-cell-price" data-label="Цена (₽)" style="padding:6px 8px;text-align:right">' +
+          '<div class="smr-price-wrap" style="display:flex;align-items:center;justify-content:flex-end;gap:3px">' +
             '<input type="text" id="smr_row_price_inp_' + escHtml(taskId) + '_' + idx + '" value="' + l.price + '" ' + ((!isAccepted || isWorkerLocked) ? 'disabled ' : '') + 'style="width:80px;padding:3px 6px;border:1px solid var(--border);border-radius:4px;text-align:right;font-weight:600" onchange="window._onSmrCellExprChange(\'' + escHtml(taskId) + '\', ' + idx + ', \'price\', this)" onkeydown="if(event.key===\'Enter\'){this.blur();}">' +
             (!isAccepted || isWorkerLocked ? '' : ('<button type="button" class="btn btn-xs btn-ghost" style="padding:2px 4px;font-size:.72rem;color:var(--text-3)" title="Рассчитать цену от согласованной суммы" onclick="window._openBudgetDistributorModal(\'' + escHtml(taskId) + '\', ' + idx + ')">🧮</button>')) +
           '</div>' +
         '</td>' +
-        '<td id="smr_row_sum_' + escHtml(taskId) + '_' + idx + '" style="padding:6px 8px;text-align:right;font-weight:700;color:var(--text)">' + window.fmtMoneyPrecise(rowSum) + '</td>' +
-        '<td style="padding:6px 8px;text-align:center">' +
+        '<td id="smr_row_sum_' + escHtml(taskId) + '_' + idx + '" class="smr-cell smr-cell-sum" data-label="Стоимость" style="padding:6px 8px;text-align:right;font-weight:700;color:var(--text)">' + window.fmtMoneyPrecise(rowSum) + '</td>' +
+        '<td class="smr-cell smr-cell-del" data-label="Удалить" style="padding:6px 8px;text-align:center">' +
           ((!isAccepted || isWorkerLocked) ? '' : ('<button type="button" class="btn btn-sm btn-ghost" onclick="window._removeCardSmrLine(\'' + escHtml(taskId) + '\', ' + idx + ')" style="padding:1px 6px;color:var(--red);font-size:.8rem" title="Удалить позицию">✕</button>')) +
         '</td>' +
       '</tr>';
@@ -1866,24 +1866,24 @@
       if (tp.payment_type === 'direct') thirdPartyDirectSum += tpSum;
       var isDirect = tp.payment_type === 'direct';
 
-      return '<tr style="border-bottom:1px solid #e9d5ff;font-size:.82rem">' +
-        '<td style="padding:6px 8px;font-weight:600;color:#7e22ce;text-align:center">' + (tpIdx + 1) + '</td>' +
-        '<td style="padding:6px 8px">' +
+      return '<tr class="smr-tp-row" style="border-bottom:1px solid #e9d5ff;font-size:.82rem">' +
+        '<td class="smr-tp-cell smr-tp-cell-num" data-label="№" style="padding:6px 8px;font-weight:600;color:#7e22ce;text-align:center">' + (tpIdx + 1) + '</td>' +
+        '<td class="smr-tp-cell smr-tp-cell-name" data-label="Статья расхода" style="padding:6px 8px">' +
           '<input type="text" value="' + escHtml(tp.name || '') + '" ' + ((!isAccepted || isWorkerLocked) ? 'disabled ' : '') + 'style="width:100%;padding:3px 6px;border:1px solid #d8b4fe;border-radius:4px;font-weight:600;font-size:.8rem" placeholder="Статья расхода (проезд, проживание...)" oninput="window._updateThirdPartyLine(\'' + escHtml(taskId) + '\', ' + tpIdx + ', \'name\', this.value)">' +
         '</td>' +
-        '<td style="padding:6px 8px">' +
+        '<td class="smr-tp-cell smr-tp-cell-perf" data-label="Исполнитель" style="padding:6px 8px">' +
           '<input type="text" value="' + escHtml(tp.performer || '') + '" ' + ((!isAccepted || isWorkerLocked) ? 'disabled ' : '') + 'style="width:100%;padding:3px 6px;border:1px solid #d8b4fe;border-radius:4px;font-size:.8rem" placeholder="Получатель / Исполнитель" oninput="window._updateThirdPartyLine(\'' + escHtml(taskId) + '\', ' + tpIdx + ', \'performer\', this.value)">' +
         '</td>' +
-        '<td style="padding:6px 8px;text-align:center">' +
+        '<td class="smr-tp-cell smr-tp-cell-payer" data-label="Плательщик" style="padding:6px 8px;text-align:center">' +
           '<select ' + ((!isAccepted || isWorkerLocked) ? 'disabled ' : '') + 'style="padding:3px 6px;border:1px solid #d8b4fe;border-radius:4px;font-size:.76rem;background:#fff" onchange="window._updateThirdPartyLine(\'' + escHtml(taskId) + '\', ' + tpIdx + ', \'payment_type\', this.value)">' +
             '<option value="through_contractor"' + (!isDirect ? ' selected' : '') + '>Подрядчик СМР (в смете)</option>' +
             '<option value="direct"' + (isDirect ? ' selected' : '') + '>Генподрядчик напрямую («Мы»)</option>' +
           '</select>' +
         '</td>' +
-        '<td id="tp_row_sum_' + escHtml(taskId) + '_' + tpIdx + '" style="padding:6px 8px;text-align:right">' +
+        '<td id="tp_row_sum_' + escHtml(taskId) + '_' + tpIdx + '" class="smr-tp-cell smr-tp-cell-sum" data-label="Сумма (₽)" style="padding:6px 8px;text-align:right">' +
           '<input type="number" min="0" step="any" value="' + (tp.amount || 0) + '" ' + ((!isAccepted || isWorkerLocked) ? 'disabled ' : '') + 'style="width:90px;padding:3px 6px;border:1px solid #d8b4fe;border-radius:4px;text-align:right;font-weight:700;color:#581c87" oninput="window._updateThirdPartyLine(\'' + escHtml(taskId) + '\', ' + tpIdx + ', \'amount\', this.value)">' +
         '</td>' +
-        '<td style="padding:6px 8px;text-align:center">' +
+        '<td class="smr-tp-cell smr-tp-cell-del" data-label="Удалить" style="padding:6px 8px;text-align:center">' +
           ((!isAccepted || isWorkerLocked) ? '' : ('<button type="button" class="btn btn-sm btn-ghost" onclick="window._removeThirdPartyLine(\'' + escHtml(taskId) + '\', ' + tpIdx + ')" style="padding:1px 6px;color:var(--red);font-size:.8rem" title="Удалить расход">✕</button>')) +
         '</td>' +
       '</tr>';
@@ -1914,7 +1914,7 @@
       '<button type="button" class="btn btn-sm btn-ghost" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._toggleSmrAddMenu(\'' + escHtml(taskId) + '\')"') + ' style="color:var(--primary);font-weight:600;border:1.5px solid var(--border);padding:4px 10px;font-size:.78rem">' +
         '+ Добавить позицию из прайса ▾' +
       '</button>' +
-      '<div id="smr_add_menu_' + escHtml(taskId) + '" style="display:none;position:absolute;top:100%;left:0;z-index:100;background:#fff;border:1.5px solid var(--border);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.15);min-width:340px;max-height:360px;overflow-y:auto;padding:6px">' +
+      '<div id="smr_add_menu_' + escHtml(taskId) + '" class="smr-add-menu" style="display:none;position:absolute;top:100%;left:0;z-index:100;background:#fff;border:1.5px solid var(--border);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.15);min-width:340px;max-height:360px;overflow-y:auto;padding:6px">' +
         '<div style="font-size:.72rem;font-weight:700;color:var(--text-3);padding:4px 8px;text-transform:uppercase">Шкафы ТКШ</div>' +
         '<div style="padding:5px 8px;border-radius:4px;cursor:pointer;font-size:.8rem" onmouseover="this.style.background=\'#f1f5f9\'" onmouseout="this.style.background=\'\'" onclick="window._addCardSmrLine(\'' + escHtml(taskId) + '\', \'tksh_42u\')">Монтаж напольного ТКШ 42-48U (10 000 ₽)</div>' +
         '<div style="padding:5px 8px;border-radius:4px;cursor:pointer;font-size:.8rem" onmouseover="this.style.background=\'#f1f5f9\'" onmouseout="this.style.background=\'\'" onclick="window._addCardSmrLine(\'' + escHtml(taskId) + '\', \'tksh_32u\')">Монтаж напольного ТКШ 32U (8 000 ₽)</div>' +
@@ -1989,8 +1989,8 @@
       '</div>' +
     '</div>' +
 
-    '<div style="overflow-x:auto;border:1.5px solid var(--border);border-radius:6px;margin-bottom:14px">' +
-      '<table style="width:100%;border-collapse:collapse;text-align:left">' +
+    '<div class="smr-spec-wrap" style="overflow-x:auto;border:1.5px solid var(--border);border-radius:6px;margin-bottom:14px">' +
+      '<table class="smr-spec-table" style="width:100%;border-collapse:collapse;text-align:left">' +
         '<thead><tr style="background:var(--bg);font-size:.76rem;color:var(--text-3);border-bottom:1px solid var(--border)">' +
           '<th style="padding:6px 8px;width:35px;text-align:center">№</th>' +
           '<th style="padding:6px 8px">Наименование работы / позиции прайс-листа</th>' +
@@ -2001,7 +2001,7 @@
           '<th style="padding:6px 8px;text-align:center;width:40px"></th>' +
         '</tr></thead>' +
         '<tbody>' + rowsHtml + '</tbody>' +
-        '<tfoot><tr style="background:var(--bg);font-size:.82rem;font-weight:700;border-top:2px solid var(--border)">' +
+        '<tfoot><tr class="smr-total-row" style="background:var(--bg);font-size:.82rem;font-weight:700;border-top:2px solid var(--border)">' +
           '<td colspan="5" style="padding:8px 10px;text-align:right;color:var(--text-2)">ИТОГО ПО РАБОТАМ:</td>' +
           '<td id="smr_spec_total_' + escHtml(taskId) + '" style="padding:8px;text-align:right;color:var(--text);font-size:.92rem">' + window.fmtMoneyPrecise(taxCalc.totalWithTax) + '</td>' +
           '<td></td>' +
@@ -2144,8 +2144,8 @@
           '</div>'
         ) : '') +
       '</div>' +
-      '<div style="overflow-x:auto;border:1px solid #e9d5ff;border-radius:6px;background:#fff">' +
-        '<table style="width:100%;border-collapse:collapse;text-align:left">' +
+      '<div class="smr-tp-wrap" style="overflow-x:auto;border:1px solid #e9d5ff;border-radius:6px;background:#fff">' +
+        '<table class="smr-tp-table" style="width:100%;border-collapse:collapse;text-align:left">' +
           '<thead><tr style="background:#f5f3ff;font-size:.75rem;color:#6b21a8;border-bottom:1px solid #e9d5ff">' +
             '<th style="padding:6px 8px;width:30px;text-align:center">№</th>' +
             '<th style="padding:6px 8px">Статья расхода</th>' +
@@ -2155,7 +2155,7 @@
             '<th style="padding:6px 8px;text-align:center;width:35px"></th>' +
           '</tr></thead>' +
           '<tbody>' + tpRowsHtml + '</tbody>' +
-          '<tfoot><tr style="background:#f5f3ff;font-size:.8rem;font-weight:700;border-top:1.5px solid #d8b4fe">' +
+          '<tfoot><tr class="smr-tp-total-row" style="background:#f5f3ff;font-size:.8rem;font-weight:700;border-top:1.5px solid #d8b4fe">' +
             '<td colspan="4" style="padding:6px 10px;text-align:right;color:#6b21a8">ИТОГО ДОП. РАСХОДЫ:</td>' +
             '<td id="tp_spec_total_' + escHtml(taskId) + '" style="padding:6px 8px;text-align:right;color:#581c87;font-size:.88rem">' + window.fmtMoneyPrecise(totalThirdPartyAmount) + '</td>' +
             '<td></td>' +

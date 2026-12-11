@@ -235,11 +235,11 @@
 
     var modal = document.createElement('div');
     modal.id = '_edit_tmpl_modal';
-    modal.className = 'modal-overlay';
+    modal.className = 'modal-overlay mob-modal-overlay';
     modal.style.zIndex = '999999';
 
     modal.innerHTML = 
-      '<div class="modal-box" style="max-width:950px;width:95%;max-height:92vh;display:flex;flex-direction:column;padding:0;border-radius:12px;background:#fff;overflow:hidden">' +
+      '<div class="modal-box mob-modal-card" style="max-width:950px;width:95%;max-height:92vh;display:flex;flex-direction:column;padding:0;border-radius:12px;background:#fff;overflow:hidden">' +
         '<div style="padding:14px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">' +
           '<div style="font-weight:700;font-size:1.1rem;color:var(--text)">' +
             (isEdit ? ('✏️ Редактирование шаблона: ' + escHtml(tmpl ? tmpl.name : '')) : '➕ Новый шаблон документа') +
@@ -247,8 +247,8 @@
           '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_edit_tmpl_modal\').remove()" style="font-size:1.2rem;line-height:1">&times;</button>' +
         '</div>' +
 
-        '<div style="flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:14px">' +
-          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">' +
+        '<div class="mob-modal-scroll-body" style="flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:14px">' +
+          '<div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">' +
             '<div>' +
               '<label class="form-label" style="font-size:.8rem;font-weight:600">Название шаблона *</label>' +
               '<input type="text" id="_tmpl_name" class="input" value="' + escHtml(tmpl ? tmpl.name : '') + '" placeholder="Например, Заказ-наряд на допработы" required />' +
@@ -259,7 +259,7 @@
             '</div>' +
           '</div>' +
 
-          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">' +
+          '<div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">' +
             '<div>' +
               '<label class="form-label" style="font-size:.8rem;font-weight:600">Категория</label>' +
               '<select id="_tmpl_cat" class="input">' +
@@ -296,7 +296,7 @@
           '</div>' +
         '</div>' +
 
-        '<div style="padding:14px 20px;background:#f8fafc;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:10px">' +
+        '<div class="mob-modal-footer" style="padding:14px 20px;background:#f8fafc;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:10px">' +
           '<button type="button" class="btn btn-ghost" onclick="document.getElementById(\'_edit_tmpl_modal\').remove()">Отмена</button>' +
           '<button type="button" class="btn btn-primary" onclick="window._saveTemplateForm(' + (templateId || 'null') + ')">Сохранить шаблон</button>' +
         '</div>' +
