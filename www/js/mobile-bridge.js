@@ -233,6 +233,22 @@
           return;
         }
 
+        var extraModalIds = ['modal_id_checklist', 'modal_id_moderation', '_mmodal', '_split_task_modal', '_quick_catalog_picker_modal', '_kj_generator_modal', '_access_letter_modal', '_upload_doc_modal', '_edit_doc_modal'];
+        for (var em = 0; em < extraModalIds.length; em++) {
+          var emEl = document.getElementById(extraModalIds[em]);
+          if (emEl) {
+            emEl.remove();
+            return;
+          }
+        }
+
+        var contractBackdrop = document.getElementById('contract_detail_modal_backdrop');
+        if (contractBackdrop && getComputedStyle(contractBackdrop).display !== 'none') {
+          if (typeof window.closeContractModal === 'function') window.closeContractModal();
+          else contractBackdrop.style.display = 'none';
+          return;
+        }
+
         var modals = Array.from(document.querySelectorAll('.modal-overlay')).filter(function(overlay) {
           return getComputedStyle(overlay).display !== 'none';
         });

@@ -270,7 +270,7 @@ window.openDeclineTaskModal = function(taskId) {
       '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_decline_reason_inp\').value=this.textContent" style="font-size:.72rem">Отозвана Заказчиком</button>' +
     '</div>' +
     '<textarea id="_decline_reason_inp" placeholder="Введите причину отклонения..." style="width:100%;height:80px;padding:8px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem;box-sizing:border-box"></textarea>' +
-    '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">' +
+    '<div class="mob-modal-footer" style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">' +
       '<button type="button" class="btn btn-ghost" onclick="document.getElementById(\'_decline_task_modal\').remove()">Отмена</button>' +
       '<button type="button" class="btn btn-primary" style="background:#dc2626;border-color:#dc2626" onclick="submitDeclineTaskEntry(\'' + escHtml(taskId) + '\')">Подтвердить отказ</button>' +
     '</div>' +
@@ -466,9 +466,10 @@ window.openCableJournalGeneratorModal = function(taskId) {
 
   var modal = document.createElement('div');
   modal.id = '_kj_generator_modal';
+  modal.className = 'mob-modal-overlay';
   modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.65);z-index:99999;display:flex;align-items:center;justify-content:center;padding:1rem;backdrop-filter:blur(3px)';
 
-  modal.innerHTML = '<div style="background:#fff;border-radius:12px;box-shadow:0 20px 40px rgba(0,0,0,0.25);width:100%;max-width:640px;max-height:92vh;overflow-y:auto;border:1px solid #cbd5e1;display:flex;flex-direction:column">' +
+  modal.innerHTML = '<div class="mob-modal-card" style="background:#fff;border-radius:12px;box-shadow:0 20px 40px rgba(0,0,0,0.25);width:100%;max-width:640px;max-height:92vh;overflow-y:auto;border:1px solid #cbd5e1;display:flex;flex-direction:column">' +
     '<div style="padding:14px 20px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;background:#f8fafc;border-top-left-radius:12px;border-top-right-radius:12px">' +
       '<div style="display:flex;align-items:center;gap:10px">' +
         '<span style="font-size:1.35rem">⚡</span>' +
@@ -487,7 +488,7 @@ window.openCableJournalGeneratorModal = function(taskId) {
       '</div>' +
 
       '<!-- 1. Параметры шкафа и размещения -->' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">' +
+      '<div class="mob-modal-grid-3" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">' +
         '<div>' +
           '<label style="display:block;font-size:.74rem;font-weight:700;color:#475569;margin-bottom:4px">Шкаф / ТКШ:</label>' +
           '<input type="text" id="kj_gen_cabinet" value="ТКШ-1" class="inp" style="width:100%;font-size:.82rem;padding:5px 8px">' +
@@ -503,7 +504,7 @@ window.openCableJournalGeneratorModal = function(taskId) {
       '</div>' +
 
       '<!-- 2. Параметры ТЗ: ПП и порты -->' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">' +
+      '<div class="mob-modal-grid-3" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">' +
         '<div>' +
           '<label style="display:block;font-size:.74rem;font-weight:700;color:#475569;margin-bottom:4px">Рабочих портов (ТЗ):</label>' +
           '<input type="number" id="kj_gen_active_ports" min="1" max="2000" value="' + planCount + '" class="inp" style="width:100%;font-size:.85rem;font-weight:700;padding:5px 8px" oninput="window._updateKjGenPreview()">' +
@@ -538,7 +539,7 @@ window.openCableJournalGeneratorModal = function(taskId) {
       '</div>' +
 
       '<!-- 4. Формула маркировки и кабель -->' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
+      '<div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
         '<div>' +
           '<label style="display:block;font-size:.74rem;font-weight:700;color:#475569;margin-bottom:4px">Формат маркировки розетки РМ:</label>' +
           '<select id="kj_gen_marking_fmt" class="inp" style="width:100%;font-size:.82rem;padding:5px 8px" onchange="window._updateKjGenPreview()">' +
@@ -564,7 +565,7 @@ window.openCableJournalGeneratorModal = function(taskId) {
       '</label>' +
     '</div>' +
 
-    '<div style="padding:14px 20px;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end;gap:8px;background:#f8fafc;border-bottom-left-radius:12px;border-bottom-right-radius:12px">' +
+    '<div class="mob-modal-footer" style="padding:14px 20px;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end;gap:8px;background:#f8fafc;border-bottom-left-radius:12px;border-bottom-right-radius:12px">' +
       '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_kj_generator_modal\').remove()">Отмена</button>' +
       '<button type="button" class="btn btn-sm btn-primary" id="kj_gen_execute_btn" onclick="window._executeKjGeneration(\'' + taskId + '\')" style="font-weight:700">⚡ Сгенерировать порты КЖ</button>' +
     '</div>' +
@@ -5908,7 +5909,7 @@ function openAddItemModal(taskId) {
           '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Наименование позиции *</label>' +
           '<input type="text" id="m_item_name" required placeholder="Например: Кабель витая пара UTP cat.6 LSZH" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
         '</div>' +
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
+        '<div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
           '<div>' +
             '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Артикул</label>' +
             '<input type="text" id="m_item_article_plan" placeholder="CS1-1C6AU-11..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
@@ -5918,7 +5919,7 @@ function openAddItemModal(taskId) {
             '<input type="text" id="m_item_manufacturer" placeholder="Hyperline, Legrand, DKC..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
           '</div>' +
         '</div>' +
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
+        '<div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
           '<div>' +
             '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Плановое количество *</label>' +
             '<input type="number" id="m_item_qty" step="any" min="0" value="0" required style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
@@ -5929,7 +5930,7 @@ function openAddItemModal(taskId) {
             '<datalist id="unitsListDL"><option value="шт."><option value="м"><option value="компл."><option value="уп."><option value="порт"></datalist>' +
           '</div>' +
         '</div>' +
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
+        '<div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
           '<div>' +
             '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Источник</label>' +
             '<select class="select" id="m_item_source">' +
@@ -5945,7 +5946,7 @@ function openAddItemModal(taskId) {
             '</select>' +
           '</div>' +
         '</div>' +
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
+        '<div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
           '<div>' +
             '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Способ доставки</label>' +
             '<input list="shipmentMethodsDL" id="m_item_shipment_method" placeholder="СДЭК, Деловые Линии, Самовывоз..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
@@ -5963,7 +5964,7 @@ function openAddItemModal(taskId) {
             '<input type="text" id="m_item_comment" placeholder="Примечание по комплектации..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
           '</div>' +
         '</div>' +
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
+        '<div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
           '<div>' +
             '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Цена Заказчика (₽)</label>' +
             '<input type="number" id="m_item_price_cust" step="any" min="0" value="0" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
@@ -5973,7 +5974,7 @@ function openAddItemModal(taskId) {
             '<input type="number" id="m_item_price_cont" step="any" min="0" value="0" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
           '</div>' +
         '</div>' +
-        '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">' +
+        '<div class="mob-modal-footer" style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">' +
           '<button type="button" class="btn btn-ghost" onclick="document.getElementById(\'' + modalId + '\').remove()">Отмена</button>' +
           '<button type="submit" class="btn btn-primary">✓ Добавить в спецификацию</button>' +
         '</div>' +
@@ -6115,7 +6116,7 @@ function openEditItemModal(taskId, itemId) {
               '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Наименование позиции *</label>' +
               '<input type="text" id="m_item_name" required value="' + escHtml(it.work_type || '') + '" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
             '</div>' +
-            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
+            '<div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
               '<div>' +
                 '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Артикул</label>' +
                 '<input type="text" id="m_item_article_plan" value="' + escHtml(it.article_plan || it.article || '') + '" placeholder="CS1-1C6AU-11..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
@@ -6125,7 +6126,7 @@ function openEditItemModal(taskId, itemId) {
                 '<input type="text" id="m_item_manufacturer" value="' + escHtml(it.manufacturer || '') + '" placeholder="Hyperline, Legrand, DKC..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
               '</div>' +
             '</div>' +
-            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
+            '<div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
               '<div>' +
                 '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Плановое количество</label>' +
                 '<input type="number" id="m_item_qty" step="any" min="0" value="' + qtyVal + '" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
@@ -6135,7 +6136,7 @@ function openEditItemModal(taskId, itemId) {
                 '<input type="text" id="m_item_unit" value="' + escHtml(it.unit || 'шт.') + '" list="unitsListDL" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
               '</div>' +
             '</div>' +
-            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
+            '<div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
               '<div>' +
                 '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Источник</label>' +
                 '<select class="select" id="m_item_source">' +
@@ -6151,7 +6152,7 @@ function openEditItemModal(taskId, itemId) {
                 '</select>' +
               '</div>' +
             '</div>' +
-            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
+            '<div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
               '<div>' +
                 '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Способ доставки</label>' +
                 '<input list="shipmentMethodsDL" id="m_item_shipment_method" value="' + escHtml(it.shipment_method || '') + '" placeholder="СДЭК, Деловые Линии, Самовывоз..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
@@ -6161,7 +6162,7 @@ function openEditItemModal(taskId, itemId) {
                 '<input type="text" id="m_item_comment" value="' + escHtml(it.comment || '') + '" placeholder="Примечание по комплектации..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
               '</div>' +
             '</div>' +
-            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
+            '<div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
               '<div>' +
                 '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Цена Заказчика (₽)</label>' +
                 '<input type="number" id="m_item_price_cust" step="any" min="0" value="' + (it.price_customer || 0) + '" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
@@ -6171,7 +6172,7 @@ function openEditItemModal(taskId, itemId) {
                 '<input type="number" id="m_item_price_cont" step="any" min="0" value="' + (it.price_contractor || 0) + '" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
               '</div>' +
             '</div>' +
-            '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">' +
+            '<div class="mob-modal-footer" style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">' +
               '<button type="button" class="btn btn-ghost" onclick="document.getElementById(\'' + modalId + '\').remove()">Отмена</button>' +
               '<button type="submit" class="btn btn-primary">✓ Сохранить изменения</button>' +
             '</div>' +
@@ -6201,7 +6202,7 @@ window.openSberTemplateModal = function(taskId) {
         '</div>' +
         '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'modal_sber_presets\').remove()">✕</button>' +
       '</div>' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">' +
+      '<div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">' +
         '<div style="border:1.5px solid var(--border);border-radius:8px;padding:12px;background:var(--bg);cursor:pointer;transition:all .15s" onclick="document.getElementById(\'sber_preset_type\').value=\'atm\';window._updateSberPresetDesc()">' +
           '<div style="font-weight:700;font-size:.88rem;margin-bottom:4px">🏧 Банкомат / УС</div>' +
           '<div class="t3" style="font-size:.74rem">Розетка 2хRJ-45, кабель UTP cat.6 (40м), патч-корды 4шт, Keystone, короб/гофра</div>' +
@@ -6220,7 +6221,7 @@ window.openSberTemplateModal = function(taskId) {
         '</div>' +
       '</div>' +
       '<form onsubmit="window.applySberPreset(event, \'' + escHtml(taskId) + '\')">' +
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">' +
+        '<div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">' +
           '<div>' +
             '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Выбранный типовик</label>' +
             '<select id="sber_preset_type" onchange="window._updateSberPresetDesc()" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
@@ -6237,11 +6238,11 @@ window.openSberTemplateModal = function(taskId) {
         '</div>' +
         '<div id="sber_preset_preview" style="background:#f8fafc;border:1px dashed var(--border);padding:10px 14px;border-radius:6px;font-size:.78rem;margin-bottom:14px;color:var(--text-2)">' +
         '</div>' +
-        '<div style="display:flex;justify-content:space-between;align-items:center">' +
+        '<div class="mob-modal-footer" style="display:flex;justify-content:space-between;align-items:center">' +
           '<label style="display:flex;align-items:center;gap:6px;font-size:.78rem;cursor:pointer">' +
             '<input type="checkbox" id="sber_replace_existing"> Заменить существующие материалы' +
           '</label>' +
-          '<div style="display:flex;gap:8px">' +
+          '<div class="mob-modal-footer-actions" style="display:flex;gap:8px">' +
             '<button type="button" class="btn btn-ghost" onclick="document.getElementById(\'modal_sber_presets\').remove()">Отмена</button>' +
             '<button type="submit" class="btn btn-primary">⚡ Сформировать спецификацию</button>' +
           '</div>' +
@@ -7735,10 +7736,11 @@ function openAccessLetterModal(taskId) {
 
     var modal = document.createElement('div');
     modal.id = '_access_letter_modal';
+    modal.className = 'mob-modal-overlay';
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:1rem;backdrop-filter:blur(2px)';
 
     modal.innerHTML = `
-      <div style="background:#fff;border-radius:14px;padding:1.5rem;width:100%;max-width:640px;box-shadow:0 12px 48px rgba(0,0,0,.25);max-height:92vh;display:flex;flex-direction:column">
+      <div class="mob-modal-card" style="background:#fff;border-radius:14px;padding:1.5rem;width:100%;max-width:640px;box-shadow:0 12px 48px rgba(0,0,0,.25);max-height:92vh;display:flex;flex-direction:column">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem">
           <div>
             <div style="font-weight:700;font-size:1.1rem">🪪 Допуск на объект (.docx)</div>
@@ -7770,7 +7772,7 @@ function openAccessLetterModal(taskId) {
         </div>
 
         <div style="overflow-y:auto;flex:1;padding-right:4px">
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+          <div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
             <div>
               <label style="display:block;font-size:.75rem;font-weight:700;color:var(--text-2);margin-bottom:4px">Организация подрядчика</label>
               <input type="text" id="alm_contractor" value="${escHtml(defaultContractor)}" style="width:100%;padding:7px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">
@@ -7813,11 +7815,11 @@ function openAccessLetterModal(taskId) {
           </div>
         </div>
 
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:1.25rem;border-top:1px solid var(--border);padding-top:12px">
+        <div class="mob-modal-footer" style="display:flex;justify-content:space-between;align-items:center;margin-top:1.25rem;border-top:1px solid var(--border);padding-top:12px">
           <div style="font-size:.8rem;color:var(--text-3)">
             Выбрано: <b id="alm_selected_count">0</b> чел.
           </div>
-          <div style="display:flex;gap:8px">
+          <div class="mob-modal-footer-actions" style="display:flex;gap:8px">
             <button onclick="document.getElementById('_access_letter_modal').remove()" class="btn btn-ghost btn-sm">Отмена</button>
             <button id="alm_download_btn" class="btn btn-sm btn-primary" onclick="downloadAccessLetter('${escHtml(taskId)}')">📥 Сформировать и скачать (.docx)</button>
           </div>
@@ -8515,9 +8517,10 @@ window._openQuickCatalogPicker = function(taskId, tmId, rowKey) {
 
   var modal = document.createElement('div');
   modal.id = '_quick_catalog_picker_modal';
+  modal.className = 'mob-modal-overlay';
   modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.65);z-index:999999;display:flex;align-items:center;justify-content:center;padding:1rem;backdrop-filter:blur(3px)';
 
-  modal.innerHTML = '<div style="background:#fff;border-radius:10px;box-shadow:0 20px 40px rgba(0,0,0,0.25);width:100%;max-width:640px;max-height:85vh;overflow:hidden;border:1px solid #cbd5e1;display:flex;flex-direction:column">' +
+  modal.innerHTML = '<div class="mob-modal-card" style="background:#fff;border-radius:10px;box-shadow:0 20px 40px rgba(0,0,0,0.25);width:100%;max-width:640px;max-height:85vh;overflow:hidden;border:1px solid #cbd5e1;display:flex;flex-direction:column">' +
     '<div style="padding:14px 18px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;background:#f8fafc">' +
       '<div style="font-weight:700;font-size:1rem;color:#0f172a">🔗 Привязать позицию к каталогу номенклатуры</div>' +
       '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_quick_catalog_picker_modal\').remove()" style="font-size:1.1rem;padding:2px 8px;color:#64748b">✕</button>' +
@@ -10840,6 +10843,7 @@ function openUploadTaskDocModal(taskId) {
   function renderUploadModal(subcontracts) {
     var modal = document.createElement('div');
     modal.id = '_upload_doc_modal';
+    modal.className = 'mob-modal-overlay';
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:1rem;backdrop-filter:blur(2px)';
 
     var subOptions = '<option value="">(Без привязки к конкретному субподряду)</option>';
@@ -10849,7 +10853,7 @@ function openUploadTaskDocModal(taskId) {
     });
 
     modal.innerHTML = `
-      <div style="background:#fff;border-radius:14px;padding:1.5rem;width:100%;max-width:560px;box-shadow:0 12px 48px rgba(0,0,0,.25);max-height:92vh;display:flex;flex-direction:column">
+      <div class="mob-modal-card" style="background:#fff;border-radius:14px;padding:1.5rem;width:100%;max-width:560px;box-shadow:0 12px 48px rgba(0,0,0,.25);max-height:92vh;display:flex;flex-direction:column">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
           <div>
             <div style="font-weight:700;font-size:1.1rem">📎 Учет документа / Счета / Акта контрагента</div>
@@ -10859,7 +10863,7 @@ function openUploadTaskDocModal(taskId) {
         </div>
 
         <div style="overflow-y:auto;flex:1;padding-right:4px">
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+          <div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
             <div>
               <label style="display:block;font-size:.75rem;font-weight:700;color:var(--text-2);margin-bottom:4px">Вид документа *</label>
               <select id="upt_doc_type" style="width:100%;padding:7px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem;background:#fff">
@@ -10883,7 +10887,7 @@ function openUploadTaskDocModal(taskId) {
             </div>
           </div>
 
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+          <div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
             <div>
               <label style="display:block;font-size:.75rem;font-weight:700;color:var(--text-2);margin-bottom:4px">Номер документа</label>
               <input type="text" id="upt_doc_number" placeholder="Напр. 15/А или б/н" style="width:100%;padding:7px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">
@@ -10894,7 +10898,7 @@ function openUploadTaskDocModal(taskId) {
             </div>
           </div>
 
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+          <div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
             <div>
               <label style="display:block;font-size:.75rem;font-weight:700;color:var(--text-2);margin-bottom:4px">Сумма (₽)</label>
               <input type="number" step="0.01" id="upt_amount" placeholder="0.00" style="width:100%;padding:7px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">
@@ -10924,7 +10928,7 @@ function openUploadTaskDocModal(taskId) {
           </div>
         </div>
 
-        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:1.25rem;border-top:1px solid var(--border);padding-top:12px">
+        <div class="mob-modal-footer" style="display:flex;justify-content:flex-end;gap:8px;margin-top:1.25rem;border-top:1px solid var(--border);padding-top:12px">
           <button onclick="document.getElementById('_upload_doc_modal').remove()" class="btn btn-ghost btn-sm">Отмена</button>
           <button id="upt_save_btn" class="btn btn-sm btn-primary" onclick="saveUploadTaskDoc('${escHtml(taskId)}')">💾 Сохранить документ</button>
         </div>
@@ -11012,7 +11016,7 @@ function openEditTaskDocModal(taskId, docId) {
   modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:1rem;backdrop-filter:blur(2px)';
 
   modal.innerHTML = `
-    <div style="background:#fff;border-radius:14px;padding:1.5rem;width:100%;max-width:500px;box-shadow:0 12px 48px rgba(0,0,0,.25);max-height:92vh;display:flex;flex-direction:column">
+    <div class="mob-modal-card" style="background:#fff;border-radius:14px;padding:1.5rem;width:100%;max-width:500px;box-shadow:0 12px 48px rgba(0,0,0,.25);max-height:92vh;display:flex;flex-direction:column">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
         <div>
           <div style="font-weight:700;font-size:1.1rem">✏️ Редактирование документа</div>
@@ -11029,7 +11033,7 @@ function openEditTaskDocModal(taskId, docId) {
           </div>
         ` : ''}
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+        <div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
           <div>
             <label style="display:block;font-size:.75rem;font-weight:700;color:var(--text-2);margin-bottom:4px">Статус документа</label>
             <select id="edt_status" style="width:100%;padding:7px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem;background:#fff;font-weight:600">
@@ -11048,7 +11052,7 @@ function openEditTaskDocModal(taskId, docId) {
           </div>
         </div>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+        <div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
           <div>
             <label style="display:block;font-size:.75rem;font-weight:700;color:var(--text-2);margin-bottom:4px">Номер документа</label>
             <input type="text" id="edt_doc_number" value="${escHtml(curNum)}" placeholder="Номер" ${fieldsDisabled ? 'disabled' : ''} style="width:100%;padding:7px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem;background:${fieldsDisabled ? '#f8fafc' : '#fff'}">
@@ -11070,7 +11074,7 @@ function openEditTaskDocModal(taskId, docId) {
         </div>
       </div>
 
-      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:1.25rem;border-top:1px solid var(--border);padding-top:12px">
+      <div class="mob-modal-footer" style="display:flex;justify-content:flex-end;gap:8px;margin-top:1.25rem;border-top:1px solid var(--border);padding-top:12px">
         <button onclick="document.getElementById('_edit_doc_modal').remove()" class="btn btn-ghost btn-sm">Отмена</button>
         <button id="edt_save_btn" class="btn btn-sm btn-primary" onclick="saveEditTaskDoc('${escHtml(taskId)}', ${doc.id})">💾 Сохранить изменения</button>
       </div>

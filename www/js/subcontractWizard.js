@@ -44,7 +44,7 @@
         '<div id="splitModalTmcContainer" class="split-modal-table-wrap">' +
           '<div style="padding:12px;text-align:center;color:var(--text-3);font-size:.78rem">Загрузка спецификации ТМЦ…</div>' +
         '</div>' +
-        '<div class="split-modal-actions">' +
+        '<div class="split-modal-actions mob-modal-footer">' +
           '<button type="button" class="btn btn-sm btn-ghost" id="splitModalCancelBtn">Отмена</button>' +
           '<button type="button" class="btn btn-sm btn-primary" id="splitModalConfirmBtn">🔀 Создать 2-ю заявку</button>' +
         '</div>' +
@@ -358,7 +358,7 @@
         '<div style="padding:10px 0;font-size:.88rem;color:var(--text)">' +
           'Исполнитель <b>' + escHtml(cName) + '</b> назначен на заявку. Зарегистрировать договор и привязать прайс-лист можно в мастере поручения.' +
         '</div>' +
-        '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;border-top:1px solid var(--border);padding-top:10px">' +
+        '<div class="mob-modal-footer" style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;border-top:1px solid var(--border);padding-top:10px">' +
           '<button type="button" class="btn btn-ghost" onclick="document.getElementById(\'_contr_contracts_modal\').remove()">Закрыть</button>' +
           '<button type="button" class="btn btn-primary" onclick="document.getElementById(\'_contr_contracts_modal\').remove();openSubcontractWizardModal(\'' + escHtml(taskId) + '\')">🪄 Настроить в мастере</button>' +
         '</div>' +
@@ -381,7 +381,7 @@
         '<button class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_contr_contracts_modal\').remove()">✕</button>' +
       '</div>' +
       '<div id="_contr_contracts_list_box" style="padding:10px;text-align:center;color:var(--text-3)">Загрузка договоров подрядчика…</div>' +
-      '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;border-top:1px solid var(--border);padding-top:10px">' +
+      '<div class="mob-modal-footer" style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;border-top:1px solid var(--border);padding-top:10px">' +
         '<button type="button" class="btn btn-sm btn-primary" onclick="document.getElementById(\'_contr_contracts_modal\').remove();openSubContractModal(null, ' + cObj.id + ', \'' + escHtml(taskId) + '\')" style="font-weight:700">+ Заключить новый договор</button>' +
         '<button type="button" class="btn btn-ghost" onclick="document.getElementById(\'_contr_contracts_modal\').remove()">Закрыть</button>' +
       '</div>' +
@@ -2898,7 +2898,7 @@
         '<input type="hidden" id="wiz_contractor_id" value="' + escHtml(initialCId) + '">' +
         '<input type="hidden" id="wiz_contractor_name" value="' + escHtml(initialCName) + '">' +
 
-        '<div id="wiz_c_selected_box" style="display:' + (initialCName ? 'flex' : 'none') + ';align-items:center;justify-content:space-between;padding:8px 12px;background:#f0fdf4;border:1.5px solid #86efac;border-radius:8px">' +
+        '<div id="wiz_c_selected_box" class="mob-wiz-selected-row" style="display:' + (initialCName ? 'flex' : 'none') + ';align-items:center;justify-content:space-between;padding:8px 12px;background:#f0fdf4;border:1.5px solid #86efac;border-radius:8px">' +
           '<div>' +
             '<div style="font-weight:700;color:#166534;font-size:.9rem">🏢 <span id="wiz_selected_c_name">' + escHtml(initialCName) + '</span></div>' +
             '<div style="font-size:.76rem;color:#15803d">ИНН: <span id="wiz_selected_c_inn">' + escHtml(initialCInn || '—') + '</span></div>' +
@@ -2941,7 +2941,7 @@
           '<input type="hidden" id="wiz_specialist_id" value="' + escHtml(editSub && editSub.specialist_id ? String(editSub.specialist_id) : '') + '">' +
           '<input type="hidden" id="wiz_installer_fio" value="' + escHtml(editSub && editSub.installer_fio ? editSub.installer_fio : '') + '">' +
 
-          '<div id="wiz_spec_selected_box" style="display:none;align-items:center;justify-content:space-between;padding:8px 12px;background:#f0fdf4;border:1.5px solid #86efac;border-radius:8px;margin-bottom:8px;gap:8px">' +
+          '<div id="wiz_spec_selected_box" class="mob-wiz-selected-row" style="display:none;align-items:center;justify-content:space-between;padding:8px 12px;background:#f0fdf4;border:1.5px solid #86efac;border-radius:8px;margin-bottom:8px;gap:8px">' +
             '<div>' +
               '<div style="font-weight:700;color:#166534;font-size:.88rem;display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
                 '<span id="wiz_spec_selected_name"></span>' +
@@ -2980,7 +2980,7 @@
       '</div>' +
 
       // КНОПКИ ДЕЙСТВИЯ
-      '<div style="display:flex;justify-content:space-between;align-items:center;border-top:1.5px solid var(--border);padding-top:12px">' +
+      '<div class="mob-modal-footer" style="display:flex;justify-content:space-between;align-items:center;border-top:1.5px solid var(--border);padding-top:12px">' +
         '<button type="button" class="btn btn-ghost" onclick="document.getElementById(\'_subcontract_wizard_modal\').remove()">Отмена</button>' +
         '<button type="button" class="btn btn-primary" id="wiz_save_btn" onclick="window._wizSubmit(\'' + escHtml(taskId) + '\')" style="padding:8px 18px;font-weight:700">' +
           '✓ Подтвердить и сформировать поручение' +
@@ -3806,7 +3806,7 @@ window.openQuickSubcontractCreateModal = function(taskId, contrName) {
         '<input type="text" id="_qsub_contr" value="' + escHtml(cObj.name_short || cName) + '" readonly style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem;background:#f8fafc;font-weight:700;color:var(--text)">' +
         (cObj.inn ? '<div style="font-size:.72rem;color:var(--text-3);margin-top:2px">ИНН: ' + escHtml(cObj.inn) + '</div>' : '') +
       '</div>' +
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
+      '<div class="mob-modal-grid-2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
         '<div>' +
           '<label style="display:block;font-size:.74rem;font-weight:700;color:var(--text-3);margin-bottom:3px">НОМЕР ДОГОВОРА:</label>' +
           '<input type="text" id="_qsub_number" value="' + escHtml(defNum) + '" required style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.88rem;font-weight:700">' +
@@ -3828,7 +3828,7 @@ window.openQuickSubcontractCreateModal = function(taskId, contrName) {
           '<option value="Индивидуальный расчет">Индивидуальный расчет по смете</option>' +
         '</select>' +
       '</div>' +
-      '<div style="display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--border);padding-top:12px">' +
+      '<div class="mob-modal-footer" style="display:flex;justify-content:flex-end;gap:8px;border-top:1px solid var(--border);padding-top:12px">' +
         '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_quick_subcontract_modal\').remove()">Отмена</button>' +
         '<button type="submit" class="btn btn-sm btn-primary" style="font-weight:700">✓ Создать и привязать договор</button>' +
       '</div>' +

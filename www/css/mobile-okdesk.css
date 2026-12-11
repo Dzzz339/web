@@ -13,7 +13,8 @@
 .mob-card-subtab-bar,
 .mob-card-main-view,
 .mob-card-bottom-bar,
-.mob-profile-logout-card {
+.mob-profile-logout-card,
+.id-mod-mob-tabs {
   display: none;
 }
 
@@ -2438,4 +2439,247 @@ body.mobile-layout-active #btnExportShipmentExcel {
 body.mobile-layout-active #btnDeleteDraftShipmentAction {
   border: 1px solid #FECACA !important;
   background: #FEF2F2 !important;
+}
+
+/* 17. UNIVERSAL MOBILE MODALS, WIZARD, ID MODERATION & CONTRACT MODAL */
+body.mobile-layout-active .mob-modal-overlay {
+  padding: 0 !important;
+  align-items: flex-end !important;
+  justify-content: center !important;
+}
+
+body.mobile-layout-active .mob-modal-card {
+  width: 100% !important;
+  max-width: 100% !important;
+  max-height: 94dvh !important;
+  border-radius: 20px 20px 0 0 !important;
+  padding: 16px 14px calc(18px + var(--safe-bottom, 0px)) !important;
+  box-sizing: border-box !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+body.mobile-layout-active .mob-modal-scroll-body {
+  overflow-x: hidden !important;
+  padding-right: 0 !important;
+}
+
+body.mobile-layout-active .mob-modal-grid-2,
+body.mobile-layout-active .mob-modal-grid-3 {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 8px !important;
+}
+
+body.mobile-layout-active .mob-modal-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  background: #FFFFFF !important;
+  border-top: 1px solid #EEF1F6 !important;
+  padding: 10px 0 max(4px, var(--safe-bottom, 0px)) !important;
+  margin-top: 12px !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  justify-content: stretch !important;
+  gap: 8px !important;
+  box-sizing: border-box;
+}
+
+body.mobile-layout-active .mob-modal-footer-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  width: 100%;
+}
+
+body.mobile-layout-active .mob-modal-footer > .btn,
+body.mobile-layout-active .mob-modal-footer-actions > .btn {
+  flex: 1 1 auto;
+  min-height: 42px;
+  border-radius: 12px !important;
+  justify-content: center;
+  white-space: normal !important;
+  text-align: center;
+}
+
+/* Generic .modal-overlay / split-modal / ks2-modal at 360px */
+body.mobile-layout-active .split-modal-overlay {
+  padding: 0 !important;
+  align-items: flex-end !important;
+}
+
+body.mobile-layout-active .split-modal-box,
+body.mobile-layout-active .ks2-modal-box {
+  width: 100% !important;
+  max-width: 100% !important;
+  max-height: 94dvh !important;
+  border-radius: 20px 20px 0 0 !important;
+  padding: 16px 14px calc(18px + var(--safe-bottom, 0px)) !important;
+  box-sizing: border-box !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+body.mobile-layout-active .ks2-modal-grid {
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 8px !important;
+}
+
+body.mobile-layout-active .ks2-modal-actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+body.mobile-layout-active .ks2-modal-actions > .btn {
+  flex: 1 1 auto;
+  min-height: 42px;
+  border-radius: 12px !important;
+  justify-content: center;
+}
+
+body.mobile-layout-active .split-modal-table-wrap {
+  max-height: 36dvh !important;
+  overflow: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+body.mobile-layout-active .mob-wiz-selected-row {
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+body.mobile-layout-active .mob-wiz-selected-row > div {
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+body.mobile-layout-active #_subcontract_wizard_modal .modal-box {
+  padding: 0 14px calc(22px + var(--safe-bottom, 0px)) !important;
+}
+
+body.mobile-layout-active #_subcontract_wizard_modal .mobile-sheet-bar {
+  margin: 0 -14px 12px !important;
+}
+
+/* ID Moderation Split-Screen -> Clean Mobile Tabbed Sheet */
+body.mobile-layout-active .id-mod-box {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  border-radius: 0 !important;
+  padding-top: var(--safe-top, 0px) !important;
+  box-sizing: border-box;
+}
+
+body.mobile-layout-active .id-mod-header {
+  padding: 10px 12px !important;
+}
+
+body.mobile-layout-active .id-mod-header .id-mod-sub {
+  display: none !important;
+}
+
+body.mobile-layout-active .id-mod-mob-tabs {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 8px 12px;
+  background: #F8FAFC;
+  border-bottom: 1px solid #E2E8F0;
+  flex-shrink: 0;
+}
+
+body.mobile-layout-active .id-mod-mob-tab {
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #475569;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+body.mobile-layout-active .id-mod-mob-tab.active {
+  background: var(--mob-accent-soft);
+  border-color: var(--mob-accent);
+  color: var(--mob-accent-dark);
+}
+
+body.mobile-layout-active .id-mod-content {
+  flex-direction: column !important;
+}
+
+body.mobile-layout-active .id-mod-left,
+body.mobile-layout-active .id-mod-right {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  border-right: none !important;
+  flex: 1 1 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+}
+
+body.mobile-layout-active .id-mod-content.mob-pane-list .id-mod-right {
+  display: none !important;
+}
+
+body.mobile-layout-active .id-mod-content.mob-pane-preview .id-mod-left {
+  display: none !important;
+}
+
+body.mobile-layout-active .id-mod-left [style*="grid-template-columns:1fr 1fr"],
+body.mobile-layout-active .id-mod-left [style*="grid-template-columns: 1fr 1fr"] {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+body.mobile-layout-active .id-mod-actions {
+  padding: 10px 12px calc(10px + var(--safe-bottom, 0px)) !important;
+}
+
+/* Contract Detail Modal (#contract_detail_modal) */
+body.mobile-layout-active #contract_detail_modal_backdrop {
+  padding: 0 !important;
+  align-items: flex-end !important;
+}
+
+body.mobile-layout-active #contract_detail_modal {
+  max-width: 100% !important;
+  width: 100% !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  border-radius: 18px 18px 0 0 !important;
+}
+
+body.mobile-layout-active #contract_detail_modal .win-ctrls-wrap .win-ctrl-btn:not(.btn-close) {
+  display: none !important;
+}
+
+body.mobile-layout-active #contract_detail_modal #contract_unsaved_bar {
+  margin: 0 !important;
+  border-radius: 0 !important;
+  padding-bottom: max(12px, var(--safe-bottom, 0px)) !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+body.mobile-layout-active #contract_penalties_modal_backdrop {
+  padding: 0 !important;
+  align-items: flex-end !important;
+}
+
+body.mobile-layout-active #contract_penalties_modal_backdrop > .card {
+  max-width: 100% !important;
+  border-radius: 20px 20px 0 0 !important;
+  padding: 18px 14px calc(18px + var(--safe-bottom, 0px)) !important;
+}
+
+body.mobile-layout-active #_file_preview_modal .modal-box {
+  height: 94dvh !important;
+  max-height: 94dvh !important;
 }

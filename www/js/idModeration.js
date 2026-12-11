@@ -54,21 +54,26 @@
 
     var modal = document.createElement('div');
     modal.id = 'modal_id_moderation';
+    modal.className = 'mob-modal-overlay id-mod-overlay';
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.8);z-index:99999;display:flex;align-items:center;justify-content:center;padding:12px;backdrop-filter:blur(3px);animation:fadeIn .15s ease';
-    modal.innerHTML = '<div style="background:#fff;border-radius:12px;width:96vw;height:94vh;max-width:1600px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,0.4)">' +
-      '<div style="padding:14px 20px;border-bottom:1.5px solid var(--border);display:flex;justify-content:space-between;align-items:center;background:#fff">' +
-        '<div style="display:flex;align-items:center;gap:10px">' +
+    modal.innerHTML = '<div class="id-mod-box" style="background:#fff;border-radius:12px;width:96vw;height:94vh;max-width:1600px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,0.4)">' +
+      '<div class="id-mod-header" style="padding:14px 20px;border-bottom:1.5px solid var(--border);display:flex;justify-content:space-between;align-items:center;background:#fff">' +
+        '<div style="display:flex;align-items:center;gap:10px;min-width:0">' +
           '<span style="font-size:1.25rem">👁️</span>' +
-          '<div>' +
+          '<div style="min-width:0">' +
             '<div style="font-weight:800;font-size:1.05rem;color:#0f172a">Модерация исполнительной документации (ИД) · Заявка № ' + esc(taskId) + '</div>' +
-            '<div style="font-size:.78rem;color:var(--text-3)">Сплит-скрин проверки: соответствие ТЗ Заказчика, чек-лист документов, просмотр файлов и отправка на Портал</div>' +
+            '<div class="id-mod-sub" style="font-size:.78rem;color:var(--text-3)">Сплит-скрин проверки: соответствие ТЗ Заказчика, чек-лист документов, просмотр файлов и отправка на Портал</div>' +
           '</div>' +
         '</div>' +
-        '<div style="display:flex;align-items:center;gap:8px">' +
+        '<div style="display:flex;align-items:center;gap:8px;flex-shrink:0">' +
           '<button type="button" class="btn btn-sm btn-ghost" id="btnIdModerationClose" style="font-size:1.1rem;padding:4px 8px">✕</button>' +
         '</div>' +
       '</div>' +
-      '<div id="idModerationContent" style="flex:1;display:flex;overflow:hidden;position:relative">' +
+      '<div class="id-mod-mob-tabs" id="idModMobTabs">' +
+        '<button type="button" class="id-mod-mob-tab active" data-idmod-pane="list" onclick="window._setIdModMobPane(\'list\')">📋 Чек-лист ИД</button>' +
+        '<button type="button" class="id-mod-mob-tab" data-idmod-pane="preview" onclick="window._setIdModMobPane(\'preview\')">👁️ Просмотр документа</button>' +
+      '</div>' +
+      '<div id="idModerationContent" class="id-mod-content mob-pane-list" style="flex:1;display:flex;overflow:hidden;position:relative">' +
         '<div style="display:flex;align-items:center;justify-content:center;flex:1;color:var(--text-3);font-size:.9rem">Загрузка данных модерации…</div>' +
       '</div>' +
     '</div>';
@@ -145,7 +150,7 @@
     var hasRejected = (rejectedCount > 0);
 
     // Левая панель 35%
-    var leftHtml = '<div style="width:390px;min-width:350px;max-width:440px;border-right:1.5px solid var(--border);display:flex;flex-direction:column;background:#f8fafc;height:100%">' +
+    var leftHtml = '<div class="id-mod-left" style="width:390px;min-width:350px;max-width:440px;border-right:1.5px solid var(--border);display:flex;flex-direction:column;background:#f8fafc;height:100%">' +
       // Шапка параметров заявки
       '<div style="padding:14px;background:#fff;border-bottom:1px solid var(--border)">' +
         '<div style="margin-bottom:8px">' + slaHtml + '</div>' +
@@ -223,7 +228,7 @@
     leftHtml += '</div></div>' +
 
       // Нижний Экшн-бар
-      '<div style="padding:14px;background:#fff;border-top:1.5px solid var(--border);display:flex;flex-direction:column;gap:8px">' +
+      '<div class="id-mod-actions" style="padding:14px;background:#fff;border-top:1.5px solid var(--border);display:flex;flex-direction:column;gap:8px">' +
         '<button type="button" class="btn btn-sm ' + (hasRejected ? 'btn-danger' : 'btn-ghost') + '" id="btnFinalizeRework" ' +
           (!hasRejected ? 'disabled style="opacity:.5;cursor:not-allowed"' : '') +
           ' style="font-weight:700;width:100%;font-size:.82rem;padding:8px">' +
@@ -256,7 +261,7 @@
       kjHeaderNav = '<button type="button" class="btn btn-xs btn-ghost" id="btnHeaderNavKj" style="color:#93c5fd;border:1px solid #3b82f6">📋 Открыть КЖ в карточке ↗</button>';
     }
 
-    var rightHtml = '<div style="flex:1;display:flex;flex-direction:column;background:#0f172a;height:100%">' +
+    var rightHtml = '<div class="id-mod-right" style="flex:1;display:flex;flex-direction:column;background:#0f172a;height:100%">' +
       '<div style="padding:10px 16px;background:#1e293b;border-bottom:1px solid #334155;color:#fff;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">' +
         '<div style="display:flex;align-items:center;gap:8px">' +
           '<span style="font-weight:700;font-size:.9rem">' + esc(activeDoc.title || 'Просмотр документа') + '</span>' +
@@ -403,11 +408,25 @@
     }
   }
 
+  window._setIdModMobPane = function(pane) {
+    var cont = document.getElementById('idModerationContent');
+    if (cont) {
+      cont.classList.toggle('mob-pane-preview', pane === 'preview');
+      cont.classList.toggle('mob-pane-list', pane !== 'preview');
+    }
+    document.querySelectorAll('#idModMobTabs .id-mod-mob-tab').forEach(function(b) {
+      b.classList.toggle('active', b.getAttribute('data-idmod-pane') === pane);
+    });
+  };
+
   // Выбор активного документа в дереве
   window.selectModerationDoc = function(docKey) {
     _curActiveDocKey = docKey;
     if (_curModerationData) {
       renderModerationSplitScreen(_curModerationData.task.id);
+      if (document.body.classList.contains('mobile-layout-active')) {
+        window._setIdModMobPane('preview');
+      }
     }
   };
 
@@ -424,6 +443,7 @@
 
     var modal = document.createElement('div');
     modal.id = 'modal_id_checklist';
+    modal.className = 'mob-modal-overlay';
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:100001;display:flex;align-items:center;justify-content:center;padding:12px;backdrop-filter:blur(2px)';
 
     var itemsHtml = items.map(function(item) {
@@ -449,7 +469,7 @@
       '</label>';
     }).join('');
 
-    modal.innerHTML = '<div style="background:#fff;border-radius:10px;width:100%;max-width:580px;padding:20px;box-shadow:0 16px 48px rgba(0,0,0,0.3);display:flex;flex-direction:column;max-height:90vh">' +
+    modal.innerHTML = '<div class="mob-modal-card" style="background:#fff;border-radius:10px;width:100%;max-width:580px;padding:20px;box-shadow:0 16px 48px rgba(0,0,0,0.3);display:flex;flex-direction:column;max-height:90vh">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">' +
         '<div style="font-weight:700;font-size:1.05rem;color:#0f172a">⚙️ Настройка состава комплекта ИД</div>' +
         '<button type="button" class="btn btn-sm btn-ghost" data-action="close-checklist">✕</button>' +
@@ -466,7 +486,7 @@
       '<div style="flex:1;overflow-y:auto;border:1px solid var(--border);border-radius:6px;margin-bottom:16px">' +
         itemsHtml +
       '</div>' +
-      '<div style="display:flex;justify-content:flex-end;gap:8px">' +
+      '<div class="mob-modal-footer" style="display:flex;justify-content:flex-end;gap:8px">' +
         '<button type="button" class="btn btn-sm btn-ghost" data-action="close-checklist">Отмена</button>' +
         (!isFinalized ? '<button type="button" class="btn btn-sm btn-primary" id="btnSaveIdChecklist" style="font-weight:700">Сохранить состав</button>' : '') +
       '</div>' +
