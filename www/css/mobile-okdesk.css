@@ -1,0 +1,938 @@
+/* ──────────────────────────────────────────────────────────────────────────
+   STOCKEASY MOBILE UI (OKDESK-INSPIRED) — SCOPED TO body.mobile-layout-active
+   Desktop layout (>= 769px without frame/native phone) remains untouched.
+   ────────────────────────────────────────────────────────────────────────── */
+
+/* Mobile-only UI blocks are hidden on desktop */
+#topbar-back-btn,
+.mob-tasks-quick-chips,
+.mob-tasks-summary-strip,
+.mob-tasks-feed,
+.mob-filters-backdrop {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  #desktop-preview-toolbar {
+    display: none !important;
+  }
+}
+
+/* 1. TOKENS & SURFACE HIERARCHY */
+body.mobile-layout-active {
+  --mob-bg: #F2F4F7;
+  --mob-surface: #FFFFFF;
+  --mob-surface-soft: #F8FAFC;
+  --mob-border: #E6EBF2;
+  --mob-divider: #F1F4F8;
+  --mob-text: #0F172A;
+  --mob-text-2: #475569;
+  --mob-text-3: #94A3B8;
+  --mob-accent: #FF6200;
+  --mob-accent-dark: #EA580C;
+  --mob-accent-soft: #FFF3EB;
+  --mob-accent-border: #FFD6BC;
+  --mob-shadow-card: 0 2px 12px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --mob-shadow-nav: 0 -4px 20px rgba(15, 23, 42, 0.06);
+  background: var(--mob-bg) !important;
+  color: var(--mob-text);
+}
+
+body.mobile-layout-active .app-layout,
+body.mobile-layout-active .content-wrapper {
+  background: var(--mob-bg) !important;
+}
+
+body.mobile-layout-active .app-layout main.main {
+  background: var(--mob-bg) !important;
+  padding: 12px 12px calc(84px + var(--safe-bottom, 0px)) !important;
+}
+
+body.mobile-layout-active.page-kanban-active .main {
+  height: calc(100dvh - 52px - var(--safe-top, 0px));
+  padding: 8px 10px calc(72px + var(--safe-bottom, 0px)) !important;
+}
+
+body.mobile-layout-active.not-authenticated .app-layout main.main,
+body.mobile-layout-active:has(.login-screen) .app-layout main.main {
+  padding-bottom: 0 !important;
+}
+
+/* 2. CLEAN MOBILE APP BAR */
+body.mobile-layout-active .topbar {
+  height: calc(52px + var(--safe-top, 0px)) !important;
+  min-height: calc(52px + var(--safe-top, 0px)) !important;
+  padding: var(--safe-top, 0px) 10px 0 8px !important;
+  background: #FFFFFF !important;
+  border-bottom: 1px solid #EEF1F6 !important;
+  box-shadow: 0 1px 6px rgba(15, 23, 42, 0.04) !important;
+}
+
+body.mobile-layout-active .topbar-left {
+  gap: 4px !important;
+  min-width: 0 !important;
+}
+
+body.mobile-layout-active .topbar-menu-btn,
+body.mobile-layout-active .topbar-back-btn,
+body.mobile-layout-active .topbar-icon-btn {
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 12px;
+  border: none;
+  background: transparent;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.mobile-layout-active .topbar-menu-btn:active,
+body.mobile-layout-active .topbar-back-btn:active,
+body.mobile-layout-active .topbar-icon-btn:active {
+  background: #F1F5F9;
+  color: var(--mob-accent);
+}
+
+body.mobile-layout-active .topbar-back-btn {
+  display: none !important;
+}
+
+body.mobile-layout-active.mob-subpage-active .topbar-back-btn {
+  display: inline-flex !important;
+}
+
+body.mobile-layout-active.mob-subpage-active .topbar-menu-btn {
+  display: none !important;
+}
+
+body.mobile-layout-active .topbar-title {
+  font-size: 1.06rem !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.015em;
+  color: var(--mob-text) !important;
+}
+
+body.mobile-layout-active .notif-badge {
+  background: var(--mob-accent);
+  border: 2px solid #FFFFFF;
+}
+
+/* 3. LIGHT OKDESK-STYLE SLIDE-OUT DRAWER */
+body.mobile-layout-active .sidebar {
+  background: #FFFFFF !important;
+  color: var(--mob-text) !important;
+  border-right: 1px solid #EEF1F6 !important;
+  border-radius: 0 22px 22px 0;
+  box-shadow: 12px 0 36px rgba(15, 23, 42, 0.16);
+  width: min(82vw, 300px) !important;
+  padding-top: var(--safe-top, 0px);
+  padding-bottom: var(--safe-bottom, 0px);
+}
+
+body.mobile-layout-active .sidebar:not(.mobile-open) {
+  left: -320px;
+}
+
+body.mobile-layout-active .sidebar.mobile-open {
+  left: 0 !important;
+}
+
+body.mobile-layout-active .sidebar-backdrop.active {
+  background: rgba(15, 23, 42, 0.44);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+body.mobile-layout-active .sidebar-header {
+  height: 56px;
+  padding: 0 16px;
+  border-bottom: 1px solid #F1F4F8;
+  background: #FFFFFF;
+  border-radius: 0 22px 0 0;
+}
+
+body.mobile-layout-active .sidebar-logo {
+  color: #0F172A;
+  font-weight: 800;
+}
+
+body.mobile-layout-active .sidebar-nav {
+  padding: 8px 12px 12px;
+  gap: 3px;
+}
+
+body.mobile-layout-active .sidebar-sec-title {
+  color: #94A3B8;
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 12px 10px 4px;
+}
+
+body.mobile-layout-active .sidebar-item {
+  color: #334155;
+  padding: 10px 12px;
+  min-height: 44px;
+  border-radius: 12px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+body.mobile-layout-active .sidebar-item:hover {
+  background: #F8FAFC;
+  color: #0F172A;
+}
+
+body.mobile-layout-active .sidebar-item-icon {
+  color: #64748B;
+}
+
+body.mobile-layout-active .sidebar-item:hover .sidebar-item-icon {
+  color: #0F172A;
+}
+
+body.mobile-layout-active .sidebar-item.active {
+  background: var(--mob-accent-soft) !important;
+  color: var(--mob-accent-dark) !important;
+  font-weight: 700;
+}
+
+body.mobile-layout-active .sidebar-item.active .sidebar-item-icon {
+  color: var(--mob-accent) !important;
+}
+
+body.mobile-layout-active .sidebar-footer {
+  border-top: 1px solid #F1F4F8;
+  background: #FAFBFC;
+  padding: 10px 12px 12px;
+  border-radius: 0 0 22px 0;
+}
+
+body.mobile-layout-active .sidebar-user {
+  background: #FFFFFF;
+  border: 1px solid #E6EBF2;
+  border-radius: 14px;
+  padding: 8px 10px;
+}
+
+body.mobile-layout-active .sidebar-user:hover {
+  background: #F8FAFC;
+}
+
+body.mobile-layout-active .sidebar-user.active {
+  background: var(--mob-accent-soft);
+  outline: none;
+  border-color: var(--mob-accent-border);
+}
+
+body.mobile-layout-active .sidebar-user-name {
+  color: #0F172A;
+}
+
+body.mobile-layout-active .sidebar-user-role {
+  color: #64748B;
+}
+
+body.mobile-layout-active .sidebar-logout-btn {
+  min-height: 40px;
+  border-radius: 12px;
+  font-weight: 600;
+}
+
+/* 4. OKDESK-STYLE FLOATING BOTTOM NAVIGATION */
+body.mobile-layout-active .mobile-bottom-nav {
+  height: calc(64px + var(--safe-bottom, 0px)) !important;
+  background: #FFFFFF !important;
+  border-top: 1px solid #EEF1F6 !important;
+  box-shadow: var(--mob-shadow-nav) !important;
+  padding: 4px 8px var(--safe-bottom, 0px) !important;
+  gap: 2px;
+}
+
+body.mobile-layout-active .mob-nav-item {
+  padding: 4px 4px 5px;
+  gap: 3px;
+  color: #64748B;
+}
+
+body.mobile-layout-active .mob-nav-icon {
+  width: 44px;
+  height: 30px;
+  border-radius: 15px;
+  margin-bottom: 0;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease;
+}
+
+body.mobile-layout-active .mob-nav-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+body.mobile-layout-active .mob-nav-item.active {
+  color: var(--mob-accent-dark) !important;
+}
+
+body.mobile-layout-active .mob-nav-item.active .mob-nav-icon {
+  background: linear-gradient(135deg, #FF7018 0%, #FF6200 100%) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 4px 12px rgba(255, 98, 0, 0.30);
+}
+
+body.mobile-layout-active .mob-nav-item.active .mob-nav-icon svg {
+  stroke: #FFFFFF !important;
+  stroke-width: 2.2;
+}
+
+body.mobile-layout-active .mob-nav-label {
+  font-size: 0.67rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+body.mobile-layout-active .mob-nav-item.active .mob-nav-label {
+  font-weight: 700;
+  color: var(--mob-accent-dark);
+}
+
+/* 5. GLOBAL MOBILE CARDS, BUTTONS & INPUTS */
+body.mobile-layout-active .card {
+  border-radius: 16px;
+  border: 1px solid #EEF1F6;
+  box-shadow: var(--mob-shadow-card);
+}
+
+body.mobile-layout-active input:not([type="checkbox"]):not([type="radio"]),
+body.mobile-layout-active select,
+body.mobile-layout-active textarea {
+  border-radius: 12px;
+}
+
+body.mobile-layout-active .mob-hide-page-title {
+  display: none !important;
+}
+
+/* 6. TASKS LIST (OKDESK-STYLE CONTROLS, CHIPS, BOTTOM SHEET & FEED) */
+body.mobile-layout-active .tasks-desktop-table-wrap,
+body.mobile-layout-active .tasks-desktop-totals {
+  display: none !important;
+}
+
+body.mobile-layout-active .tasks-top-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch !important;
+  gap: 8px !important;
+  margin-bottom: 8px !important;
+}
+
+body.mobile-layout-active .tasks-search-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  flex-wrap: nowrap !important;
+}
+
+body.mobile-layout-active #tq {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  height: 40px !important;
+  padding: 0 12px !important;
+  background: #FFFFFF !important;
+  border: 1px solid var(--mob-border) !important;
+  border-radius: 12px !important;
+  font-size: 0.85rem !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+
+body.mobile-layout-active #tq:focus {
+  border-color: var(--mob-accent) !important;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(255, 98, 0, 0.12);
+}
+
+body.mobile-layout-active .tasks-filter-trigger-btn {
+  height: 40px !important;
+  min-width: 40px;
+  padding: 0 11px !important;
+  border-radius: 12px !important;
+  background: #FFFFFF !important;
+  border: 1px solid var(--mob-border) !important;
+  color: var(--mob-text) !important;
+  font-weight: 600 !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+
+body.mobile-layout-active .tasks-filter-trigger-btn.btn-primary {
+  background: var(--mob-accent-soft) !important;
+  border-color: var(--mob-accent) !important;
+  color: var(--mob-accent-dark) !important;
+}
+
+body.mobile-layout-active #btnRefreshTasksServer {
+  height: 40px !important;
+  width: 40px !important;
+  min-width: 40px !important;
+  padding: 0 !important;
+  justify-content: center !important;
+  gap: 0 !important;
+  border-radius: 12px !important;
+  background: #FFFFFF !important;
+  border: 1px solid var(--mob-border) !important;
+  font-size: 0.92rem !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+
+body.mobile-layout-active #btnRefreshTasksServer .mob-refresh-label {
+  display: none;
+}
+
+body.mobile-layout-active .tasks-mode-switcher {
+  background: transparent !important;
+  border: none !important;
+  padding: 2px 0 !important;
+  gap: 6px !important;
+  max-width: 100%;
+}
+
+body.mobile-layout-active .tasks-mode-switcher .btn {
+  border-radius: 999px !important;
+  padding: 6px 12px !important;
+  font-size: 0.76rem !important;
+  font-weight: 600 !important;
+  border: 1px solid var(--mob-border) !important;
+  background: #FFFFFF !important;
+  color: var(--mob-text-2) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+body.mobile-layout-active .tasks-mode-switcher .btn.btn-primary {
+  background: var(--mob-text) !important;
+  border-color: var(--mob-text) !important;
+  color: #FFFFFF !important;
+}
+
+/* Quick Filter Chips Ribbon */
+body.mobile-layout-active .mob-tasks-quick-chips {
+  display: flex !important;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+  padding: 2px 0 4px;
+  max-width: 100%;
+}
+
+body.mobile-layout-active .mob-quick-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #E2E8F0;
+  background: #FFFFFF;
+  color: #334155;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: all 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.mobile-layout-active .mob-quick-chip.active {
+  background: var(--mob-accent-soft);
+  border-color: var(--mob-accent);
+  color: var(--mob-accent-dark);
+  font-weight: 700;
+}
+
+body.mobile-layout-active .mob-quick-chip-cnt {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #F1F5F9;
+  color: #475569;
+}
+
+body.mobile-layout-active .mob-quick-chip.active .mob-quick-chip-cnt {
+  background: var(--mob-accent);
+  color: #FFFFFF;
+}
+
+/* Mobile Compact Summary Strip */
+body.mobile-layout-active .mob-tasks-summary-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 4px 8px;
+  font-size: 0.77rem;
+  color: var(--mob-text-2);
+}
+
+body.mobile-layout-active .mob-tasks-summary-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+body.mobile-layout-active .mob-tasks-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #FFFFFF;
+  border: 1px solid #E6EBF2;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-weight: 600;
+  color: #334155;
+}
+
+body.mobile-layout-active .mob-tasks-summary-pill.is-danger {
+  background: #FEF2F2;
+  border-color: #FECACA;
+  color: #B91C1C;
+}
+
+/* Filters Bottom Sheet */
+body.mobile-layout-active .mob-filters-backdrop {
+  display: block;
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  z-index: 1190;
+}
+
+body.mobile-layout-active .tasks-filters-panel {
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  margin: 0 !important;
+  max-width: 100% !important;
+  max-height: 84dvh !important;
+  overflow-y: auto !important;
+  z-index: 1200 !important;
+  background: #FFFFFF !important;
+  border: none !important;
+  border-radius: 22px 22px 0 0 !important;
+  padding: 10px 16px calc(18px + var(--safe-bottom, 0px)) !important;
+  box-shadow: 0 -10px 36px rgba(15, 23, 42, 0.18) !important;
+  animation: mobSheetUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+body.mobile-layout-active .tasks-filters-panel::before {
+  content: '';
+  display: block;
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: #CBD5E1;
+  margin: 0 auto 10px;
+}
+
+@keyframes mobSheetUp {
+  from { transform: translateY(24px); opacity: 0.6; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+/* Mobile Tasks Feed & Cards */
+body.mobile-layout-active .mob-tasks-feed {
+  display: flex !important;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+body.mobile-layout-active .mob-task-card {
+  background: #FFFFFF;
+  border: 1px solid #EEF1F6;
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: var(--mob-shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+body.mobile-layout-active .mob-task-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+body.mobile-layout-active .mob-task-id-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+body.mobile-layout-active .mob-task-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #94A3B8;
+}
+
+body.mobile-layout-active .mob-task-dot.st-progress { background: var(--mob-accent); }
+body.mobile-layout-active .mob-task-dot.st-pending  { background: #64748B; }
+body.mobile-layout-active .mob-task-dot.st-done     { background: #22C55E; }
+body.mobile-layout-active .mob-task-dot.st-paid     { background: #3B82F6; }
+body.mobile-layout-active .mob-task-dot.st-cancelled { background: #EF4444; }
+
+body.mobile-layout-active .mob-task-id-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid #E2E8F0;
+  background: #FFFFFF;
+  color: #0F172A;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+body.mobile-layout-active .mob-task-id-pill:active {
+  background: #F8FAFC;
+  border-color: var(--mob-accent);
+}
+
+/* Status Pill (Badge or Interactive Popover Trigger) */
+.mob-status-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: none;
+  font-family: inherit;
+  font-size: 0.73rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #FFFFFF;
+  background: #64748B;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mob-status-pill.is-interactive {
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.mob-status-pill.is-interactive:active {
+  transform: scale(0.97);
+  filter: brightness(0.95);
+}
+
+.mob-status-pill.mob-st-pending   { background: #64748B; }
+.mob-status-pill.mob-st-progress  { background: #FF6200; }
+.mob-status-pill.mob-st-done      { background: #22C55E; }
+.mob-status-pill.mob-st-paid      { background: #3B82F6; }
+.mob-status-pill.mob-st-cancelled { background: #EF4444; }
+
+.mob-status-caret {
+  font-size: 0.65rem;
+  opacity: 0.9;
+}
+
+body.mobile-layout-active .mob-task-title-btn {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: 0.94rem;
+  font-weight: 700;
+  line-height: 1.32;
+  color: #0F172A;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+body.mobile-layout-active .mob-task-badges-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+body.mobile-layout-active .mob-task-addr-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+body.mobile-layout-active .mob-task-addr-text {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 0.81rem;
+  line-height: 1.35;
+  color: #334155;
+  overflow-wrap: anywhere;
+}
+
+body.mobile-layout-active .mob-task-pin {
+  width: 14px;
+  height: 14px;
+  color: #16A34A;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+body.mobile-layout-active .mob-task-map-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  border: 1px solid #DBEAFE;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+body.mobile-layout-active .mob-task-meta {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--mob-divider);
+  padding-top: 8px;
+  gap: 7px;
+  min-width: 0;
+}
+
+body.mobile-layout-active .mob-task-meta-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.79rem;
+  line-height: 1.35;
+  color: var(--mob-text-2);
+  min-width: 0;
+}
+
+body.mobile-layout-active .mob-task-meta-row + .mob-task-meta-row {
+  padding-top: 7px;
+  border-top: 1px solid #F6F8FB;
+}
+
+body.mobile-layout-active .mob-task-meta-ic {
+  width: 15px;
+  height: 15px;
+  color: #94A3B8;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+body.mobile-layout-active .mob-task-meta-ic svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+body.mobile-layout-active .mob-task-meta-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+body.mobile-layout-active .mob-task-meta-strong {
+  color: #1E293B;
+  font-weight: 600;
+}
+
+body.mobile-layout-active .mob-task-meta-sub {
+  color: #64748B;
+  font-size: 0.73rem;
+}
+
+body.mobile-layout-active .mob-task-assign-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #FFF7ED;
+  border: 1px dashed #FB923C;
+  color: #C2410C;
+  border-radius: 8px;
+  padding: 2px 8px;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  width: fit-content;
+  max-width: 100%;
+  text-align: left;
+}
+
+body.mobile-layout-active .mob-task-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--mob-divider);
+  flex-wrap: wrap;
+}
+
+body.mobile-layout-active .mob-task-date {
+  font-size: 0.72rem;
+  color: var(--mob-text-3);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+body.mobile-layout-active .mob-task-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+body.mobile-layout-active .mob-card-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 11px;
+  border-radius: 10px;
+  border: 1px solid #E2E8F0;
+  background: #FFFFFF;
+  color: #334155;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body.mobile-layout-active .mob-card-btn.is-primary {
+  background: var(--mob-accent-soft);
+  border-color: var(--mob-accent-border);
+  color: var(--mob-accent-dark);
+  font-weight: 700;
+}
+
+body.mobile-layout-active .mob-card-btn.is-green {
+  background: #F0FDF4;
+  border-color: #BBF7D0;
+  color: #15803D;
+  font-weight: 700;
+}
+
+body.mobile-layout-active .mob-card-btn svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+/* 7. QUICK STATUS CHANGE POPOVER (LIKE OKDESK) */
+#_mob_status_popover_backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.22);
+  z-index: 1300;
+}
+
+#_mob_status_popover {
+  position: fixed;
+  z-index: 1301;
+  background: #FFFFFF;
+  border: 1px solid #EEF1F6;
+  border-radius: 18px;
+  padding: 10px;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.2);
+  min-width: 184px;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  animation: mobPopIn 0.14s ease-out;
+}
+
+@keyframes mobPopIn {
+  from { transform: scale(0.95); opacity: 0.5; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+._mob-pop-title {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #94A3B8;
+  padding: 2px 6px 4px;
+}
+
+._mob-pop-opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  border: none;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #FFFFFF;
+  cursor: pointer;
+  text-align: left;
+}
+
+._mob-pop-opt.mob-st-pending   { background: #64748B; }
+._mob-pop-opt.mob-st-progress  { background: #FF6200; }
+._mob-pop-opt.mob-st-done      { background: #22C55E; }
+._mob-pop-opt.mob-st-paid      { background: #3B82F6; }
+._mob-pop-opt.mob-st-cancelled { background: #EF4444; }

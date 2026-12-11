@@ -166,6 +166,14 @@
     if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
       var App = window.Capacitor.Plugins.App;
       App.addListener('backButton', function() {
+        if (document.getElementById('_mob_status_popover_backdrop') && typeof window.closeMobileStatusPopover === 'function') {
+          window.closeMobileStatusPopover();
+          return;
+        }
+        if (window.S && S.page === 'tasks' && S.tasksFiltersOpen && typeof window.toggleTasksFilters === 'function') {
+          window.toggleTasksFilters();
+          return;
+        }
         var nativeDialogs = Array.from(document.querySelectorAll('.mobile-native-dialog, .app-confirm-overlay'));
         if (nativeDialogs.length) {
           var nativeDialog = nativeDialogs[nativeDialogs.length - 1];

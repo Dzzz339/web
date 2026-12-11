@@ -1160,6 +1160,312 @@ window.openQuickSupplyModal = function(taskId) {
   });
 };
 
+// ─── МОБИЛЬНЫЕ КАРТОЧКИ ЗАЯВОК, БЫСТРЫЕ ЧИПЫ И ПОПОВЕР СТАТУСА (OKDESK-STYLE) ─
+var MOBILE_TASK_STATUSES = [
+  { code: 'pending',   label: 'Не распределено' },
+  { code: 'progress',  label: 'В работе' },
+  { code: 'done',      label: 'Готово' },
+  { code: 'paid',      label: 'Оплачен' },
+  { code: 'cancelled', label: 'Отменен' }
+];
+
+var MOB_PIN_SVG = '<svg class="mob-task-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>';
+var MOB_CHAT_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+
+function canUserQuickChangeStatus() {
+  var r = S.user ? String(S.user.role || '').toLowerCase() : '';
+  return ['admin', 'director', 'manager', 'to_engineer'].includes(r);
+}
+
+function resolveMobileTaskStatus(t) {
+  var raw = (t && t.status ? String(t.status) : 'pending').toLowerCase();
+  if (raw === 'in_progress' || raw === 'assigned') return 'progress';
+  if (raw === 'pending' && !(t && t._manualStatus) && ((t.contractor && String(t.contractor).trim()) || (t.assignee && String(t.assignee).trim()))) {
+    return 'progress';
+  }
+  if (['pending', 'progress', 'done', 'paid', 'cancelled'].includes(raw)) return raw;
+  return 'pending';
+}
+
+function getMobileStatusLabel(code) {
+  var found = MOBILE_TASK_STATUSES.find(function(s) { return s.code === code; });
+  return found ? found.label : 'Не распределено';
+}
+
+window.closeMobileStatusPopover = function() {
+  var bd = document.getElementById('_mob_status_popover_backdrop');
+  var pop = document.getElementById('_mob_status_popover');
+  if (bd) bd.remove();
+  if (pop) pop.remove();
+  if (window._mobStatusPopCleanup) {
+    window._mobStatusPopCleanup();
+    window._mobStatusPopCleanup = null;
+  }
+};
+
+window.openMobileStatusPopover = function(triggerEl, taskId) {
+  if (!canUserQuickChangeStatus()) return;
+  var t = (S.tasks || []).find(function(x) { return String(x.id) === String(taskId); });
+  if (!t || !triggerEl) return;
+
+  window.closeMobileStatusPopover();
+
+  var curSt = resolveMobileTaskStatus(t);
+  var eid = escHtml(String(taskId)).replace(/'/g, "\\'");
+
+  var backdrop = document.createElement('div');
+  backdrop.id = '_mob_status_popover_backdrop';
+  backdrop.onclick = function() { window.closeMobileStatusPopover(); };
+
+  var pop = document.createElement('div');
+  pop.id = '_mob_status_popover';
+  pop.setAttribute('role', 'menu');
+  pop.setAttribute('aria-label', 'Сменить статус заявки ' + String(taskId));
+  pop.innerHTML =
+    '<div class="_mob-pop-title">Статус · № ' + escHtml(String(taskId)) + '</div>' +
+    MOBILE_TASK_STATUSES.map(function(st) {
+      var isCur = st.code === curSt;
+      return '<button type="button" class="_mob-pop-opt mob-st-' + st.code + (isCur ? ' is-current' : '') + '" onclick="window.quickSetTaskStatus(\'' + eid + '\', \'' + st.code + '\')">' +
+        '<span>' + escHtml(st.label) + '</span>' +
+        (isCur ? '<span>✓</span>' : '') +
+      '</button>';
+    }).join('');
+
+  document.body.appendChild(backdrop);
+  document.body.appendChild(pop);
+
+  var rect = triggerEl.getBoundingClientRect();
+  var vw = document.documentElement.clientWidth || window.innerWidth;
+  var vh = document.documentElement.clientHeight || window.innerHeight;
+  var pw = pop.offsetWidth || 196;
+  var ph = pop.offsetHeight || 220;
+  var left = Math.max(12, Math.min(rect.right - pw, vw - pw - 12));
+  var top = (rect.bottom + 6 + ph <= vh - 12)
+    ? (rect.bottom + 6)
+    : Math.max(12, rect.top - ph - 6);
+  pop.style.left = Math.round(left) + 'px';
+  pop.style.top = Math.round(top) + 'px';
+
+  function onKeyOrResize(ev) {
+    if (ev.type === 'keydown' && ev.key !== 'Escape') return;
+    window.closeMobileStatusPopover();
+  }
+  document.addEventListener('keydown', onKeyOrResize);
+  window.addEventListener('resize', onKeyOrResize);
+  window._mobStatusPopCleanup = function() {
+    document.removeEventListener('keydown', onKeyOrResize);
+    window.removeEventListener('resize', onKeyOrResize);
+  };
+};
+
+window.quickSetTaskStatus = function(taskId, newStatus) {
+  if (!canUserQuickChangeStatus()) return;
+  var t = (S.tasks || []).find(function(x) { return String(x.id) === String(taskId); });
+  if (!t) return;
+  window.closeMobileStatusPopover();
+
+  var oldSt = resolveMobileTaskStatus(t);
+  if (oldSt === newStatus && t.status === newStatus) {
+    if (typeof showToast === 'function') showToast('Статус уже установлен: ' + getMobileStatusLabel(newStatus), 'info');
+    return;
+  }
+
+  var now = new Date().toLocaleString('ru');
+  var author = S.user ? (S.user.full_name || S.user.fullName || S.user.username) : 'Система';
+  var hist = Array.isArray(t._history) ? t._history.slice() : [];
+  hist.push({ date: now, author: author, field: 'Статус', old: getMobileStatusLabel(oldSt), new: getMobileStatusLabel(newStatus) });
+
+  api('/tasks/' + encodeURIComponent(taskId), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: newStatus, _history: hist })
+  }).then(function(res) {
+    t.status = newStatus;
+    t._manualStatus = true;
+    t._history = hist;
+    if (res && res.task && typeof res.task === 'object') {
+      Object.assign(t, res.task);
+      if (newStatus === 'pending' && t.status === 'pending') t._manualStatus = true;
+    }
+    renderApp();
+    if (typeof showToast === 'function') {
+      showToast('✓ Статус заявки ' + taskId + ': ' + getMobileStatusLabel(newStatus), 'success');
+    }
+  }).catch(function(err) {
+    alert('Ошибка смены статуса: ' + (err.message || err));
+  });
+};
+
+window.applyMobileTaskQuickChip = function(chipKey) {
+  var myName = S.user ? String(S.user.fullName || S.user.full_name || '').trim() : '';
+  S.taskSt = '';
+  S.taskOverdue = '';
+  S.taskPm = '';
+  if (chipKey === 'progress' || chipKey === 'pending' || chipKey === 'done') {
+    S.taskSt = chipKey;
+  } else if (chipKey === 'overdue') {
+    S.taskOverdue = 'yes';
+  } else if (chipKey === 'mine' && myName) {
+    S.taskPm = myName;
+  }
+  renderApp();
+};
+
+function buildMobileTaskCardHtml(ctx) {
+  var t = ctx.t;
+  var tid = ctx.tid;
+  var q = ctx.q;
+  var isWorker = ctx.isWorker;
+  var appMode = ctx.appMode;
+  var effSt = resolveMobileTaskStatus(t);
+  var stLabel = getMobileStatusLabel(effSt);
+  var eidAttr = escHtml(String(t.id || '')).replace(/'/g, "\\'");
+
+  var statusPillHtml = canUserQuickChangeStatus()
+    ? '<button type="button" class="mob-status-pill mob-st-' + effSt + ' is-interactive" onclick="window.openMobileStatusPopover(this, \'' + eidAttr + '\')" title="Нажмите для смены статуса">' +
+        '<span>' + escHtml(stLabel) + '</span><span class="mob-status-caret">▾</span>' +
+      '</button>'
+    : '<span class="mob-status-pill mob-st-' + effSt + '">' + escHtml(stLabel) + '</span>';
+
+  var addrText = (t.address || t.title || 'Адрес не указан');
+  var workTitle = t.workType || 'СКС';
+  var realKm = (t.realDistanceKm != null && Number(t.realDistanceKm) > 0)
+    ? Number(t.realDistanceKm)
+    : ((t.real_distance_km != null && Number(t.real_distance_km) > 0) ? Number(t.real_distance_km) : null);
+
+  var splitHtml = ctx.splitHtml || '';
+  var remarksBadge = Number(t.openRemarksCount) > 0
+    ? '<span class="badge b-red" style="font-size:.66rem;padding:2px 6px">⚠️ Замечания: ' + Number(t.openRemarksCount) + '</span>'
+    : '';
+  var edoBadge = t.edoNumber
+    ? '<span class="badge b-blue" style="font-size:.66rem;padding:2px 6px;font-family:monospace">ЭДО: ' + highlight(t.edoNumber, q) + '</span>'
+    : '';
+
+  var custName = escHtml(t.customer || 'Заказчик');
+  var vspSub = t.vsp ? ('ВСП № ' + escHtml(t.vsp)) : '';
+  var customerRow = '<div class="mob-task-meta-row">' +
+    '<span class="mob-task-meta-ic">' + ICONS.contractors + '</span>' +
+    '<div class="mob-task-meta-body">' +
+      '<span class="mob-task-meta-strong">' + custName + '</span>' +
+      (vspSub ? '<span class="mob-task-meta-sub">' + vspSub + '</span>' : '') +
+    '</div>' +
+  '</div>';
+
+  var contrHtml = '';
+  if (ctx.customContrHtml) {
+    contrHtml = ctx.customContrHtml;
+  } else if (t.contractor && String(t.contractor).trim()) {
+    contrHtml = isWorker
+      ? '<span class="mob-task-meta-strong">' + escHtml(t.contractor) + '</span>'
+      : '<button type="button" class="btn-link" onclick="openContractorPicker(\'' + tid + '\')" style="text-align:left;font-weight:600;color:#1E293B;font-size:.79rem;padding:0">' + escHtml(t.contractor) + '</button>';
+  } else {
+    contrHtml = isWorker
+      ? '<span class="t3">Исполнитель не назначен</span>'
+      : '<button type="button" class="mob-task-assign-btn" onclick="openContractorPicker(\'' + tid + '\')">+ Назначить подрядчика</button>';
+  }
+  var pmLine = t.assignee ? ('<span class="mob-task-meta-sub">ПМ: ' + highlight(t.assignee, q) + '</span>') : '';
+  var contrRow = '<div class="mob-task-meta-row">' +
+    '<span class="mob-task-meta-ic">' + ICONS.users + '</span>' +
+    '<div class="mob-task-meta-body">' + contrHtml + pmLine + '</div>' +
+  '</div>';
+
+  var extraRow = '';
+  if (appMode === 'supply') {
+    var sv = ctx.sv;
+    var sDate = ctx.sDate || '—';
+    var supText = sv.suppliers.length ? escHtml(sv.suppliers.join(', ')) : (sv.shipmentsTotal > 0 ? ('По отгрузкам (' + sv.shipmentsTotal + ')') : 'Поставщик не указан');
+    var tkText = (sv.carriers.length || sv.tracks.length)
+      ? [sv.carriers.join(', '), sv.tracks.length ? ('Трек: ' + sv.tracks.join(', ')) : ''].filter(Boolean).join(' · ')
+      : 'ТК / трек не указаны';
+    extraRow = '<div class="mob-task-meta-row">' +
+      '<span class="mob-task-meta-ic">' + ICONS.box + '</span>' +
+      '<div class="mob-task-meta-body">' +
+        '<span class="mob-task-meta-strong">' + supText + '</span>' +
+        '<span class="mob-task-meta-sub">' + escHtml(tkText) + ' · ' + escHtml(sDate) + '</span>' +
+      '</div>' +
+    '</div>';
+  } else if (appMode === 'docs') {
+    var dStatus = ctx.dStatus;
+    var cCount = ctx.cCount || 0;
+    extraRow = '<div class="mob-task-meta-row">' +
+      '<span class="mob-task-meta-ic">' + ICONS.fileText + '</span>' +
+      '<div class="mob-task-meta-body">' +
+        '<div><span class="badge ' + dStatus.badgeClass + '" style="font-size:.7rem;padding:2px 7px">' + escHtml(dStatus.label) + '</span></div>' +
+        '<span class="mob-task-meta-sub">Портов: <b>' + cCount + ' шт.</b> · ' + (ctx.hasScheme ? 'Схема СКС готова' : 'Схема не нарисована') + '</span>' +
+      '</div>' +
+    '</div>';
+  } else {
+    var dlStr = t.deadline ? safeDateRu(t.deadline) : 'Без дедлайна';
+    var riskHtml = ctx.risk ? (' <span class="badge ' + ctx.risk.cls + '" style="font-size:.65rem;padding:1px 6px">' + escHtml(ctx.risk.label) + '</span>') : '';
+    var portsStr = 'Порты: ' + (ctx.factPorts === null ? '—' : ctx.factPorts) + ' / ' + (ctx.inOrderPorts || 0) + ' п.';
+    var moneyStr = '';
+    if (appMode === 'subcontract' && ctx.subTotalPrice > 0) {
+      moneyStr = ' · Подряд: ' + fmtMoney(ctx.subTotalPrice);
+    } else if (!isWorker && ctx.fin && ctx.fin.total > 0) {
+      moneyStr = ' · ' + fmtMoney(ctx.fin.total);
+    }
+    extraRow = '<div class="mob-task-meta-row">' +
+      '<span class="mob-task-meta-ic">' + ICONS.clock + '</span>' +
+      '<div class="mob-task-meta-body">' +
+        '<div><span class="mob-task-meta-strong">' + escHtml(dlStr) + '</span>' + riskHtml + '</div>' +
+        '<span class="mob-task-meta-sub">' + escHtml(portsStr + moneyStr) + '</span>' +
+      '</div>' +
+    '</div>';
+  }
+
+  var dateFoot = t.dateZayavki ? safeDateRu(t.dateZayavki) : '—';
+  var extraActionHtml = '';
+  if (!isWorker && effSt === 'pending') {
+    extraActionHtml += '<button type="button" class="mob-card-btn is-green" onclick="quickAcceptTask(\'' + tid + '\')">✓ Принять</button>';
+  }
+  if (appMode === 'docs') {
+    extraActionHtml += '<button type="button" class="mob-card-btn" onclick="window.downloadAuthFile(\'/api/tasks/' + encodeURIComponent(tid) + '/id-album.pdf\', \'' + tid + '_Альбом_ИД.pdf\')">PDF</button>';
+  }
+
+  return '<article class="mob-task-card" id="mob_task_card_' + tid + '">' +
+    '<div class="mob-task-card-head">' +
+      '<div class="mob-task-id-group">' +
+        '<span class="mob-task-dot st-' + effSt + '"></span>' +
+        '<button type="button" class="mob-task-id-pill" onclick="openCard(\'' + tid + '\')">№ ' + highlight(t.id, q) + '</button>' +
+      '</div>' +
+      statusPillHtml +
+    '</div>' +
+    '<div>' +
+      '<button type="button" class="mob-task-title-btn" onclick="openCard(\'' + tid + '\')">' +
+        escHtml(workTitle) + (t.title && t.title !== t.address ? (' — ' + highlight(t.title, q)) : '') +
+      '</button>' +
+      ((splitHtml || remarksBadge || edoBadge) ? '<div class="mob-task-badges-inline" style="margin-top:5px">' + splitHtml + remarksBadge + edoBadge + '</div>' : '') +
+    '</div>' +
+    '<div class="mob-task-addr-row">' +
+      '<div class="mob-task-addr-text">' +
+        MOB_PIN_SVG +
+        '<span>' + highlight(addrText, q) + '</span>' +
+      '</div>' +
+      '<button type="button" class="mob-task-map-btn" onclick="openQuickRouteMapModal(\'' + tid + '\')" title="Открыть карту">' +
+        '<span>🗺️</span><span>' + (realKm ? (realKm + ' км') : 'Карта') + '</span>' +
+      '</button>' +
+    '</div>' +
+    '<div class="mob-task-meta">' +
+      customerRow +
+      contrRow +
+      extraRow +
+    '</div>' +
+    '<div class="mob-task-card-foot">' +
+      '<span class="mob-task-date">' + escHtml(dateFoot) + '</span>' +
+      '<div class="mob-task-actions">' +
+        extraActionHtml +
+        '<button type="button" class="mob-card-btn" onclick="S.cardTab=\'chat\';openCard(\'' + tid + '\')" title="Открыть чат по заявке">' +
+          MOB_CHAT_SVG + '<span>Чат</span>' +
+        '</button>' +
+        '<button type="button" class="mob-card-btn" onclick="exportTask(\'' + tid + '\')" title="Скачать XLSX">' +
+          ICONS.download + '<span>XLSX</span>' +
+        '</button>' +
+        '<button type="button" class="mob-card-btn is-primary" onclick="openCard(\'' + tid + '\')">Открыть</button>' +
+      '</div>' +
+    '</div>' +
+  '</article>';
+}
+
 function pageTasks() {
   S.selectedTasks = S.selectedTasks || new Set();
   if (S.selectedTasks.size > 0) {
@@ -1582,7 +1888,7 @@ function pageTasks() {
   var userRole = S.user ? String(S.user.role || '').toLowerCase() : '';
   var canSeeCustomer = ['admin', 'director', 'manager', 'to_engineer', 'accountant'].includes(userRole);
   
-  var modeSwitcher = isWorker ? '' : '<div class="swipe-carousel-row" style="align-items:center;gap:4px;background:#f1f5f9;padding:3px 4px;border-radius:8px;border:1px solid var(--border)">' +
+  var modeSwitcher = isWorker ? '' : '<div class="swipe-carousel-row tasks-mode-switcher" style="align-items:center;gap:4px;background:#f1f5f9;padding:3px 4px;border-radius:8px;border:1px solid var(--border)">' +
     (canSeeCustomer ? '<button type="button" class="btn btn-sm carousel-card ' + (appMode === 'customer' ? 'btn-primary' : 'btn-ghost') + '" onclick="setTaskAppMode(\'customer\')" style="font-size:.78rem;padding:4px 12px;height:auto"><span class="btn-svg-icon">' + ICONS.warehouse + '</span><span>Сводка Заказчика</span></button>' : '') +
     '<button type="button" class="btn btn-sm carousel-card ' + (appMode === 'subcontract' ? 'btn-primary' : 'btn-ghost') + '" onclick="setTaskAppMode(\'subcontract\')" style="font-size:.78rem;padding:4px 12px;height:auto"><span class="btn-svg-icon">' + ICONS.worker + '</span><span>Подряд</span></button>' +
     '<button type="button" class="btn btn-sm carousel-card ' + (appMode === 'supply' ? 'btn-primary' : 'btn-ghost') + '" onclick="setTaskAppMode(\'supply\')" style="font-size:.78rem;padding:4px 12px;height:auto"><span class="btn-svg-icon">' + ICONS.box + '</span><span>Логистика и ТМЦ</span></button>' +
@@ -1590,20 +1896,68 @@ function pageTasks() {
     '<button type="button" class="btn btn-sm carousel-card ' + (appMode === 'finance' ? 'btn-primary' : 'btn-ghost') + '" onclick="setTaskAppMode(\'finance\')" style="font-size:.78rem;padding:4px 12px;height:auto"><span class="btn-svg-icon">' + ICONS.calc + '</span><span>Бухгалтерия</span></button>' +
   '</div>';
 
-  var topControls = '<div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:.65rem;align-items:center;justify-content:space-between">' +
-    '<div style="display:flex;flex:1;min-width:300px;gap:.45rem;align-items:center">' +
-      '<input id="tq" type="text" placeholder="🔍 Поиск по номеру, ЭДО, адресу, исполнителю, ПМ..." style="flex:1;min-width:200px;height:36px" value="' + escHtml(q) + '">' +
-      '<button type="button" class="btn btn-sm ' + (S.tasksFiltersOpen ? 'btn-primary' : (activeCount > 0 ? 'btn-secondary' : 'btn-ghost')) + '" onclick="toggleTasksFilters()" style="display:inline-flex;align-items:center;gap:6px;height:36px;white-space:nowrap;padding:0 12px">' +
+  var topControls = '<div class="tasks-top-controls" style="display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:.65rem;align-items:center;justify-content:space-between">' +
+    '<div class="tasks-search-row" style="display:flex;flex:1;min-width:300px;gap:.45rem;align-items:center">' +
+      '<input id="tq" type="text" placeholder="🔍 Поиск: №, ЭДО, адрес, ПМ..." style="flex:1;min-width:200px;height:36px" value="' + escHtml(q) + '">' +
+      '<button type="button" class="btn btn-sm tasks-filter-trigger-btn ' + (S.tasksFiltersOpen ? 'btn-primary' : (activeCount > 0 ? 'btn-secondary' : 'btn-ghost')) + '" onclick="toggleTasksFilters()" style="display:inline-flex;align-items:center;gap:6px;height:36px;white-space:nowrap;padding:0 12px">' +
         '<span class="btn-svg-icon">' + ICONS.filter + '</span><span>Фильтры</span>' + (activeCount > 0 ? ' <span class="badge ' + (S.tasksFiltersOpen ? 'b-white' : 'b-blue') + '" style="font-size:.7rem;padding:2px 7px">' + activeCount + '</span>' : '') + ' ' + (S.tasksFiltersOpen ? '▴' : '▾') +
       '</button>' +
-      '<button type="button" class="btn btn-sm btn-ghost" id="btnRefreshTasksServer" title="Синхронизировать данные с сервером без выхода" style="display:inline-flex;align-items:center;gap:5px;height:36px;white-space:nowrap;padding:0 10px;font-weight:600">🔄 Обновить данные</button>' +
-      (hasFilter ? '<button type="button" class="btn btn-sm btn-ghost" onclick="clearFilters()" title="Сбросить все фильтры" style="height:36px">✕ Сброс</button>' : '') +
+      '<button type="button" class="btn btn-sm btn-ghost" id="btnRefreshTasksServer" title="Синхронизировать данные с сервером без выхода" style="display:inline-flex;align-items:center;gap:5px;height:36px;white-space:nowrap;padding:0 10px;font-weight:600"><span>🔄</span><span class="mob-refresh-label">Обновить данные</span></button>' +
+      (hasFilter ? '<button type="button" class="btn btn-sm btn-ghost" onclick="clearFilters()" title="Сбросить все фильтры" style="height:36px">✕</button>' : '') +
     '</div>' +
     modeSwitcher +
   '</div>';
 
+  var mobBaseTasks = (S.tasks || []).filter(function(item) {
+    if (S.taskArch === 'no' && item.archived) return false;
+    if (isWorker && (item.assignmentStatus === 'pending' || item.assignment_status === 'pending')) {
+      var _ms = item.subcontractsSummary || item.subcontracts_summary;
+      var _hasC = Boolean((item.contractor && String(item.contractor).trim()) || item.contractorId || item.contractor_id || (Array.isArray(_ms) && _ms.length > 0));
+      if (!_hasC) return false;
+    }
+    return true;
+  });
+  var myPmName = S.user ? String(S.user.fullName || S.user.full_name || '').trim() : '';
+  var mobCounts = {
+    all: mobBaseTasks.length,
+    progress: mobBaseTasks.filter(function(x) { return resolveMobileTaskStatus(x) === 'progress'; }).length,
+    pending: mobBaseTasks.filter(function(x) { return resolveMobileTaskStatus(x) === 'pending'; }).length,
+    overdue: mobBaseTasks.filter(function(x) { return isTaskOverdue(x); }).length,
+    done: mobBaseTasks.filter(function(x) { return resolveMobileTaskStatus(x) === 'done'; }).length,
+    mine: myPmName ? mobBaseTasks.filter(function(x) { return String(x.assignee || '').trim().toLowerCase().includes(myPmName.toLowerCase()); }).length : 0
+  };
+  var isPureAllChip = !st && !ovd && !pm && !S.taskStage && !cust && !contr && !reg && !mgr && !distFilter && !pr;
+  var mobQuickChipsData = [
+    { key: 'all',      label: 'Все заявки',   cnt: mobCounts.all,      active: isPureAllChip },
+    { key: 'progress', label: 'В работе',     cnt: mobCounts.progress, active: st === 'progress' && !ovd && !pm },
+    { key: 'pending',  label: 'Новые',        cnt: mobCounts.pending,  active: st === 'pending' && !ovd && !pm },
+    { key: 'overdue',  label: 'Просроченные', cnt: mobCounts.overdue,  active: ovd === 'yes' && !st && !pm }
+  ];
+  if (myPmName && !isWorker) {
+    mobQuickChipsData.push({ key: 'mine', label: 'Мои', cnt: mobCounts.mine, active: Boolean(pm && pm.toLowerCase() === myPmName.toLowerCase() && !st && !ovd) });
+  }
+  mobQuickChipsData.push({ key: 'done', label: 'Готовые', cnt: mobCounts.done, active: st === 'done' && !ovd && !pm });
+
+  var mobQuickChipsHtml = '<div class="swipe-carousel-row mob-tasks-quick-chips">' +
+    mobQuickChipsData.map(function(ch) {
+      return '<button type="button" class="mob-quick-chip carousel-card' + (ch.active ? ' active' : '') + '" onclick="window.applyMobileTaskQuickChip(\'' + ch.key + '\')">' +
+        '<span>' + ch.label + '</span>' +
+        '<span class="mob-quick-chip-cnt">' + ch.cnt + '</span>' +
+      '</button>';
+    }).join('') +
+  '</div>';
+
+  var mobSummaryHtml = '<div class="mob-tasks-summary-strip">' +
+    '<div class="mob-tasks-summary-main">' +
+      '<span class="mob-tasks-summary-pill">Найдено: <b>' + fmtN(filtered.length) + '</b></span>' +
+      (cntOvd > 0 ? '<span class="mob-tasks-summary-pill is-danger">Просрочено: <b>' + cntOvd + '</b></span>' : '') +
+      (!isWorker && sumAll > 0 ? '<span class="mob-tasks-summary-pill">' + fmtMoneyShort(sumAll) + '</span>' : '') +
+    '</div>' +
+  '</div>';
+
   var filtersPanelHtml = S.tasksFiltersOpen
-    ? ('<div class="card p-3 mb-3" style="background:#f8fafc;border:1.5px solid var(--border);border-radius:10px;margin-bottom:1rem;padding:14px 18px">' +
+    ? ('<div class="mob-filters-backdrop" onclick="toggleTasksFilters()"></div>' +
+       '<div class="card p-3 mb-3 tasks-filters-panel" style="background:#f8fafc;border:1.5px solid var(--border);border-radius:10px;margin-bottom:1rem;padding:14px 18px">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid #e2e8f0;padding-bottom:8px">' +
           '<span style="font-weight:700;font-size:.85rem;color:var(--text);display:flex;align-items:center;gap:6px">' +
             '⚙️ Параметры отбора заявок' +
@@ -2027,7 +2381,7 @@ function pageTasks() {
     }
   }
 
-  var totals = '<div style="margin-bottom:.75rem">' +
+  var totals = '<div class="tasks-desktop-totals" style="margin-bottom:.75rem">' +
     '<div class="card" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:6px 14px;background:#fff;border:1px solid var(--border);border-radius:8px">' +
       statsCompactHtml +
       '<button type="button" class="btn btn-sm btn-ghost" onclick="toggleTasksStats()" style="font-size:.76rem;height:26px;padding:0 9px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;color:var(--text-2);background:#f1f5f9;border-radius:6px;border:1px solid var(--border)">' +
@@ -2038,6 +2392,7 @@ function pageTasks() {
   '</div>';
 
   var tableRows = '';
+  var mobileCardsHtml = '';
   filtered.slice(0, 300).forEach(function(t) {
     var tid = (t.id || '').replace(/'/g, "\\'");
     var isChecked = S.selectedTasks && S.selectedTasks.has(String(t.id));
@@ -2216,6 +2571,17 @@ function pageTasks() {
         colSettlement +
         colSmr +
       '</tr>';
+      var subRisk = t.deadline ? getTaskDeadlineRisk(t) : null;
+      var subContrCustom = subs.length > 0
+        ? ('<span class="mob-task-meta-strong">' + subs.map(function(s) { return escHtml(s.contractor_name || 'Подрядчик'); }).join(', ') + '</span>')
+        : '';
+      mobileCardsHtml += buildMobileTaskCardHtml({
+        t: t, tid: tid, q: q, isWorker: isWorker, appMode: appMode,
+        splitHtml: splitListBadge ? '<span class="badge b-gray" style="font-size:.66rem">Связанная заявка</span>' : '',
+        customContrHtml: subContrCustom,
+        risk: subRisk, factPorts: factPorts, inOrderPorts: inOrderPorts,
+        subTotalPrice: subTotalPrice
+      });
       return;
     }
 
@@ -2295,6 +2661,10 @@ function pageTasks() {
           '<button type="button" class="btn btn-xs btn-ghost" onclick="window.downloadAuthFile(\'/api/tasks/' + encodeURIComponent(tid) + '/materials/export-excel\', \'' + tid + '_Приложение_2_ТМЦ.xlsx\')" style="font-size:.74rem;padding:3px 6px;border:1px solid #2563eb;color:#1d4ed8;font-weight:600" title="Скачать Приложение №2 в Excel">📊 Прил. 2</button>' +
         '</td>' +
       '</tr>';
+      mobileCardsHtml += buildMobileTaskCardHtml({
+        t: t, tid: tid, q: q, isWorker: isWorker, appMode: appMode,
+        sv: sv, sDate: sDate
+      });
       return;
     }
 
@@ -2331,6 +2701,10 @@ function pageTasks() {
           '<button type="button" class="btn btn-xs btn-ghost" onclick="window.openSchemeEditor(\'' + tid + '\')" style="border:1px solid #2563eb;color:#1d4ed8;font-size:.74rem;padding:3px 6px" title="Редактор исполнительной схемы СКС">📐 Схема</button>' +
         '</td>' +
       '</tr>';
+      mobileCardsHtml += buildMobileTaskCardHtml({
+        t: t, tid: tid, q: q, isWorker: isWorker, appMode: appMode,
+        dStatus: dStatus, cCount: cCount, hasScheme: hasScheme
+      });
       return;
     }
     var fin = getTaskFinance(t);
@@ -2558,7 +2932,18 @@ function pageTasks() {
       colTotal +
       colActions +
     '</tr>';
+
+    mobileCardsHtml += buildMobileTaskCardHtml({
+      t: t, tid: tid, q: q, isWorker: isWorker, appMode: appMode,
+      fin: fin, risk: risk, factPorts: factPorts, inOrderPorts: inOrderPorts
+    });
   });
+
+  var mobEmptyHtml = '<div class="mob-task-card" style="text-align:center;padding:24px 16px;gap:10px">' +
+    '<div style="font-size:1.4rem">📋</div>' +
+    '<div style="font-weight:700;color:#1E293B">Заявок по текущему фильтру нет</div>' +
+    (hasFilter ? '<div><button type="button" class="mob-card-btn is-primary" onclick="clearFilters()">Сбросить фильтры</button></div>' : '') +
+  '</div>';
 
   var more = filtered.length > 300
     ? '<tr><td colspan="11" style="text-align:center;padding:1rem;color:var(--text-3)">… ещё ' + (filtered.length - 300) + ' заявок — уточните фильтр</td></tr>'
@@ -2607,13 +2992,19 @@ function pageTasks() {
     '</div>' +
   '</div>';
 
-  return '<h1 class="page-title">Заявки</h1>' +
+  return '<h1 class="page-title mob-hide-page-title">Заявки</h1>' +
     topControls +
+    mobQuickChipsHtml +
     filtersPanelHtml +
     chipsHtml +
+    mobSummaryHtml +
     totals +
     (isWorker ? '' : batchActionBarHtml) +
-    '<div class="card tbl-wrap">' +
+    '<div class="mob-tasks-feed">' +
+      (mobileCardsHtml || mobEmptyHtml) +
+      (filtered.length > 300 ? '<div class="mob-task-card" style="text-align:center;color:#64748B;font-size:.78rem">Показано 300 из ' + fmtN(filtered.length) + ' заявок — уточните фильтр</div>' : '') +
+    '</div>' +
+    '<div class="card tbl-wrap tasks-desktop-table-wrap">' +
       '<table class="tasks-table"><thead><tr>' +
         (isWorker ? '' : '<th style="width:36px;text-align:center"><input type="checkbox" id="selectAllTasksListChk" title="Выбрать все (по текущему отбору фильтра)"></th>') +
         (function() {

@@ -290,7 +290,7 @@ function go(page) {
   if (navItems.length) {
     navItems.forEach(function(item) {
       var tab = item.getAttribute('data-tab');
-      item.classList.toggle('active', tab === page || (tab === 'dashboard' && page.startsWith('dash-')));
+      item.classList.toggle('active', tab === page || (tab === 'dashboard' && page.startsWith('dash-')) || (tab === 'tasks' && page === 'card'));
     });
   }
 }
@@ -330,6 +330,20 @@ function toggleMobileSidebar(open) {
   }
 }
 
+function handleMobileTopbarBack() {
+  if (typeof window.closeMobileStatusPopover === 'function') window.closeMobileStatusPopover();
+  if (S.page === 'card') {
+    go('tasks');
+    return;
+  }
+  if (S.page === 'march-detail') {
+    go('marches');
+    return;
+  }
+  go(getDefaultPageForRole(S.user && S.user.role));
+}
+window.handleMobileTopbarBack = handleMobileTopbarBack;
+
 function renderNav() {
   var sb = document.getElementById('sidebar');
   var topbar = document.getElementById('topbar');
@@ -344,6 +358,7 @@ function renderNav() {
   // Если не авторизован — скрываем сайдбар, топбар и нижнюю мобильную навигацию
   if (!S.token) {
     document.body.classList.add('not-authenticated');
+    document.body.classList.remove('mob-subpage-active');
     if (sb) sb.style.display = 'none';
     if (topbar) topbar.style.display = 'none';
     if (mobNav) mobNav.style.setProperty('display', 'none', 'important');
@@ -376,11 +391,16 @@ function renderNav() {
     }
   }
 
+  // Контекстная кнопка «Назад» в мобильной шапке для вложенных экранов
+  document.body.classList.toggle('mob-subpage-active', S.page === 'card' || S.page === 'march-detail');
+
   // Обновляем заголовок в топбаре
   var curItem = NAV.find(function(it){ return it.id === S.page; });
   if (topbarTitle) {
     if (S.page === 'profile') {
       topbarTitle.innerHTML = '<span class="topbar-title-icon">' + ICONS.profile + '</span><span>Мой профиль</span>';
+    } else if (S.page === 'card' && S.cardId) {
+      topbarTitle.innerHTML = '<span class="topbar-title-icon">' + ICONS.tasks + '</span><span>№ ' + escHtml(String(S.cardId)) + '</span>';
     } else if (curItem) {
       topbarTitle.innerHTML = '<span class="topbar-title-icon">' + curItem.icon + '</span><span>' + escHtml(curItem.label) + '</span>';
     } else if (S.page.startsWith('dash-')) {
