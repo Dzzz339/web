@@ -14,12 +14,15 @@ function renderToast(content, type, allowHtml) {
   if (allowHtml) text.innerHTML = String(content);
   else text.textContent = String(content);
   toast.appendChild(text);
+  while (container.children.length >= 3) {
+    container.removeChild(container.firstElementChild);
+  }
   container.appendChild(toast);
   setTimeout(function() {
     toast.style.opacity = '0';
     toast.style.transform = 'translateY(10px)';
     setTimeout(function() { if (toast.parentNode) toast.parentNode.removeChild(toast); }, 320);
-  }, 3500);
+  }, 2800);
 }
 
 function showToast(msg, type) {

@@ -2501,13 +2501,18 @@ body.mobile-layout-active .mob-modal-grid-3 {
   gap: 8px !important;
 }
 
+body.mobile-layout-active .mob-modal-card:has(.mob-modal-footer),
+body.mobile-layout-active .modal-box:has(.mob-modal-footer) {
+  padding-bottom: 0 !important;
+}
+
 body.mobile-layout-active .mob-modal-footer {
   position: sticky;
   bottom: 0;
-  z-index: 4;
+  z-index: 5;
   background: #FFFFFF !important;
   border-top: 1px solid #EEF1F6 !important;
-  padding: 10px 0 max(4px, var(--safe-bottom, 0px)) !important;
+  padding: 10px 0 calc(16px + var(--safe-bottom, 0px)) !important;
   margin-top: 12px !important;
   display: flex !important;
   flex-wrap: wrap !important;

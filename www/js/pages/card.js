@@ -1122,7 +1122,7 @@ window.hydrateCardAsyncBlocks = function(taskId) {
   if (typeof refreshAttachmentsList === 'function') refreshAttachmentsList(id);
   if (typeof refreshRemarksList === 'function') refreshRemarksList(id);
   if (typeof window.loadSplitEconomicsSummary === 'function') window.loadSplitEconomicsSummary(id);
-  if (S.cardTab === 'chat' || S.taskChatDrawerOpen) {
+  if (S.cardTab === 'chat' || S.taskChatDrawerOpen || S.isOnline !== false) {
     if (typeof loadTaskChat === 'function') loadTaskChat(id);
   }
   if (S.cardTab === 'history' && window.refreshCardHistory) {
@@ -12025,8 +12025,18 @@ function loadTaskChat(taskId) {
     .then(function(res) {
       S.taskChatLoading = false;
       if (!res || !res.room) return;
+      var incomingMsgs = Array.isArray(res.messages) ? res.messages.slice() : [];
+      if ((!S.isOnline || S.outboxCount > 0) && Array.isArray(S.taskChatMessages)) {
+        S.taskChatMessages.forEach(function(pm) {
+          if (pm && pm._offlinePending && String(pm.room_id) === String(res.room.id)) {
+            if (!incomingMsgs.some(function(im) { return im.id === pm.id; })) {
+              incomingMsgs.push(pm);
+            }
+          }
+        });
+      }
       S.taskChatRoom = res.room;
-      S.taskChatMessages = res.messages || [];
+      S.taskChatMessages = incomingMsgs;
       S.taskChatMembers = res.members || [];
 
       if (S.socket && res.room.id) {

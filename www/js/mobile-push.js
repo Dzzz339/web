@@ -194,19 +194,20 @@
 
   function navigateFromNotificationData(extra) {
     if (!extra) return;
+    var navFn = typeof global.go === 'function' ? global.go : (typeof global.navigate === 'function' ? global.navigate : null);
     if (extra.taskId && typeof global.openCard === 'function') {
       global.openCard(extra.taskId);
       return;
     }
-    if ((extra.category === 'chat' || extra.route === 'chat') && typeof global.navigate === 'function') {
-      global.navigate('chat');
+    if ((extra.category === 'chat' || extra.route === 'chat') && navFn) {
+      navFn('chat');
       if (extra.roomId && typeof global.openChatRoom === 'function') {
         setTimeout(function() { global.openChatRoom(extra.roomId); }, 150);
       }
       return;
     }
-    if (typeof global.navigate === 'function') {
-      global.navigate('tasks');
+    if (navFn) {
+      navFn('tasks');
     }
   }
 

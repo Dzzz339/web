@@ -428,12 +428,17 @@ function applyOptimisticMutation(url, method, body) {
     var curUser = (typeof S !== 'undefined' && S.user) ? S.user : null;
     var cUid = curUser ? (curUser.id || curUser.username || null) : null;
     var cUname = curUser ? (curUser.fullName || curUser.full_name || curUser.username || 'Вы') : 'Вы';
+    var optText = (body && (body.text || body.message_text)) ? String(body.text || body.message_text) : '';
     var optMsg = {
       id: 'temp_msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
       room_id: cRoomId,
       sender_id: cUid,
       sender_name: cUname,
-      text: body.text ? String(body.text) : '',
+      full_name: cUname,
+      username: curUser ? (curUser.username || '') : '',
+      role: curUser ? (curUser.role || '') : '',
+      text: optText,
+      message_text: optText,
       attachments: Array.isArray(body.attachments) ? body.attachments : [],
       created_at: new Date().toISOString(),
       _offlinePending: true
@@ -467,6 +472,17 @@ function applyOptimisticMutation(url, method, body) {
           return idbSet(chatCacheKey, nextList);
         }).catch(function() {})
       );
+      if (typeof S !== 'undefined' && S.taskChatRoom && String(S.taskChatRoom.id) === String(cRoomId) && S.taskChatRoom.task_id) {
+        var taskChatKey = 'chats/task/' + S.taskChatRoom.task_id;
+        asyncUpdates.push(
+          Promise.resolve(idbGet(taskChatKey)).then(function(cached) {
+            if (cached && Array.isArray(cached.messages)) {
+              var nextCached = Object.assign({}, cached, { messages: cached.messages.concat([optMsg]) });
+              return idbSet(taskChatKey, nextCached);
+            }
+          }).catch(function() {})
+        );
+      }
     }
   }
 

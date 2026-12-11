@@ -12,7 +12,9 @@
   'use strict';
 
   // 1. Базовый адрес API для мобильного приложения
-  window.STOCKEASY_API_BASE = 'https://app.stockeasy.ru';
+  if (typeof window.STOCKEASY_API_BASE === 'undefined') {
+    window.STOCKEASY_API_BASE = 'https://app.stockeasy.ru';
+  }
 
   // 2. Перехватчик fetch для работы с удаленным бэкендом
   var originalFetch = window.fetch;
