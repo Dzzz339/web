@@ -1,4 +1,4 @@
-function showToast(msg, type) {
+function renderToast(content, type, allowHtml) {
   var container = document.getElementById('toast-container');
   if (!container) {
     container = document.createElement('div');
@@ -10,13 +10,24 @@ function showToast(msg, type) {
   var bg = type === 'error' ? '#ef4444' : type === 'warning' ? '#f59e0b' : '#10b981';
   if (type === 'info') bg = '#3b82f6';
   toast.style.cssText = 'pointer-events:auto;min-width:240px;max-width:380px;padding:12px 18px;border-radius:10px;background:' + bg + ';color:#fff;font-size:.85rem;font-weight:500;box-shadow:0 8px 24px rgba(0,0,0,0.2);display:flex;align-items:center;gap:10px;transition:all .3s ease;';
-  toast.innerHTML = '<span>' + msg + '</span>';
+  var text = document.createElement('span');
+  if (allowHtml) text.innerHTML = String(content);
+  else text.textContent = String(content);
+  toast.appendChild(text);
   container.appendChild(toast);
   setTimeout(function() {
     toast.style.opacity = '0';
     toast.style.transform = 'translateY(10px)';
     setTimeout(function() { if (toast.parentNode) toast.parentNode.removeChild(toast); }, 320);
   }, 3500);
+}
+
+function showToast(msg, type) {
+  renderToast(msg, type, false);
+}
+
+function showToastHtml(html, type) {
+  renderToast(html, type, true);
 }
 
 function openMaxMessenger(phone, directUrl) {
@@ -123,9 +134,21 @@ function highlight(text, query) {
 function pct(a, b)  { return b > 0 ? Math.round(a / b * 100) : 0; }
 function fmtN(n)    { return (n || 0).toLocaleString('ru'); }
 function fmtMoney(n) {
-  if (!n) return '—';
-  return Math.round(n).toLocaleString('ru-RU') + ' ₽';
+  if (n === null || n === undefined || n === '') return '—';
+  var num = Number(n);
+  if (isNaN(num)) return '—';
+  return Math.round(num).toLocaleString('ru-RU') + ' ₽';
 }
+function formatMoney(n) { return fmtMoney(n); }
+function formatMoneyNum(n) {
+  if (n === null || n === undefined || n === '') return '0';
+  var num = Number(n);
+  if (isNaN(num)) return '0';
+  return Math.round(num).toLocaleString('ru-RU');
+}
+window.fmtMoney = fmtMoney;
+window.formatMoney = formatMoney;
+window.formatMoneyNum = formatMoneyNum;
 function fmtMoneyShort(n) {
   if (!n) return '0 ₽';
   var abs = Math.abs(n);
@@ -219,6 +242,7 @@ function stageBadge(s) {
 
 var ID_ROLES = {
   ADMIN: 'admin',
+  DIRECTOR: 'director',
   LEADER: 'leader',
   MANAGER: 'manager',
   DESIGNER: 'designer',
@@ -330,7 +354,7 @@ function canUserEditField(user, key) {
 
   // 2. Полевые монтажники и подрядчики
   // Могут менять факт выполнения, дату завершения/выхода, статус СМР и доступы/обследование
-  if (r === 'installer' || r === 'worker' || r === 'contractor') {
+  if (r === 'installer' || r === 'worker' || r === 'contractor' || r === 'contractor_admin') {
     return ['fact', 'dataVyhoda', 'smrActualEndDate', 'statusSmr', 'obsledovanie', 'dostup', 'priemka'].includes(key);
   }
 
@@ -361,7 +385,7 @@ function canUserEditField(user, key) {
 function isWorkerRole(role) {
   if (!role) return false;
   var r = String(role).trim().toLowerCase();
-  return r === 'worker' || r === 'installer' || r === 'contractor';
+  return r === 'worker' || r === 'installer' || r === 'contractor' || r === 'contractor_admin';
 }
 
 function hasUserRole(user) {
@@ -485,14 +509,29 @@ function getTaskFinance(t) {
   var ports = fact > 0 ? fact : inOrder;
   
   var realKm = (t.realDistanceKm != null && t.realDistanceKm > 0) ? Number(t.realDistanceKm) : ((t.real_distance_km != null && t.real_distance_km > 0) ? Number(t.real_distance_km) : null);
-  var rawTransport = Number(t.distanceKm || t.distance_km) || 0;
-  var rate = Number(t.kmRate || t.km_rate) || 70;
+
+  // Явные финансовые источники компенсации дороги / удаленности в рублях
+  var explicitTransport = (t.transportCost != null && t.transportCost !== '') ? Number(t.transportCost) :
+    ((t.transport_cost != null && t.transport_cost !== '') ? Number(t.transport_cost) :
+    ((t.transportAmount != null && t.transportAmount !== '') ? Number(t.transportAmount) :
+    ((t.transport_amount != null && t.transport_amount !== '') ? Number(t.transport_amount) :
+    ((t.distanceCost != null && t.distanceCost !== '') ? Number(t.distanceCost) :
+    ((t.distance_cost != null && t.distance_cost !== '') ? Number(t.distance_cost) : null)))));
+
+  var rawTransport = Number(t.distanceKm != null ? t.distanceKm : t.distance_km) || 0;
   
-  // Определяем реальную сумму компенсации дороги в рублях:
-  var transport = rawTransport;
-  // Если значение rawTransport ошибочно совпадает с расстоянием (например 180 км и 180 руб), рассчитываем реальную сумму компенсации
-  if (realKm && (transport === realKm || transport <= 1000) && realKm <= 1000) {
-    transport = realKm * 2 * rate;
+  // Определяем сумму компенсации дороги в рублях:
+  // Физическое расстояние в километрах (realKm) не является стоимостью и не должно само по себе увеличивать сумму.
+  var transport = 0;
+  if (explicitTransport != null && !isNaN(explicitTransport)) {
+    transport = Math.max(0, explicitTransport);
+  } else if (rawTransport > 0) {
+    // Если rawTransport численно совпадает с расстоянием в км (realKm), это километраж, а не сумма в рублях
+    if (realKm != null && rawTransport === realKm) {
+      transport = 0;
+    } else {
+      transport = rawTransport;
+    }
   }
   
   var extras = Number(t.extras) || 0;
@@ -571,6 +610,20 @@ function getTaskContractorFinance(t) {
   }
 
   // 2. Если есть назначенные субподряды с зафиксированной стоимостью (task_subcontracts)
+  var subTotalAgg = Number(t.subcontractsTotalPrice || t.subcontracts_total_price) || 0;
+  if (subTotalAgg > 0) {
+    total = subTotalAgg;
+    work = total;
+    var count = ports || 1;
+    unitPrice = count > 0 ? Math.round(work / count) : work;
+    return {
+      unitPrice: unitPrice,
+      work: work,
+      transport: transport,
+      total: total,
+      isPaid: (String(t.oplata || '')).toLowerCase().includes('оплач')
+    };
+  }
   if (t.subcontracts && Array.isArray(t.subcontracts) && t.subcontracts.length > 0) {
     t.subcontracts.forEach(function(s) {
       total += Number(s.price_agreed || 0);
@@ -824,7 +877,7 @@ function showModal(title, fields, onSave) {
   modal.innerHTML =
     '<div style="background:#fff;border-radius:14px;padding:1.5rem;width:100%;max-width:480px;box-shadow:0 12px 48px rgba(0,0,0,.22);max-height:90vh;overflow-y:auto">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1.25rem">' +
-        '<div style="font-weight:700;font-size:1.05rem">' + title + '</div>' +
+        '<div id="_mtitle" style="font-weight:700;font-size:1.05rem">' + title + '</div>' +
         '<button onclick="document.getElementById(\'_mmodal\').remove()" style="background:none;border:none;font-size:1.4rem;cursor:pointer;color:var(--text-3);line-height:1;padding:0 4px">×</button>' +
       '</div>' +
       rows +
@@ -1162,5 +1215,101 @@ function fixMojibake(str) {
   return str;
 }
 window.fixMojibake = fixMojibake;
+
+// Добавление токена авторизации к локальным URL для iframe, прямой загрузки или window.open
+function withAuthToken(url) {
+  if (!url || typeof url !== 'string') return url || '';
+  var apiBase = (typeof window !== 'undefined' && window.STOCKEASY_API_BASE) ? String(window.STOCKEASY_API_BASE).replace(/\/+$/, '') : '';
+  if (apiBase && (url.startsWith('/api') || url.startsWith('/uploads'))) {
+    url = apiBase + url;
+  }
+  var token = (window.S && window.S.token) || localStorage.getItem('token') || '';
+  if (!token) return url;
+
+  // Не добавляем токен к сторонним внешним доменам (Yandex, Mail, Google и т.д.)
+  if (/^https?:\/\//i.test(url)) {
+    try {
+      var parsed = new URL(url, window.location.origin);
+      var apiOrigin = '';
+      if (apiBase) {
+        try { apiOrigin = new URL(apiBase).origin; } catch (e2) {}
+      }
+      if (parsed.origin !== window.location.origin && (!apiOrigin || parsed.origin !== apiOrigin)) {
+        return url;
+      }
+    } catch (e) {
+      return url;
+    }
+  }
+
+  // Не трогаем blob: и data: ссылки
+  if (/^(blob|data):/i.test(url)) {
+    return url;
+  }
+
+  // Отделяем хэш (#page=3 и т.д.)
+  var hashIdx = url.indexOf('#');
+  var baseAndQuery = hashIdx !== -1 ? url.slice(0, hashIdx) : url;
+  var hash = hashIdx !== -1 ? url.slice(hashIdx) : '';
+
+  // Если токен уже есть, не дублируем
+  if (/[?&]token=/.test(baseAndQuery)) {
+    return url;
+  }
+
+  var sep = baseAndQuery.indexOf('?') === -1 ? '?' : '&';
+  return baseAndQuery + sep + 'token=' + encodeURIComponent(token) + hash;
+}
+window.withAuthToken = withAuthToken;
+
+// Авторизованное скачивание файла через fetch (Blob) с корректным именем из Content-Disposition
+function downloadAuthFile(url, defaultFilename) {
+  if (!url) return;
+  var authUrl = withAuthToken(url);
+  var token = (window.S && window.S.token) || localStorage.getItem('token') || '';
+
+  if (typeof showToast === 'function') {
+    showToast('Скачивание файла...', 'info');
+  }
+
+  fetch(authUrl, {
+    headers: token ? { 'Authorization': 'Bearer ' + token } : {}
+  })
+    .then(function(res) {
+      if (!res.ok) {
+        return res.json().catch(function(){ return { error: 'Статус сервера ' + res.status }; }).then(function(err){
+          throw new Error(err.error || ('Ошибка загрузки файла (' + res.status + ')'));
+        });
+      }
+      var disposition = res.headers.get('Content-Disposition') || '';
+      var filename = defaultFilename || 'document';
+      var matchUtf8 = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+      if (matchUtf8 && matchUtf8[1]) {
+        try { filename = decodeURIComponent(matchUtf8[1]); } catch(e) {}
+      } else {
+        var matchAscii = disposition.match(/filename="?([^";]+)"?/i);
+        if (matchAscii && matchAscii[1]) {
+          filename = matchAscii[1];
+        }
+      }
+      return res.blob().then(function(blob) {
+        var bUrl = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = bUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function() { URL.revokeObjectURL(bUrl); }, 15000);
+        if (typeof showToast === 'function') {
+          showToast('Файл успешно скачан: ' + filename, 'success');
+        }
+      });
+    })
+    .catch(function(err) {
+      alert('Ошибка скачивания файла: ' + err.message);
+    });
+}
+window.downloadAuthFile = downloadAuthFile;
 
 // ─── Функции маршрутов ────────────────────────────────────────────────────────

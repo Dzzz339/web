@@ -213,12 +213,17 @@ function renderSpecialistRowHtml(s) {
     ? `<div style="font-size:.7rem; color:var(--text-3); margin-top:2px">Осн: ${escHtml(s.acting_basis)}</div>`
     : '';
 
+  var lkBadge = s.user_username
+    ? `<span class="badge b-green" style="font-size:.68rem" title="Есть учётная запись ЛК">🔑 ЛК: ${escHtml(s.user_username)}</span>`
+    : '<span class="badge b-gray" style="font-size:.68rem" title="Нет учётной записи ЛК">⚪ Нет ЛК</span>';
+
   return `
     <tr id="spec_row_${s.id}" data-spec-id="${s.id}" style="border-bottom: 1px solid var(--border); transition: background .2s">
       <td style="padding: 10px 12px; font-weight:600">
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
           <span>${escHtml(s.full_name)}</span>
           ${empBadge}
+          ${lkBadge}
         </div>
         <div style="font-size:.73rem; color:var(--text-3); font-weight:normal; margin-top:2px">
           ${escHtml(s.position || 'Монтажник СКС')}
@@ -227,8 +232,8 @@ function renderSpecialistRowHtml(s) {
         ${autoDisplay}
       </td>
       <td style="padding: 10px 12px">
-        <div style="font-weight:600; font-size:.82rem">${escHtml(s.organization || 'ООО "Ультима"')}</div>
-        ${s.contractor_name ? '<div style="font-size:.72rem; color:var(--text-3)">' + escHtml(s.contractor_name) + '</div>' : ''}
+        <div style="font-weight:600; font-size:.82rem">${escHtml(s.contractor_name || s.organization || 'Не привязан к организации')}</div>
+        ${s.contractor_name && s.organization && s.organization !== s.contractor_name ? '<div style="font-size:.72rem; color:var(--text-3)">' + escHtml(s.organization) + '</div>' : ''}
       </td>
       <td style="padding: 10px 12px; white-space:nowrap; font-size:.85rem">
         ${s.phone ? `<a href="tel:${escHtml(s.phone)}" style="color:var(--text); text-decoration:none">📞 ${escHtml(s.phone)}</a>` : '<span style="color:var(--text-3)">—</span>'}
@@ -743,8 +748,8 @@ function openAddPoaModal() {
         S.powersOfAttorney = poas;
         renderTeamActiveTabContent();
         if (res && res.id) {
-          if (typeof showToast === 'function') {
-            showToast('✓ Доверенность № ' + (res.number || '') + ' создана! <a href="javascript:void(0)" onclick="openPoaInEditor(' + res.id + ')" style="color:#fff;text-decoration:underline;font-weight:700;margin-left:8px">Открыть в Редакторе М-2 →</a>', 'success', 8000);
+          if (typeof showToastHtml === 'function') {
+            showToastHtml('✓ Доверенность № ' + escHtml(res.number || '') + ' создана! <a href="javascript:void(0)" onclick="openPoaInEditor(' + (Number(res.id) || 0) + ')" style="color:#fff;text-decoration:underline;font-weight:700;margin-left:8px">Открыть в Редакторе М-2 →</a>', 'success');
           }
         }
       });
@@ -825,6 +830,7 @@ function renderUsersView(container) {
         </td>
         <td style="padding: 10px 12px">
           <div style="font-weight:600">${escHtml(u.full_name || '—')}</div>
+          ${u.specialist_id ? `<span class="badge b-blue" style="font-size:.68rem;padding:1px 5px;margin-top:2px;display:inline-block">Специалист #${u.specialist_id}</span>` : ''}
           ${passInfo}
         </td>
         <td style="padding: 10px 12px">${escHtml(u.phone || '—')}</td>
@@ -850,13 +856,17 @@ function renderUsersView(container) {
         <input id="nu_full" type="text" placeholder="ФИО (как в паспорте)">
         <input id="nu_phone" type="text" placeholder="Телефон для связи">
         <input id="nu_email" type="email" placeholder="Email для писем">
-        <select id="nu_role">
+        <select class="select" id="nu_role">
           ${STOCK_ROLE_LIST.map(function(r) { return '<option value="' + r.code + '">' + r.icon + ' ' + r.name + ' (' + r.description + ')</option>'; }).join('')}
         </select>
         <input id="nu_regions" type="text" placeholder="Закрепленные регионы (для Менеджера)">
-        <select id="nu_contractor">
+        <select class="select" id="nu_contractor">
           <option value="">— Без контрагента (Штатный) —</option>
           ${(S.contractors || []).map(function(c) { return '<option value="' + c.id + '">' + escHtml(c.name_short) + '</option>'; }).join('')}
+        </select>
+        <select class="select" id="nu_specialist">
+          <option value="">— Привязать специалиста (монтажника) —</option>
+          ${(S.specialists || []).map(function(s) { return '<option value="' + s.id + '">' + escHtml(s.full_name) + (s.contractor_name ? ' (' + escHtml(s.contractor_name) + ')' : '') + '</option>'; }).join('')}
         </select>
       </div>
       <div style="text-align:right">
@@ -885,6 +895,24 @@ function renderUsersView(container) {
       </table>
     </div>
   `;
+
+  var specSelect = document.getElementById('nu_specialist');
+  if (specSelect) {
+    specSelect.addEventListener('change', function() {
+      var sId = this.value;
+      if (!sId) return;
+      var s = (S.specialists || []).find(function(x) { return String(x.id) === String(sId); });
+      if (!s) return;
+      var fnInp = document.getElementById('nu_full');
+      var phInp = document.getElementById('nu_phone');
+      var roleSel = document.getElementById('nu_role');
+      var contSel = document.getElementById('nu_contractor');
+      if (fnInp && s.full_name) fnInp.value = s.full_name;
+      if (phInp && s.phone) phInp.value = s.phone;
+      if (roleSel) roleSel.value = 'installer';
+      if (contSel && s.contractor_id) contSel.value = String(s.contractor_id);
+    });
+  }
 }
 
 function toggleUserForm(open) {
@@ -907,6 +935,9 @@ function editUser(id) {
     { key: 'email',    label: 'Email для писем', value: user.email || '' },
     { key: 'role',     label: 'Роль в системе (8 ролей)', type: 'select', value: user.role || 'installer', options:
         STOCK_ROLE_LIST.map(function(r) { return { value: r.code, label: r.icon + ' ' + r.name + ' — ' + r.description }; })
+    },
+    { key: 'specialistId', label: 'Связанный специалист (из базы людей)', type: 'select', value: user.specialist_id || '', options:
+        [{ value: '', label: '— Без привязки к специалисту —' }].concat((S.specialists || []).map(function(s) { return { value: s.id, label: s.full_name + (s.contractor_name ? ' (' + s.contractor_name + ')' : '') }; }))
     },
     { key: 'assignedRegions', label: 'Закрепленные регионы (для Менеджера)', value: user.assigned_regions || '', placeholder: 'Москва, Тюмень, Санкт-Петербург' },
     { key: 'contractorId', label: 'Привязка к контрагенту', type: 'select', value: user.contractor_id || '', options:
@@ -942,7 +973,8 @@ function addUser() {
     email:    document.getElementById('nu_email').value.trim(),
     role:     document.getElementById('nu_role').value,
     assignedRegions: document.getElementById('nu_regions') ? document.getElementById('nu_regions').value.trim() : null,
-    contractorId: document.getElementById('nu_contractor').value || null
+    contractorId: document.getElementById('nu_contractor').value || null,
+    specialistId: document.getElementById('nu_specialist') ? (document.getElementById('nu_specialist').value || null) : null
   };
   if(!data.username || !data.password) return alert('Заполните логин и пароль');
 

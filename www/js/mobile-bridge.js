@@ -29,6 +29,20 @@
     return originalFetch(resource, init);
   };
 
+  // 2.1 Перехватчик window.open для относительных /api и /uploads в Capacitor
+  if (typeof window.open === 'function') {
+    var originalWindowOpen = window.open.bind(window);
+    window.open = function(url, target, features) {
+      if (typeof url === 'string' && (url.startsWith('/api') || url.startsWith('/uploads'))) {
+        url = window.STOCKEASY_API_BASE + url;
+        if (typeof window.withAuthToken === 'function') {
+          url = window.withAuthToken(url);
+        }
+      }
+      return originalWindowOpen(url, target, features);
+    };
+  }
+
   // 3. Надежный перехват Socket.IO: подключаемся к https://app.stockeasy.ru вместо localhost
   var _realIo = window.io;
   function wrapIo(fn) {
@@ -167,6 +181,43 @@
           var sheet = sheets[sheets.length - 1];
           var sheetClose = sheet.querySelector('.mobile-sheet-close');
           if (sheetClose) sheetClose.click();
+          return;
+        }
+
+        var schemeModal = document.getElementById('_scheme_editor_modal');
+        if (schemeModal) {
+          var schemeClose = document.getElementById('_scheme_close_btn');
+          if (schemeClose) schemeClose.click();
+          else schemeModal.remove();
+          return;
+        }
+
+        var cardSectionModal = document.getElementById('_card_section_modal');
+        if (cardSectionModal) {
+          if (typeof window.closeCardSectionModal === 'function') window.closeCardSectionModal();
+          else cardSectionModal.remove();
+          return;
+        }
+
+        var docModal = document.getElementById('_doc_editor_modal');
+        if (docModal) {
+          var docClose = docModal.querySelector('button[onclick*="_doc_editor_modal"], .modal-close-btn');
+          if (docClose) docClose.click();
+          else docModal.remove();
+          return;
+        }
+
+        var ncoModal = document.getElementById('new_customer_org_modal');
+        if (ncoModal) {
+          var ncoClose = document.getElementById('nco_btn_close');
+          if (ncoClose) ncoClose.click();
+          else ncoModal.remove();
+          return;
+        }
+
+        var wizModal = document.getElementById('_subcontract_wizard_modal');
+        if (wizModal) {
+          wizModal.remove();
           return;
         }
 

@@ -73,8 +73,10 @@ function removeTaskFilter(key) {
 
 function setTaskAppMode(mode) {
   S.taskAppMode = mode;
+  S.tasksStatsExpanded = true; // всегда раскрываем панель при переключении режима
   renderApp();
 }
+window.setTaskAppMode = setTaskAppMode;
 
 function setTaskDistanceFilter(val) {
   S.taskDistanceFilter = val;
@@ -534,7 +536,7 @@ window._rejectTaskForRoadCorrection = function(taskId) {
   });
 };
 
-// ─── ЭКСПРЕСС-ПЕРЕНОС СРОКА / ДЕДЛАЙНА ────────────────────────────────────────
+// ─── ЭКСПРЕСС-ПЕРЕНОС СРОКА / ДЕДЛАЙНА (EXT-2) ───────────────────────────────
 window.openQuickDeadlinePostponeModal = function(taskId) {
   var old = document.getElementById('_quick_postpone_modal');
   if (old) old.remove();
@@ -543,6 +545,7 @@ window.openQuickDeadlinePostponeModal = function(taskId) {
   if (!t) return;
 
   var curDl = t.deadline ? safeDateIso(t.deadline) : '';
+  var curCustStatus = (t.rawData && t.rawData.rescheduleStatus) || 'pending';
 
   var m = document.createElement('div');
   m.id = '_quick_postpone_modal';
@@ -563,7 +566,15 @@ window.openQuickDeadlinePostponeModal = function(taskId) {
           '<input type="date" id="_qpostpone_date" value="' + curDl + '" style="width:100%;padding:7px 10px;font-size:.95rem;font-weight:600">' +
         '</div>' +
         '<div style="margin-bottom:14px">' +
-          '<label class="t3" style="display:block;font-size:.75rem;font-weight:700;margin-bottom:4px">Причина переноса / статус согласования:</label>' +
+          '<label class="t3" style="display:block;font-size:.75rem;font-weight:700;margin-bottom:4px">Статус согласования Заказчиком:</label>' +
+          '<select class="select" id="_qpostpone_customer_status" style="width:100%">' +
+            '<option value="pending"' + (curCustStatus === 'pending' ? ' selected' : '') + '>⏳ Ожидает согласования Заказчиком (На согласовании)</option>' +
+            '<option value="approved"' + (curCustStatus === 'approved' ? ' selected' : '') + '>✓ Перенос принят Заказчиком (Принято Заказчиком)</option>' +
+            '<option value="rejected"' + (curCustStatus === 'rejected' ? ' selected' : '') + '>✕ Перенос отклонён Заказчиком (Не принято)</option>' +
+          '</select>' +
+        '</div>' +
+        '<div style="margin-bottom:14px">' +
+          '<label class="t3" style="display:block;font-size:.75rem;font-weight:700;margin-bottom:4px">Причина переноса / сообщение для Портала:</label>' +
           '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px">' +
             '<button type="button" class="btn btn-xs btn-ghost" onclick="document.getElementById(\'_qpostpone_reason\').value=this.textContent" style="font-size:.7rem">Ожидание доступа на объект</button>' +
             '<button type="button" class="btn btn-xs btn-ghost" onclick="document.getElementById(\'_qpostpone_reason\').value=this.textContent" style="font-size:.7rem">Задержка поставки ТМЦ</button>' +
@@ -585,47 +596,38 @@ window.openQuickDeadlinePostponeModal = function(taskId) {
 window.saveQuickDeadlinePostpone = function(taskId) {
   var newDate = document.getElementById('_qpostpone_date').value;
   var reason = (document.getElementById('_qpostpone_reason').value || '').trim();
+  var custStatus = (document.getElementById('_qpostpone_customer_status') && document.getElementById('_qpostpone_customer_status').value) || 'pending';
   if (!newDate) { alert('Укажите новую дату дедлайна'); return; }
 
   var t = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); });
   if (!t) return;
 
-  var now = new Date().toLocaleString('ru');
-  var author = S.user ? (S.user.full_name || S.user.username) : 'Система';
-  var hist = t._history || t.history || [];
-  hist.push({
-    date: now,
-    author: author,
-    field: 'Срок окончания работ',
-    old: t.deadline || '—',
-    new: newDate + (reason ? (' (' + reason + ')') : '')
-  });
-
-  api('/tasks/' + encodeURIComponent(taskId), {
-    method: 'PUT',
+  api('/tasks/' + encodeURIComponent(taskId) + '/reschedule', {
+    method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      deadline: newDate,
-      overdueReason: reason || t.overdueReason,
-      _history: hist
+      new_deadline: newDate,
+      reason: reason,
+      customer_status: custStatus
     })
   }).then(function(res) {
     t.deadline = newDate;
     if (reason) t.overdueReason = reason;
-    t._history = hist;
+    t.rawData = t.rawData || {};
+    t.rawData.rescheduleStatus = custStatus;
     if (res && res.task) {
       Object.assign(t, res.task);
     }
     var m = document.getElementById('_quick_postpone_modal');
     if (m) m.remove();
     renderApp();
-    if (typeof showToast === 'function') showToast('✓ Новый дедлайн сохранён: ' + newDate.split('-').reverse().join('.'), 'success');
+    if (typeof showToast === 'function') showToast('✓ Перенос дедлайна сохранён: ' + newDate.split('-').reverse().join('.'), 'success');
   }).catch(function(err) {
     alert('Ошибка переноса срока: ' + err.message);
   });
 };
 
-// ─── БЫСТРЫЙ ВХОДНОЙ КОНТРОЛЬ («ПРИНЯТЬ») ────────────────────────────────────
+// ─── БЫСТРЫЙ ВХОДНОЙ КОНТРОЛЬ («ПРИНЯТЬ» И «ОТКЛОНИТЬ НА ДОРАБОТКУ») ─────────
 window.quickAcceptTask = function(taskId) {
   var t = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); });
   if (!t) return;
@@ -652,23 +654,537 @@ window.quickAcceptTask = function(taskId) {
   });
 };
 
+window.quickRejectTask = function(taskId) {
+  var t = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); });
+  if (!t) return;
+  var reason = prompt('Укажите причину отклонения заявки ' + taskId + ' на доработку:', (t.rawData && t.rawData.rejectReason) || t.overdueReason || '');
+  if (reason === null) return;
+  reason = reason.trim() || 'Отклонено на доработку';
+
+  api('/tasks/' + encodeURIComponent(taskId) + '/decline', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason: reason })
+  }).then(function(res) {
+    t.assignmentStatus = 'declined';
+    t.assignment_status = 'declined';
+    t.status = 'cancelled';
+    t.overdueReason = reason;
+    t.rawData = t.rawData || {};
+    t.rawData.rejectReason = reason;
+    if (res && res.task) {
+      Object.assign(t, res.task);
+    }
+    renderApp();
+    if (typeof showToast === 'function') showToast('✕ Заявка ' + taskId + ' отклонена на доработку', 'warning');
+  }).catch(function(err) {
+    alert('Ошибка отклонения заявки: ' + err.message);
+  });
+};
+
+// ─── СИНХРОНИЗАЦИЯ ДАННЫХ С СЕРВЕРОМ БЕЗ ВЫХОДА/ВХОДА (EXT-2) ─────────────────
+window.syncTasksFromServer = function(isManual) {
+  var btn = document.getElementById('btnRefreshTasksServer');
+  if (btn && isManual) {
+    btn.disabled = true;
+    btn.textContent = '🔄 Загрузка…';
+  }
+
+  return api('/tasks').then(function(newTasks) {
+    if (Array.isArray(newTasks)) {
+      S.tasks = newTasks;
+      if (typeof idbSet === 'function') {
+        idbSet('tasks', newTasks);
+      }
+    }
+    if (S.page === 'tasks') {
+      renderApp();
+    }
+    if (btn && isManual) {
+      btn.disabled = false;
+      btn.textContent = '🔄 Обновить данные';
+      if (typeof showToast === 'function') {
+        showToast('✓ Данные заявок успешно синхронизированы с сервером', 'success');
+      }
+    }
+    return newTasks;
+  }).catch(function(err) {
+    console.warn('[syncTasksFromServer] Ошибка синхронизации:', err);
+    if (btn && isManual) {
+      btn.disabled = false;
+      btn.textContent = '🔄 Обновить данные';
+      alert('Ошибка обновления данных с сервера: ' + err.message);
+    }
+  });
+};
+
+if (!window._tasksAutoSyncInterval) {
+  window._tasksAutoSyncInterval = setInterval(function() {
+    if (S.page !== 'tasks') return;
+    if (document.querySelector('.modal-overlay') || document.querySelector('#_quick_postpone_modal') || document.querySelector('#_add_settlement_modal')) {
+      return;
+    }
+    var activeEl = document.activeElement;
+    if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.tagName === 'SELECT')) {
+      return;
+    }
+    if (typeof window.syncTasksFromServer === 'function') {
+      window.syncTasksFromServer(false);
+    }
+  }, 30000);
+}
+
+// ─── ГРУППОВЫЕ ДЕЙСТВИЯ НАД ТАБЛИЦЕЙ ЗАЯВОК (EXT-2) ─────────────────────────
+window.updateTasksBatchBar = function() {
+  var bar = document.getElementById('tasksBatchActionBar');
+  var countEl = document.getElementById('tasksSelectedCount');
+  var count = S.selectedTasks ? S.selectedTasks.size : 0;
+  if (countEl) countEl.textContent = count;
+  if (bar) {
+    bar.style.display = count > 0 ? 'flex' : 'none';
+  }
+  var allChk = document.getElementById('selectAllTasksListChk');
+  if (allChk) {
+    var rowChks = document.querySelectorAll('.task-list-chk');
+    if (rowChks.length === 0) {
+      allChk.checked = false;
+      allChk.indeterminate = false;
+    } else {
+      var allChecked = true;
+      var anyChecked = false;
+      rowChks.forEach(function(c) {
+        if (c.checked) anyChecked = true;
+        else allChecked = false;
+      });
+      allChk.checked = allChecked && anyChecked;
+      allChk.indeterminate = anyChecked && !allChecked;
+    }
+  }
+};
+
+window.bindTasksEvents = function() {
+  var btnSync = document.getElementById('btnRefreshTasksServer');
+  if (btnSync && !btnSync._bound) {
+    btnSync._bound = true;
+    btnSync.addEventListener('click', function() {
+      if (typeof window.syncTasksFromServer === 'function') {
+        window.syncTasksFromServer(true);
+      }
+    });
+  }
+
+  var allChk = document.getElementById('selectAllTasksListChk');
+  if (allChk && !allChk._bound) {
+    allChk._bound = true;
+    allChk.addEventListener('change', function() {
+      var isChecked = this.checked;
+      var rowChks = document.querySelectorAll('.task-list-chk');
+      S.selectedTasks = S.selectedTasks || new Set();
+      rowChks.forEach(function(c) {
+        c.checked = isChecked;
+        var tid = c.getAttribute('data-task-id');
+        if (tid) {
+          if (isChecked) S.selectedTasks.add(String(tid));
+          else S.selectedTasks.delete(String(tid));
+        }
+      });
+      window.updateTasksBatchBar();
+    });
+  }
+
+  var rowChks = document.querySelectorAll('.task-list-chk');
+  rowChks.forEach(function(c) {
+    if (!c._bound) {
+      c._bound = true;
+      c.addEventListener('change', function() {
+        var tid = this.getAttribute('data-task-id');
+        S.selectedTasks = S.selectedTasks || new Set();
+        if (this.checked) {
+          if (tid) S.selectedTasks.add(String(tid));
+        } else {
+          if (tid) S.selectedTasks.delete(String(tid));
+        }
+        window.updateTasksBatchBar();
+      });
+    }
+  });
+
+  var btnDeselect = document.getElementById('btnTasksBatchDeselectAll');
+  if (btnDeselect && !btnDeselect._bound) {
+    btnDeselect._bound = true;
+    btnDeselect.addEventListener('click', function() {
+      if (S.selectedTasks) S.selectedTasks.clear();
+      document.querySelectorAll('.task-list-chk').forEach(function(c){ c.checked = false; });
+      window.updateTasksBatchBar();
+    });
+  }
+
+  var btnApplyStatus = document.getElementById('btnTasksBatchApplyStatus');
+  if (btnApplyStatus && !btnApplyStatus._bound) {
+    btnApplyStatus._bound = true;
+    btnApplyStatus.addEventListener('click', function() {
+      if (!S.selectedTasks || S.selectedTasks.size === 0) {
+        alert('Выберите хотя бы одну заявку');
+        return;
+      }
+      var sel = document.getElementById('tasksBatchStatusSelect');
+      var stVal = sel ? sel.value : '';
+      if (!stVal) {
+        alert('Выберите статус для применения');
+        return;
+      }
+      var ids = Array.from(S.selectedTasks);
+      btnApplyStatus.disabled = true;
+      api('/tasks/batch-action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          task_ids: ids,
+          action: 'set_status',
+          status: stVal
+        })
+      }).then(function(res) {
+        btnApplyStatus.disabled = false;
+        if (res && res.tasks && Array.isArray(res.tasks)) {
+          res.tasks.forEach(function(upd) {
+            var local = (S.tasks || []).find(function(x){ return String(x.id) === String(upd.id); });
+            if (local) Object.assign(local, upd);
+          });
+        }
+        if (typeof showToast === 'function') {
+          showToast('✓ Статус успешно обновлен для ' + (res.updated_count || ids.length) + ' заявок', 'success');
+        }
+        renderApp();
+      }).catch(function(err) {
+        btnApplyStatus.disabled = false;
+        alert('Ошибка групповой смены статуса: ' + err.message);
+      });
+    });
+  }
+
+  var btnBatchAccept = document.getElementById('btnTasksBatchAccept');
+  if (btnBatchAccept && !btnBatchAccept._bound) {
+    btnBatchAccept._bound = true;
+    btnBatchAccept.addEventListener('click', async function() {
+      if (!S.selectedTasks || S.selectedTasks.size === 0) {
+        alert('Выберите хотя бы одну заявку');
+        return;
+      }
+      var ids = Array.from(S.selectedTasks);
+      if (!await confirmAction('Принять в работу выбранные заявки (' + ids.length + ' шт.)?')) return;
+      btnBatchAccept.disabled = true;
+      api('/tasks/batch-action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          task_ids: ids,
+          action: 'accept'
+        })
+      }).then(function(res) {
+        btnBatchAccept.disabled = false;
+        if (res && res.tasks && Array.isArray(res.tasks)) {
+          res.tasks.forEach(function(upd) {
+            var local = (S.tasks || []).find(function(x){ return String(x.id) === String(upd.id); });
+            if (local) Object.assign(local, upd);
+          });
+        }
+        if (typeof showToast === 'function') {
+          showToast('✓ Принято в работу ' + (res.updated_count || ids.length) + ' заявок', 'success');
+        }
+        renderApp();
+      }).catch(function(err) {
+        btnBatchAccept.disabled = false;
+        alert('Ошибка группового принятия заявок: ' + err.message);
+      });
+    });
+  }
+
+  var btnBatchReject = document.getElementById('btnTasksBatchReject');
+  if (btnBatchReject && !btnBatchReject._bound) {
+    btnBatchReject._bound = true;
+    btnBatchReject.addEventListener('click', function() {
+      if (!S.selectedTasks || S.selectedTasks.size === 0) {
+        alert('Выберите хотя бы одну заявку');
+        return;
+      }
+      var ids = Array.from(S.selectedTasks);
+      var reason = prompt('Укажите причину отклонения на доработку для выбранных заявок (' + ids.length + ' шт.):', 'Отклонено на доработку');
+      if (reason === null) return;
+      reason = reason.trim() || 'Отклонено на доработку';
+
+      btnBatchReject.disabled = true;
+      api('/tasks/batch-action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          task_ids: ids,
+          action: 'reject',
+          reason: reason
+        })
+      }).then(function(res) {
+        btnBatchReject.disabled = false;
+        if (res && res.tasks && Array.isArray(res.tasks)) {
+          res.tasks.forEach(function(upd) {
+            var local = (S.tasks || []).find(function(x){ return String(x.id) === String(upd.id); });
+            if (local) Object.assign(local, upd);
+          });
+        }
+        if (typeof showToast === 'function') {
+          showToast('✕ Отклонено на доработку ' + (res.updated_count || ids.length) + ' заявок', 'warning');
+        }
+        renderApp();
+      }).catch(function(err) {
+        btnBatchReject.disabled = false;
+        alert('Ошибка группового отклонения: ' + err.message);
+      });
+    });
+  }
+
+  var btnApplyContr = document.getElementById('btnTasksBatchApplyContractor');
+  if (btnApplyContr && !btnApplyContr._bound) {
+    btnApplyContr._bound = true;
+    btnApplyContr.addEventListener('click', function() {
+      if (!S.selectedTasks || S.selectedTasks.size === 0) {
+        alert('Выберите хотя бы одну заявку');
+        return;
+      }
+      var sel = document.getElementById('tasksBatchContractorSelect');
+      var cName = sel ? sel.value : '';
+      if (!cName) {
+        alert('Выберите подрядчика из списка');
+        return;
+      }
+      var contrObj = (S.contractors || []).find(function(c){ return (c.name_short || c.name || '') === cName; });
+      var cId = contrObj ? contrObj.id : null;
+      var ids = Array.from(S.selectedTasks);
+
+      btnApplyContr.disabled = true;
+      api('/tasks/batch-action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          task_ids: ids,
+          action: 'assign_contractor',
+          contractor_name: cName,
+          contractor_id: cId
+        })
+      }).then(function(res) {
+        btnApplyContr.disabled = false;
+        if (res && res.tasks && Array.isArray(res.tasks)) {
+          res.tasks.forEach(function(upd) {
+            var local = (S.tasks || []).find(function(x){ return String(x.id) === String(upd.id); });
+            if (local) Object.assign(local, upd);
+          });
+        }
+        if (typeof showToast === 'function') {
+          showToast('✓ Подрядчик «' + cName + '» назначен на ' + (res.updated_count || ids.length) + ' заявок', 'success');
+        }
+        renderApp();
+      }).catch(function(err) {
+        btnApplyContr.disabled = false;
+        alert('Ошибка назначения подрядчика: ' + err.message);
+      });
+    });
+  }
+
+  var btnClearContr = document.getElementById('btnTasksBatchClearContractor');
+  if (btnClearContr && !btnClearContr._bound) {
+    btnClearContr._bound = true;
+    btnClearContr.addEventListener('click', async function() {
+      if (!S.selectedTasks || S.selectedTasks.size === 0) {
+        alert('Выберите хотя бы одну заявку');
+        return;
+      }
+      var ids = Array.from(S.selectedTasks);
+      if (!await confirmAction('Снять подрядчика с выбранных заявок (' + ids.length + ' шт.)?')) return;
+
+      btnClearContr.disabled = true;
+      api('/tasks/batch-action', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          task_ids: ids,
+          action: 'clear_contractor'
+        })
+      }).then(function(res) {
+        btnClearContr.disabled = false;
+        if (res && res.tasks && Array.isArray(res.tasks)) {
+          res.tasks.forEach(function(upd) {
+            var local = (S.tasks || []).find(function(x){ return String(x.id) === String(upd.id); });
+            if (local) Object.assign(local, upd);
+          });
+        }
+        if (typeof showToast === 'function') {
+          showToast('✓ Подрядчик снят с ' + (res.updated_count || ids.length) + ' заявок', 'warning');
+        }
+        renderApp();
+      }).catch(function(err) {
+        btnClearContr.disabled = false;
+        alert('Ошибка снятия подрядчика: ' + err.message);
+      });
+    });
+  }
+
+  var subSmrBtns = document.querySelectorAll('[data-sub-action="open-smr"]');
+  subSmrBtns.forEach(function(btn) {
+    if (!btn._bound) {
+      btn._bound = true;
+      btn.addEventListener('click', function() {
+        var taskId = this.getAttribute('data-task-id');
+        if (taskId) {
+          S.cardTab = 'items';
+          if (typeof openCard === 'function') {
+            openCard(taskId);
+          } else if (typeof window.openCard === 'function') {
+            window.openCard(taskId);
+          }
+        }
+      });
+    }
+  });
+
+  var subWizBtns = document.querySelectorAll('[data-sub-action="open-wizard"]');
+  subWizBtns.forEach(function(btn) {
+    if (!btn._bound) {
+      btn._bound = true;
+      btn.addEventListener('click', function() {
+        var taskId = this.getAttribute('data-task-id');
+        if (taskId) {
+          if (typeof window.openSubcontractWizardModal === 'function') {
+            window.openSubcontractWizardModal(taskId);
+          } else {
+            S.cardTab = 'items';
+            if (typeof openCard === 'function') {
+              openCard(taskId);
+            } else if (typeof window.openCard === 'function') {
+              window.openCard(taskId);
+            }
+          }
+        }
+      });
+    }
+  });
+};
+
+
+function computeTaskDynamicIdStatus(t) {
+  var isDone = (t.status === 'done' || t.stage === 'done' || t.macro_status === 'accepted' || t.status_id === 'accepted' || t.status_id === 'done');
+  if (isDone) {
+    return { code: 'done', label: '✓ Согласована в ЕИС', badgeClass: 'b-green' };
+  }
+  var isReview = (t.status_id === 'review' || t.supplier_id_uploaded || (t.rawData && (t.rawData['загружено на портал'] || '').toString().trim().toLowerCase() === 'да'));
+  if (isReview) {
+    return { code: 'review', label: 'На проверке Заказчика', badgeClass: 'b-blue' };
+  }
+  var hasCablesOrSchema = (Number(t.fact) > 0 || (t.tech_link && t.tech_link.length > 3) || t.id_link);
+  if (hasCablesOrSchema) {
+    return { code: 'ready', label: 'Готова к сборке', badgeClass: 'b-orange' };
+  }
+  var smrDone = (t.status_smr === 'done' || t.smr_actual_end_date || t.data_vyhoda);
+  if (smrDone) {
+    return { code: 'needed', label: 'СМР сданы (ждем ИД)', badgeClass: 'b-yellow' };
+  }
+  return { code: 'pending', label: 'Не начата', badgeClass: 'b-gray' };
+}
+window.computeTaskDynamicIdStatus = computeTaskDynamicIdStatus;
+
+window.toggleQuickSupplyStatus = function(taskId, nextStatus) {
+  var t = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); });
+  if (t) t.status_supply = nextStatus;
+  api('/tasks/' + encodeURIComponent(taskId), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status_supply: nextStatus })
+  }).then(function() {
+    if (typeof showToast === 'function') {
+      var label = nextStatus === 'delivered' ? '🟢 Доставлено на объект' : (nextStatus === 'shipped' ? '🟡 Отправлено в пути' : '🔴 Ожидает отгрузки');
+      showToast('✓ Статус ТМЦ обновлен: ' + label, 'success');
+    }
+    renderApp();
+  }).catch(function(err) {
+    alert('Ошибка смены статуса ТМЦ: ' + err.message);
+  });
+};
+
+window.getTaskSupplyView = function(t) {
+  if (!t) return { status: 'none', carriers: [], tracks: [], suppliers: [], tmcSum: 0, shipmentsTotal: 0, shipmentsDraft: 0, shipmentsShipped: 0, shipmentsAccepted: 0, deliveryTotal: 0, lastDate: null };
+  var sTot = Number(t.shipmentsTotal) || 0;
+  var sDraft = Number(t.shipmentsDraft) || 0;
+  var sShip = Number(t.shipmentsShipped) || 0;
+  var sAcc = Number(t.shipmentsAccepted) || 0;
+  var eff = t.effectiveSupplyStatus || (sTot > 0 ? (sAcc === sTot ? 'delivered' : (sShip > 0 || sAcc > 0 ? 'shipped' : 'pending')) : (t.status_supply || 'none'));
+  var carriers = Array.isArray(t.shipmentsCarriers) && t.shipmentsCarriers.length
+    ? t.shipmentsCarriers
+    : (t.supply_tk ? String(t.supply_tk).split(',').map(function(s){ return s.trim(); }).filter(Boolean) : []);
+  var tracks = Array.isArray(t.shipmentsTracks) && t.shipmentsTracks.length
+    ? t.shipmentsTracks
+    : (t.supply_track ? String(t.supply_track).split(',').map(function(s){ return s.trim(); }).filter(Boolean) : []);
+  var suppliers = Array.isArray(t.tmcSuppliers) && t.tmcSuppliers.length
+    ? t.tmcSuppliers
+    : (t.supplier_name ? [t.supplier_name] : []);
+  var tmcSum = Number(t.tmcRealTotal) > 0 ? Number(t.tmcRealTotal) : (Number(t.tmc) || 0);
+  return {
+    status: eff,
+    carriers: carriers,
+    tracks: tracks,
+    suppliers: suppliers,
+    tmcSum: tmcSum,
+    shipmentsTotal: sTot,
+    shipmentsDraft: sDraft,
+    shipmentsShipped: sShip,
+    shipmentsAccepted: sAcc,
+    deliveryTotal: Number(t.shipmentsDeliveryTotal) || 0,
+    lastDate: t.shipmentsLastDate || t.supply_date || null
+  };
+};
+
+window.openQuickSupplyModal = function(taskId) {
+  var t = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); }) || {};
+  var curTk = t.supply_tk || '';
+  var curTrack = t.supply_track || '';
+  var newTk = prompt('Укажите транспортную компанию (ТК):', curTk);
+  if (newTk === null) return;
+  var newTrack = prompt('Укажите трек-номер отправления:', curTrack);
+  if (newTrack === null) return;
+  t.supply_tk = newTk.trim();
+  t.supply_track = newTrack.trim();
+  api('/tasks/' + encodeURIComponent(taskId), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ supply_tk: t.supply_tk, supply_track: t.supply_track })
+  }).then(function() {
+    if (typeof showToast === 'function') showToast('✓ Логистика сохранена!', 'success');
+    renderApp();
+  }).catch(function(err) {
+    alert('Ошибка сохранения логистики: ' + err.message);
+  });
+};
+
 function pageTasks() {
+  S.selectedTasks = S.selectedTasks || new Set();
+  if (S.selectedTasks.size > 0) {
+    var existingIds = new Set((S.tasks || []).map(function(x){ return String(x.id); }));
+    Array.from(S.selectedTasks).forEach(function(id) {
+      if (!existingIds.has(String(id))) S.selectedTasks.delete(id);
+    });
+  }
   S.taskSort = S.taskSort || 'date_desc';
   function taskSortIndicator(field) {
     if (!S.taskSort || !S.taskSort.startsWith(field + '_')) return '';
     return S.taskSort.endsWith('_asc') ? ' ▲' : ' ▼';
   }
   var q=S.taskQ, st=S.taskSt, pr=S.taskPr, reg=S.taskReg, mgr=S.taskMgr, pm=S.taskPm, yr=S.taskYear, ovd=S.taskOverdue, cust=S.taskCustomer, contr=S.taskContractor, distFilter=S.taskDistanceFilter;
-  var isWorker = S.user && (S.user.role === 'worker' || S.user.role === 'installer' || S.user.role === 'contractor');
+  var isWorker = S.user && (S.user.role === 'worker' || S.user.role === 'installer' || S.user.role === 'contractor' || S.user.role === 'contractor_admin');
   var defaultModeForRole = (function() {
-    if (isWorker) return 'contractor';
+    if (isWorker) return 'subcontract';
     var r = S.user ? String(S.user.role || '').toLowerCase() : '';
     if (r === 'logistics') return 'supply';
     if (r === 'designer') return 'docs';
     if (r === 'accountant') return 'finance';
     return 'customer';
   })();
-  var appMode = isWorker ? 'contractor' : (S.taskAppMode || defaultModeForRole);
+  var appMode = isWorker ? 'subcontract' : (S.taskAppMode || defaultModeForRole);
+  if (appMode === 'contractor') appMode = 'subcontract';
   
   if (S.tasksStatsExpanded === undefined) {
     try {
@@ -783,7 +1299,11 @@ function pageTasks() {
     if (S.taskView === 'remarks' && !(Number(t.openRemarksCount) > 0)) return false;
     if (S.taskView === 'payment' && (t.stageNum !== 7 && t.stageNum !== 8)) return false;
     if (S.taskView === 'done' && t.stageNum !== 9) return false;
-    if (S.user && (S.user.role === 'worker' || S.user.role === 'installer') && t.assignmentStatus === 'pending') return false;
+    if (isWorker && (t.assignmentStatus === 'pending' || t.assignment_status === 'pending')) {
+      var _wSubs = t.subcontractsSummary || t.subcontracts_summary;
+      var _hasAssignedContr = Boolean((t.contractor && String(t.contractor).trim()) || t.contractorId || t.contractor_id || (Array.isArray(_wSubs) && _wSubs.length > 0));
+      if (!_hasAssignedContr) return false;
+    }
 
     return true;
   });
@@ -914,7 +1434,7 @@ function pageTasks() {
     });
   }
   
-  function mkOpts(arr,cur){return arr.map(function(v){
+  function mkTasksOpts(arr,cur){return arr.map(function(v){
     var safe=v.replace(/"/g,'&quot;');
     return '<option value="'+safe+'"'+(cur===v?' selected':'')+'>'+v+'</option>';
   }).join('');}
@@ -992,12 +1512,44 @@ function pageTasks() {
   var sumMargin = sumAll - sumContAll;
   var marginPct = sumAll > 0 ? Math.round(sumMargin / sumAll * 100) : 0;
 
-  // Контекстные метрики: Логистика и ТМЦ
-  var cntSupplyDelivered = filtered.filter(function(t) { return t.status_supply === 'delivered'; }).length;
-  var cntSupplyShipped = filtered.filter(function(t) { return t.status_supply === 'shipped'; }).length;
-  var cntSupplyPending = filtered.filter(function(t) { return !t.status_supply || t.status_supply === 'pending' || t.status_supply === 'none'; }).length;
+  // Контекстные метрики: Подряд и субподрядчики
+  var totalSubTasks = filtered.length;
+  var cntSubAssigned = filtered.filter(function(t) {
+    return (Number(t.subcontractsCount || t.subcontracts_count) > 0) ||
+      (Array.isArray(t.subcontractsSummary || t.subcontracts_summary) && (t.subcontractsSummary || t.subcontracts_summary).length > 0) ||
+      (t.contractor && String(t.contractor).trim().length > 0);
+  }).length;
+  var cntSubUnassigned = totalSubTasks - cntSubAssigned;
+
+  var sumSubcontractsTotal = filtered.reduce(function(s, t) {
+    var p = Number(t.subcontractsTotalPrice || t.subcontracts_total_price);
+    if (!p) p = getTaskContractorFinance(t).total || 0;
+    return s + p;
+  }, 0);
+
+  var sumSubcontractsPaid = filtered.reduce(function(s, t) {
+    var settlements = (t.rawData && Array.isArray(t.rawData.contractorSettlements)) ? t.rawData.contractorSettlements : [];
+    var sPaid = settlements.reduce(function(a, it){ return a + (Number(it.payment_amount) || 0); }, 0);
+    var payments = (t._payments || (t.rawData && Array.isArray(t.rawData.subPayments) ? t.rawData.subPayments : []));
+    var pPaid = payments.reduce(function(a, it){ return a + (Number(it.amount) || 0); }, 0);
+    var paid = Math.max(sPaid, pPaid);
+    if (paid === 0 && String(t.oplata || '').toLowerCase().includes('оплач')) {
+      paid = Number(t.subcontractsTotalPrice || t.subcontracts_total_price) || getTaskContractorFinance(t).total || 0;
+    }
+    return s + paid;
+  }, 0);
+
+  var sumSubcontractsRemaining = Math.max(0, sumSubcontractsTotal - sumSubcontractsPaid);
+
+  // Контекстные метрики: Логистика и ТМЦ (по реальным отгрузкам и спекам ТМЦ)
+  var cntSupplyDelivered = filtered.filter(function(t) { return window.getTaskSupplyView(t).status === 'delivered'; }).length;
+  var cntSupplyShipped = filtered.filter(function(t) { return window.getTaskSupplyView(t).status === 'shipped'; }).length;
+  var cntSupplyPending = filtered.filter(function(t) {
+    var st = window.getTaskSupplyView(t).status;
+    return !st || st === 'pending' || st === 'draft' || st === 'none';
+  }).length;
   var cntSupplierSigned = filtered.filter(function(t) { return !!t.supplierOrderSigned; }).length;
-  var sumTmc = filtered.reduce(function(s, t) { return s + (Number(t.tmc) || 0); }, 0);
+  var sumTmc = filtered.reduce(function(s, t) { return s + window.getTaskSupplyView(t).tmcSum; }, 0);
 
   // Контекстные метрики: Проектирование и ИД
   var cntIdDone = filtered.filter(function(t) { return t.status_id === 'done' || t.status_id === 'accepted'; }).length;
@@ -1032,7 +1584,7 @@ function pageTasks() {
   
   var modeSwitcher = isWorker ? '' : '<div class="swipe-carousel-row" style="align-items:center;gap:4px;background:#f1f5f9;padding:3px 4px;border-radius:8px;border:1px solid var(--border)">' +
     (canSeeCustomer ? '<button type="button" class="btn btn-sm carousel-card ' + (appMode === 'customer' ? 'btn-primary' : 'btn-ghost') + '" onclick="setTaskAppMode(\'customer\')" style="font-size:.78rem;padding:4px 12px;height:auto"><span class="btn-svg-icon">' + ICONS.warehouse + '</span><span>Сводка Заказчика</span></button>' : '') +
-    '<button type="button" class="btn btn-sm carousel-card ' + (appMode === 'contractor' ? 'btn-primary' : 'btn-ghost') + '" onclick="setTaskAppMode(\'contractor\')" style="font-size:.78rem;padding:4px 12px;height:auto"><span class="btn-svg-icon">' + ICONS.worker + '</span><span>Управление Подрядом</span></button>' +
+    '<button type="button" class="btn btn-sm carousel-card ' + (appMode === 'subcontract' ? 'btn-primary' : 'btn-ghost') + '" onclick="setTaskAppMode(\'subcontract\')" style="font-size:.78rem;padding:4px 12px;height:auto"><span class="btn-svg-icon">' + ICONS.worker + '</span><span>Подряд</span></button>' +
     '<button type="button" class="btn btn-sm carousel-card ' + (appMode === 'supply' ? 'btn-primary' : 'btn-ghost') + '" onclick="setTaskAppMode(\'supply\')" style="font-size:.78rem;padding:4px 12px;height:auto"><span class="btn-svg-icon">' + ICONS.box + '</span><span>Логистика и ТМЦ</span></button>' +
     '<button type="button" class="btn btn-sm carousel-card ' + (appMode === 'docs' ? 'btn-primary' : 'btn-ghost') + '" onclick="setTaskAppMode(\'docs\')" style="font-size:.78rem;padding:4px 12px;height:auto"><span class="btn-svg-icon">' + ICONS.fileText + '</span><span>Проектирование (ИД)</span></button>' +
     '<button type="button" class="btn btn-sm carousel-card ' + (appMode === 'finance' ? 'btn-primary' : 'btn-ghost') + '" onclick="setTaskAppMode(\'finance\')" style="font-size:.78rem;padding:4px 12px;height:auto"><span class="btn-svg-icon">' + ICONS.calc + '</span><span>Бухгалтерия</span></button>' +
@@ -1044,6 +1596,7 @@ function pageTasks() {
       '<button type="button" class="btn btn-sm ' + (S.tasksFiltersOpen ? 'btn-primary' : (activeCount > 0 ? 'btn-secondary' : 'btn-ghost')) + '" onclick="toggleTasksFilters()" style="display:inline-flex;align-items:center;gap:6px;height:36px;white-space:nowrap;padding:0 12px">' +
         '<span class="btn-svg-icon">' + ICONS.filter + '</span><span>Фильтры</span>' + (activeCount > 0 ? ' <span class="badge ' + (S.tasksFiltersOpen ? 'b-white' : 'b-blue') + '" style="font-size:.7rem;padding:2px 7px">' + activeCount + '</span>' : '') + ' ' + (S.tasksFiltersOpen ? '▴' : '▾') +
       '</button>' +
+      '<button type="button" class="btn btn-sm btn-ghost" id="btnRefreshTasksServer" title="Синхронизировать данные с сервером без выхода" style="display:inline-flex;align-items:center;gap:5px;height:36px;white-space:nowrap;padding:0 10px;font-weight:600">🔄 Обновить данные</button>' +
       (hasFilter ? '<button type="button" class="btn btn-sm btn-ghost" onclick="clearFilters()" title="Сбросить все фильтры" style="height:36px">✕ Сброс</button>' : '') +
     '</div>' +
     modeSwitcher +
@@ -1062,9 +1615,9 @@ function pageTasks() {
           // Группа 1: География и Заказчик
           '<div style="display:flex;flex-direction:column;gap:8px">' +
             '<div style="font-size:.7rem;font-weight:700;text-transform:uppercase;color:var(--text-3);letter-spacing:.3px">📍 География и Заказчик</div>' +
-            '<div><label class="t3" style="font-size:.7rem;display:block;margin-bottom:2px">Заказчик</label><select id="tcust" style="width:100%"><option value="">Все заказчики</option>' + mkOpts(customers, cust) + '</select></div>' +
-            '<div><label class="t3" style="font-size:.7rem;display:block;margin-bottom:2px">Регион</label><select id="treg" style="width:100%"><option value="">Все регионы</option>' + mkOpts(regions, reg) + '</select></div>' +
-            '<div><label class="t3" style="font-size:.7rem;display:block;margin-bottom:2px">Менеджер Заказчика</label><select id="tmgr" style="width:100%"><option value="">Все менеджеры Заказчика</option>' + mkOpts(managers, mgr) + '</select></div>' +
+            '<div><label class="t3" style="font-size:.7rem;display:block;margin-bottom:2px">Заказчик</label><select id="tcust" style="width:100%"><option value="">Все заказчики</option>' + mkTasksOpts(customers, cust) + '</select></div>' +
+            '<div><label class="t3" style="font-size:.7rem;display:block;margin-bottom:2px">Регион</label><select id="treg" style="width:100%"><option value="">Все регионы</option>' + mkTasksOpts(regions, reg) + '</select></div>' +
+            '<div><label class="t3" style="font-size:.7rem;display:block;margin-bottom:2px">Менеджер Заказчика</label><select id="tmgr" style="width:100%"><option value="">Все менеджеры Заказчика</option>' + mkTasksOpts(managers, mgr) + '</select></div>' +
           '</div>' +
           // Группа 2: Статусы и Сроки
           '<div style="display:flex;flex-direction:column;gap:8px">' +
@@ -1102,13 +1655,13 @@ function pageTasks() {
                 '<option value="no"' + (ovd==='no'?' selected':'') + '>✓ Без просрочки</option>' +
               '</select>' +
             '</div>' +
-            '<div><label class="t3" style="font-size:.7rem;display:block;margin-bottom:2px">Год / Лист импорта</label><select id="tyr" style="width:100%"><option value="">Все годы / листы</option>' + mkOpts(years, yr) + '</select></div>' +
+            '<div><label class="t3" style="font-size:.7rem;display:block;margin-bottom:2px">Год / Лист импорта</label><select id="tyr" style="width:100%"><option value="">Все годы / листы</option>' + mkTasksOpts(years, yr) + '</select></div>' +
           '</div>' +
           // Группа 3: Исполнители и Экономика
           '<div style="display:flex;flex-direction:column;gap:8px">' +
             '<div style="font-size:.7rem;font-weight:700;text-transform:uppercase;color:var(--text-3);letter-spacing:.3px">👤 Исполнители и Экономика</div>' +
-            '<div><label class="t3" style="font-size:.7rem;display:block;margin-bottom:2px">Проект-менеджер (ПМ)</label><select id="tpm" style="width:100%"><option value="">Все ПМ</option>' + mkOpts(pms, pm) + '</select></div>' +
-            '<div><label class="t3" style="font-size:.7rem;display:block;margin-bottom:2px">Контрагент / Субподрядчик</label><select id="tcontr" style="width:100%"><option value="">Все подрядчики</option>' + mkOpts(contractors, contr) + '</select></div>' +
+            '<div><label class="t3" style="font-size:.7rem;display:block;margin-bottom:2px">Проект-менеджер (ПМ)</label><select id="tpm" style="width:100%"><option value="">Все ПМ</option>' + mkTasksOpts(pms, pm) + '</select></div>' +
+            '<div><label class="t3" style="font-size:.7rem;display:block;margin-bottom:2px">Контрагент / Субподрядчик</label><select id="tcontr" style="width:100%"><option value="">Все подрядчики</option>' + mkTasksOpts(contractors, contr) + '</select></div>' +
             '<div><label class="t3" style="font-size:.7rem;display:block;margin-bottom:2px">Удаленность</label>' +
               '<select id="tdist" style="width:100%">' +
                 '<option value="">Удаленность: Все</option>' +
@@ -1216,39 +1769,30 @@ function pageTasks() {
           '<span style="font-size:.72rem;color:' + (portBalance > 0 ? 'var(--orange)' : 'var(--green)') + ';font-weight:600">(' + (portBalance > 0 ? '+' : '') + fmtN(portBalance) + ' шт.)</span>' +
         '</div>' +
       '</div>';
-  } else if (appMode === 'contractor') {
-    var regResLabel = '👥 Ресурс: Всего ' + regResource.total + ' · В работе ' + regResource.busy + ' · Свободны ' + regResource.free;
+  } else if (appMode === 'subcontract' || appMode === 'contractor') {
     statsCompactHtml = 
       '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.82rem">' +
-        '<div style="display:inline-flex;align-items:center;gap:4px" title="Заявок: ' + fmtN(filtered.length) + ' из ' + fmtN(S.tasks.length) + '">' +
+        '<div style="display:inline-flex;align-items:center;gap:4px" title="Всего заявок: ' + fmtN(totalSubTasks) + ' (с подрядчиком: ' + fmtN(cntSubAssigned) + ', без подрядчика: ' + fmtN(cntSubUnassigned) + ')">' +
           '<span style="color:var(--text-3)">Заявки:</span>' +
-          '<b style="color:var(--orange)">' + fmtN(filtered.length) + '</b>' +
+          '<b style="color:var(--orange)">' + fmtN(totalSubTasks) + '</b>' +
+          '<span style="font-size:.72rem;color:var(--text-3)">(' + fmtN(cntSubAssigned) + ' с подрядчиком / ' + fmtN(cntSubUnassigned) + ' без)</span>' +
         '</div>' +
         '<span style="color:var(--border)">|</span>' +
-        '<div style="display:inline-flex;align-items:center;gap:4px;cursor:pointer" onclick="openRegionalContractorResourceModal(\'' + escHtml(reg || '') + '\')" title="Баланс ресурсов подрядчиков (кликните для просмотра свободных бригад)">' +
-          '<span class="badge ' + (regResource.free > 0 ? 'b-green' : 'b-orange') + '" style="font-size:.72rem;padding:2px 7px;cursor:pointer">' + regResLabel + ' 🔍</span>' +
+        '<div style="display:inline-flex;align-items:center;gap:4px" title="Общая сумма субподрядов: ' + fmtMoney(sumSubcontractsTotal) + '">' +
+          '<span style="color:var(--text-3)">Сумма субподрядов:</span>' +
+          '<b style="font-family:monospace;font-size:.85rem;color:var(--orange-dark)">' + fmtMoneyShort(sumSubcontractsTotal) + '</b>' +
         '</div>' +
         '<span style="color:var(--border)">|</span>' +
-        '<div style="display:inline-flex;align-items:center;gap:4px" title="Общая сумма к выплате подрядчикам: ' + fmtMoney(sumContAll) + '">' +
-          '<span style="color:var(--text-3)">Подрядчикам:</span>' +
-          '<b style="font-family:monospace;font-size:.85rem">' + fmtMoneyShort(sumContAll) + '</b>' +
-        '</div>' +
-        '<span style="color:var(--border)">|</span>' +
-        '<div style="display:inline-flex;align-items:center;gap:4px" title="Выплачено подрядчикам: ' + fmtMoney(sumContPaid) + '">' +
+        '<div style="display:inline-flex;align-items:center;gap:4px" title="Оплачено подрядчикам: ' + fmtMoney(sumSubcontractsPaid) + '">' +
           '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green)"></span>' +
-          '<span style="color:var(--text-3)">Выплачено:</span>' +
-          '<b style="color:var(--green);font-family:monospace;font-size:.85rem">' + fmtMoneyShort(sumContPaid) + '</b>' +
+          '<span style="color:var(--text-3)">Оплачено:</span>' +
+          '<b style="color:var(--green);font-family:monospace;font-size:.85rem">' + fmtMoneyShort(sumSubcontractsPaid) + '</b>' +
         '</div>' +
         '<span style="color:var(--border)">|</span>' +
-        '<div style="display:inline-flex;align-items:center;gap:4px" title="Остаток к выплате: ' + fmtMoney(sumContPending) + '">' +
-          '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--orange)"></span>' +
+        '<div style="display:inline-flex;align-items:center;gap:4px" title="Остаток к выплате: ' + fmtMoney(sumSubcontractsRemaining) + '">' +
+          '<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:' + (sumSubcontractsRemaining > 0 ? 'var(--orange)' : 'var(--green)') + '"></span>' +
           '<span style="color:var(--text-3)">К выплате:</span>' +
-          '<b style="color:var(--orange);font-family:monospace;font-size:.85rem">' + fmtMoneyShort(sumContPending) + '</b>' +
-        '</div>' +
-        '<span style="color:var(--border)">|</span>' +
-        '<div style="display:inline-flex;align-items:center;gap:4px" title="Плановая маржа: ' + fmtMoney(sumMargin) + ' (' + marginPct + '% от договора Заказчика)">' +
-          '<span style="color:var(--text-3)">Маржа:</span>' +
-          '<b style="color:var(--green);font-family:monospace;font-size:.85rem">' + marginPct + '% (' + fmtMoneyShort(sumMargin) + ')</b>' +
+          '<b style="color:' + (sumSubcontractsRemaining > 0 ? 'var(--orange-dark)' : 'var(--green)') + ';font-family:monospace;font-size:.85rem">' + fmtMoneyShort(sumSubcontractsRemaining) + '</b>' +
         '</div>' +
       '</div>';
   } else if (appMode === 'supply') {
@@ -1369,38 +1913,38 @@ function pageTasks() {
             '<span>В работе: <b>' + actPct + '%</b></span>' +
           '</div>' +
         '</div>';
-    } else if (appMode === 'contractor') {
-      var paidPct = pct(sumContPaid, sumContAll);
-      var pendingPct = pct(sumContPending, sumContAll);
+    } else if (appMode === 'subcontract' || appMode === 'contractor') {
+      var paidSubPct = sumSubcontractsTotal > 0 ? Math.round(sumSubcontractsPaid / sumSubcontractsTotal * 100) : 0;
+      var remSubPct = sumSubcontractsTotal > 0 ? Math.round(sumSubcontractsRemaining / sumSubcontractsTotal * 100) : 0;
+      var assignedSubPct = totalSubTasks > 0 ? Math.round(cntSubAssigned / totalSubTasks * 100) : 0;
 
       statsExpandedHtml = 
         '<div class="card mb" style="background:#f8fafc;border:1.5px solid var(--border);border-radius:10px;padding:12px 16px;margin-top:6px;animation:fadeIn 0.15s ease">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;border-bottom:1px solid #e2e8f0;padding-bottom:6px">' +
             '<span style="font-weight:700;font-size:.82rem;color:var(--text);display:flex;align-items:center;gap:6px">' +
-              '👷 Управление подрядом, баланс ресурсов и маржинальность' +
+              '👷 Управление подрядом, баланс ресурсов и взаиморасчёты' +
             '</span>' +
             '<div style="display:flex;align-items:center;gap:8px">' +
               '<button type="button" class="btn btn-xs btn-primary" onclick="openRegionalContractorResourceModal(\'' + escHtml(reg || '') + '\')" style="font-size:.72rem;padding:3px 8px">' +
                 '👥 Баланс ресурсов региона' +
               '</button>' +
-              '<span style="font-size:.74rem;color:var(--text-3)">Заявок: <b>' + fmtN(filtered.length) + '</b></span>' +
+              '<span style="font-size:.74rem;color:var(--text-3)">Заявок: <b>' + fmtN(totalSubTasks) + '</b> из <b>' + fmtN(S.tasks.length) + '</b></span>' +
             '</div>' +
           '</div>' +
           '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">' +
-            statBox('Заявок в работе', fmtN(filtered.length), 'из ' + fmtN(S.tasks.length), 'var(--orange)') +
-            statBox('Свободных бригад', fmtN(regResource.free), 'из ' + regResource.total + ' подрядчиков', regResource.free > 0 ? 'var(--green)' : 'var(--orange)') +
-            statBox('К выплате подряду', fmtMoney(sumContAll), 'общая себестоимость', null) +
-            statBox('Выплачено', fmtMoney(sumContPaid), paidPct + '% выплачено', 'var(--green)') +
-            statBox('Остаток к выплате', fmtMoney(sumContPending), pendingPct + '% долг', 'var(--orange)') +
-            statBox('Транспорт подряду', fmtMoney(sumContTransport), 'компенсация дороги', null) +
-            statBox('Плановая маржа', fmtMoney(sumMargin), marginPct + '% от договора', 'var(--green)') +
+            statBox('Всего заявок', fmtN(totalSubTasks), 'в текущей выборке', 'var(--orange)') +
+            statBox('С подрядчиком', fmtN(cntSubAssigned), assignedSubPct + '% назначено', 'var(--green)') +
+            statBox('Без подрядчика', fmtN(cntSubUnassigned), cntSubUnassigned > 0 ? '⚠️ требуется назначение' : 'все назначены', cntSubUnassigned > 0 ? 'var(--orange)' : 'var(--green)') +
+            statBox('Сумма субподрядов', fmtMoney(sumSubcontractsTotal), 'по сметам и заказам', null) +
+            statBox('Оплачено подряду', fmtMoney(sumSubcontractsPaid), paidSubPct + '% от суммы', 'var(--green)') +
+            statBox('Остаток к выплате', fmtMoney(sumSubcontractsRemaining), sumSubcontractsRemaining > 0 ? 'долг перед исполнителями' : 'долгов нет', sumSubcontractsRemaining > 0 ? 'var(--orange)' : 'var(--green)') +
           '</div>' +
           '<div style="margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0;display:flex;align-items:center;gap:12px;font-size:.76rem;color:var(--text-3)">' +
-            '<span>Выплаты подрядчикам: <b>' + paidPct + '%</b></span>' +
+            '<span>Выплаты подрядчикам: <b>' + paidSubPct + '%</b></span>' +
             '<div style="flex:1;background:#e2e8f0;height:6px;border-radius:3px;overflow:hidden">' +
-              '<div style="width:' + paidPct + '%;background:var(--green);height:100%;border-radius:3px"></div>' +
+              '<div style="width:' + paidSubPct + '%;background:var(--green);height:100%;border-radius:3px"></div>' +
             '</div>' +
-            '<span>Остаток: <b>' + pendingPct + '%</b></span>' +
+            '<span>Остаток: <b>' + remSubPct + '%</b></span>' +
           '</div>' +
         '</div>';
     } else if (appMode === 'supply') {
@@ -1419,7 +1963,7 @@ function pageTasks() {
             statBox('В пути / отправлено', fmtN(cntSupplyShipped), 'отгружено со склада', 'var(--blue)') +
             statBox('Ожидает отгрузки', fmtN(cntSupplyPending), 'в сборке / под заказ', 'var(--orange)') +
             statBox('Заказов подписано', fmtN(cntSupplierSigned), 'из ' + filtered.length + ' заявок', null) +
-            statBox('Стоимость ТМЦ', fmtMoney(sumTmc), 'по спецификациям', null) +
+            (!isWorker ? '<div data-prov-calc="' + escHtml('Стоимость ТМЦ = сумма по спецификациям (' + filtered.length + ' заявок) = ' + fmtMoney(sumTmc)) + '">' + statBox('Стоимость ТМЦ', fmtMoney(sumTmc), 'по спецификациям', null) + '</div>' : statBox('Стоимость ТМЦ', fmtMoney(sumTmc), 'по спецификациям', null)) +
           '</div>' +
           '<div style="margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0;display:flex;align-items:center;gap:12px;font-size:.76rem;color:var(--text-3)">' +
             '<span>Обеспеченность объектов ТМЦ: <b>' + suppPct + '%</b></span>' +
@@ -1467,11 +2011,11 @@ function pageTasks() {
           '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">' +
             statBox('Заявок в учете', fmtN(filtered.length), 'всего в реестре', 'var(--orange)') +
             statBox('Выставлено счетов', fmtN(cntFinInvoice), 'в т.ч. через ЭДО', 'var(--blue)') +
-            statBox('Оплачено Заказчиком', fmtMoney(sumPaid), finPaidPct + '% от контрактов', 'var(--green)') +
-            statBox('Дебиторка Заказчика', fmtMoney(sumPending), 'остаток к оплате', 'var(--orange)') +
+            '<div data-prov-calc="' + escHtml('Оплачено Заказчиком по ' + filtered.length + ' заявкам = ' + fmtMoney(sumPaid)) + '">' + statBox('Оплачено Заказчиком', fmtMoney(sumPaid), finPaidPct + '% от контрактов', 'var(--green)') + '</div>' +
+            '<div data-prov-calc="' + escHtml('Дебиторка = Сумма договоров − Оплачено = ' + fmtMoney(sumPending)) + '">' + statBox('Дебиторка Заказчика', fmtMoney(sumPending), 'остаток к оплате', 'var(--orange)') + '</div>' +
             statBox('Выплачено подряду', fmtMoney(sumContPaid), 'из ' + fmtMoneyShort(sumContAll), null) +
             statBox('Долг подрядчикам', fmtMoney(sumContPending), 'к выплате', 'var(--orange)') +
-            statBox('Операционная маржа', fmtMoney(sumMargin), marginPct + '% от выручки', 'var(--green)') +
+            '<div data-prov-calc="' + escHtml('Операционная маржа = Выручка − Затраты = ' + fmtMoney(sumMargin) + ' (' + marginPct + '%)') + '">' + statBox('Операционная маржа', fmtMoney(sumMargin), marginPct + '% от выручки', 'var(--green)') + '</div>' +
           '</div>' +
           '<div style="margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0;display:flex;align-items:center;gap:12px;font-size:.76rem;color:var(--text-3)">' +
             '<span>Поступление оплат от Заказчика: <b>' + finPaidPct + '%</b></span>' +
@@ -1496,22 +2040,325 @@ function pageTasks() {
   var tableRows = '';
   filtered.slice(0, 300).forEach(function(t) {
     var tid = (t.id || '').replace(/'/g, "\\'");
+    var isChecked = S.selectedTasks && S.selectedTasks.has(String(t.id));
+    var colChk = isWorker ? '' : ('<td class="task-chk-cell" style="vertical-align:top;text-align:center;width:36px"><input type="checkbox" class="task-list-chk" data-task-id="' + tid + '"' + (isChecked ? ' checked' : '') + '></td>');
+
+    if (appMode === 'subcontract') {
+      var subs = Array.isArray(t.subcontractsSummary || t.subcontracts_summary) ? (t.subcontractsSummary || t.subcontracts_summary) : [];
+      var factPorts = (t.fact !== null && t.fact !== undefined && t.fact !== '') ? Number(t.fact) : null;
+      var inOrderPorts = Number(t.inOrder) || Number(t.in_order) || 0;
+
+      // 1. Чекбокс уже в colChk
+      // 2. № заявки / статус
+      var stCls = (function(st) {
+        if (st === 'done' || st === 'paid') return 'b-green';
+        if (st === 'progress' || st === 'in_progress' || st === 'assigned') return 'b-blue';
+        if (st === 'cancelled') return 'b-red';
+        return 'b-gray';
+      })(t.status);
+      var stLabel = (function(st) {
+        if (st === 'done') return 'Выполнена';
+        if (st === 'paid') return 'Оплачена';
+        if (st === 'progress') return 'В работе';
+        if (st === 'in_progress') return 'В процессе';
+        if (st === 'assigned') return 'Назначена';
+        if (st === 'cancelled') return 'Отменена';
+        return 'Новая';
+      })(t.status);
+
+      var splitChildsCount = (S.tasks || []).filter(function(x) { return String(x.parentTaskId || x.parent_task_id || '') === String(t.id); }).length;
+      var splitListBadge = (t.parentTaskId || t.parent_task_id)
+        ? '<div style="margin-top:2px"><span class="badge b-gray" style="font-size:.64rem">↳ часть ' + escHtml(t.parentTaskId || t.parent_task_id) + '</span></div>'
+        : (splitChildsCount > 0 ? '<div style="margin-top:2px"><span class="badge b-blue" style="font-size:.64rem">🔀 ' + (splitChildsCount + 1) + ' исп.</span></div>' : '');
+
+      var colNumber = '<td style="vertical-align:top;max-width:130px">' +
+        '<div style="font-weight:700;font-size:.85rem"><button class="btn-link" onclick="openCard(\'' + tid + '\')">⇒ ' + highlight(t.id, q) + '</button></div>' +
+        splitListBadge +
+        (t.edoNumber ? '<div style="font-size:.72rem;color:var(--text-3)" title="Номер в ЭДО">ЭДО: ' + escHtml(t.edoNumber) + '</div>' : '') +
+        '<div style="margin-top:3px"><span class="badge ' + stCls + '" style="font-size:.68rem">' + escHtml(stLabel) + '</span></div>' +
+      '</td>';
+
+      // 3. Объект и адрес
+      var colObj = '<td style="vertical-align:top;max-width:260px">' +
+        '<div style="font-weight:600;font-size:.82rem;color:var(--text)">' + escHtml(t.customer || 'Заказчик') + (t.tipObj ? ' · <span style="color:var(--text-2);font-weight:500">' + escHtml(t.tipObj) + '</span>' : '') + '</div>' +
+        '<div style="font-size:.78rem;color:var(--text-2);margin-top:2px;line-height:1.25" title="' + escHtml(t.address || '') + '">' + highlight(t.address || 'Адрес не указан', q) + '</div>' +
+        (t.region ? '<span class="badge b-gray" style="font-size:.65rem;margin-top:3px">' + escHtml(t.region) + '</span>' : '') +
+      '</td>';
+
+      // 4. Дедлайн / риск
+      var dStr = t.deadline ? safeDateRu(t.deadline) : '—';
+      var dRisk = '';
+      if (t.deadline) {
+        var daysLeft = Math.ceil((new Date(t.deadline).setHours(0,0,0,0) - new Date().setHours(0,0,0,0)) / (1000 * 60 * 60 * 24));
+        if (t.status !== 'done') {
+          if (daysLeft < 0) {
+            dRisk = '<span class="badge b-red" style="font-size:.68rem;margin-top:2px">⚠️ Просрочено (' + Math.abs(daysLeft) + ' дн.)</span>';
+          } else if (daysLeft <= 3) {
+            dRisk = '<span class="badge b-yellow" style="font-size:.68rem;margin-top:2px">🟡 Риск (' + daysLeft + ' дн.)</span>';
+          } else {
+            dRisk = '<div style="font-size:.7rem;color:var(--text-3);margin-top:2px">в графике (' + daysLeft + ' дн.)</div>';
+          }
+        }
+      }
+      var colDeadline = '<td style="vertical-align:top;font-size:.8rem;white-space:nowrap">' +
+        '<div style="font-weight:600;color:var(--text)">' + dStr + '</div>' +
+        dRisk +
+      '</td>';
+
+      // 5. Подрядчик(и) и договор
+      var colContractor = '';
+      if (subs.length > 1) {
+        var subsListHtml = subs.map(function(s, idx) {
+          var cNumStr = s.contract_number ? (' <span class="t3" style="font-size:.7rem">(дог. № ' + escHtml(s.contract_number) + ')</span>') : '';
+          return '<div style="font-size:.76rem;line-height:1.3;margin-bottom:2px">' +
+            (idx + 1) + ') <b>' + escHtml(s.contractor_name || 'Подрядчик') + '</b>' + cNumStr +
+          '</div>';
+        }).join('');
+        colContractor = '<td style="vertical-align:top;max-width:210px">' +
+          '<div style="margin-bottom:3px"><span class="badge b-blue" style="font-size:.68rem">👥 ' + subs.length + ' субподрядчика</span></div>' +
+          subsListHtml +
+        '</td>';
+      } else if (subs.length === 1) {
+        var s0 = subs[0];
+        var cNum0 = s0.contract_number ? ('<div style="font-size:.7rem;color:var(--text-3);margin-top:2px">дог. № <b>' + escHtml(s0.contract_number) + '</b></div>') : '<div class="t3" style="font-size:.7rem;margin-top:2px">рамочный договор не указан</div>';
+        colContractor = '<td style="vertical-align:top;max-width:210px">' +
+          '<div' + (!isWorker ? ' data-prov="task:' + escHtml(String(t.id)) + ':contractor"' : '') + ' style="font-weight:600;font-size:.82rem;color:var(--text)">' + escHtml(s0.contractor_name || 'Подрядчик') + '</div>' +
+          cNum0 +
+        '</td>';
+      } else if (t.contractor && String(t.contractor).trim()) {
+        colContractor = '<td style="vertical-align:top;max-width:210px">' +
+          '<div' + (!isWorker ? ' data-prov="task:' + escHtml(String(t.id)) + ':contractor"' : '') + ' style="font-weight:600;font-size:.82rem;color:var(--text)">' + escHtml(t.contractor) + '</div>' +
+          (t.contract_number || t.contractorContractNumber ? ('<div style="font-size:.7rem;color:var(--text-3);margin-top:2px">дог. № <b>' + escHtml(t.contract_number || t.contractorContractNumber) + '</b></div>') : '') +
+        '</td>';
+      } else {
+        colContractor = '<td style="vertical-align:top;max-width:210px">' +
+          (isWorker
+            ? '<span class="t3">—</span>'
+            : '<button type="button" class="btn btn-xs btn-ghost" style="color:var(--orange);border:1px dashed var(--orange);font-size:.74rem;padding:2px 8px;font-weight:600" onclick="openContractorPicker(\'' + tid + '\')" title="Назначить подрядчика СМР">+ Назначить</button>') +
+        '</td>';
+      }
+
+      // 6. Объём (порты: факт / план и распределение по субподрядчикам, например 616 + 718)
+      var colVolume = '';
+      if (subs.length > 1) {
+        var portsArr = subs.map(function(s) { return Number(s.ports_count) || 0; });
+        var portsDistStr = portsArr.join(' + ');
+        colVolume = '<td style="vertical-align:top;white-space:nowrap;font-size:.8rem">' +
+          '<div style="font-weight:700">' + (factPorts !== null ? factPorts : '—') + ' / ' + inOrderPorts + ' шт.</div>' +
+          '<div style="font-size:.72rem;color:var(--text-2);margin-top:2px" title="Распределение портов по субподрядам">распр: <b>' + escHtml(portsDistStr) + '</b></div>' +
+        '</td>';
+      } else {
+        colVolume = '<td style="vertical-align:top;white-space:nowrap;font-size:.8rem">' +
+          '<div style="font-weight:700">' + (factPorts !== null ? factPorts : '—') + ' / ' + inOrderPorts + ' шт.</div>' +
+          '<div style="font-size:.72rem;color:var(--text-3);margin-top:2px">' + (factPorts !== null ? (factPorts >= inOrderPorts ? '🟢 план закрыт' : 'остаток: ' + (inOrderPorts - factPorts)) : 'план портов') + '</div>' +
+        '</td>';
+      }
+
+      // 7. Сумма субподряда (₽) (из subcontracts_total_price / getTaskContractorFinance(t))
+      var subTotalPrice = Number(t.subcontractsTotalPrice || t.subcontracts_total_price);
+      if (!subTotalPrice) subTotalPrice = getTaskContractorFinance(t).total || 0;
+      var colPrice = '';
+      if (subTotalPrice > 0) {
+        var partsPricesStr = subs.length > 1 ? ('<div style="font-size:.7rem;color:var(--text-3);text-align:right;margin-top:2px">' + subs.map(function(s){ return fmtMoneyShort(Number(s.price_agreed)||0); }).join(' + ') + '</div>') : '';
+        colPrice = '<td style="vertical-align:top;white-space:nowrap;text-align:right">' +
+          '<div style="font-weight:700;color:var(--orange-dark);font-size:.84rem">' + fmtMoney(subTotalPrice) + '</div>' +
+          partsPricesStr +
+        '</td>';
+      } else {
+        colPrice = '<td style="vertical-align:top;white-space:nowrap;text-align:right"><span class="t3">—</span></td>';
+      }
+
+      // 8. Взаиморасчёты (счета / оплачено / остаток к выплате из rawData.contractorSettlements и subPayments)
+      var settlements = (t.rawData && Array.isArray(t.rawData.contractorSettlements)) ? t.rawData.contractorSettlements : [];
+      var sInvoiced = settlements.reduce(function(a, s){ return a + (Number(s.invoice_amount) || 0); }, 0);
+      var sPaid = settlements.reduce(function(a, s){ return a + (Number(s.payment_amount) || 0); }, 0);
+      var subPayments = (t._payments || (t.rawData && Array.isArray(t.rawData.subPayments) ? t.rawData.subPayments : []));
+      var pPaid = subPayments.reduce(function(a, p){ return a + (Number(p.amount) || 0); }, 0);
+      var totalPaid = Math.max(sPaid, pPaid);
+      if (totalPaid === 0 && String(t.oplata || '').toLowerCase().includes('оплач') && subTotalPrice > 0) {
+        totalPaid = subTotalPrice;
+      }
+      var totalInvoiced = sInvoiced > 0 ? sInvoiced : subTotalPrice;
+      var remaining = Math.max(0, (subTotalPrice > 0 ? subTotalPrice : totalInvoiced) - totalPaid);
+
+      var colSettlement = '<td style="vertical-align:top;white-space:nowrap;font-size:.76rem">' +
+        '<div><span style="color:var(--text-3)">Счета:</span> <b>' + (totalInvoiced > 0 ? fmtMoney(totalInvoiced) : '—') + '</b></div>' +
+        '<div style="margin-top:1px"><span style="color:var(--green)">Оплачено:</span> <b style="color:var(--green)">' + fmtMoney(totalPaid) + '</b></div>' +
+        '<div style="font-size:.72rem;font-weight:600;margin-top:1px;color:' + (remaining > 0 ? 'var(--orange-dark)' : 'var(--green)') + '">' +
+          (remaining > 0 ? ('Остаток: ' + fmtMoney(remaining)) : '🟢 Оплачено') +
+        '</div>' +
+      '</td>';
+
+      // 9. Статус СМР и быстрое действие (открыть карточку сразу на вкладке «Исполнение / СМР» или открыть «🪄 Мастер»)
+      var smrStatus = t.statusSmr || t.status_smr || 'pending';
+      var smrBadge = smrStatus === 'done'
+        ? '<span class="badge b-green" style="font-size:.68rem">СМР выполнены</span>'
+        : (smrStatus === 'in_progress'
+          ? '<span class="badge b-orange" style="font-size:.68rem">СМР в работе</span>'
+          : ((subs.length > 0 || t.contractor) ? '<span class="badge b-blue" style="font-size:.68rem">Назначен</span>' : '<span class="badge b-gray" style="font-size:.68rem">Не назначен</span>'));
+
+      var colSmr = '<td style="vertical-align:top;text-align:right;white-space:nowrap">' +
+        '<div>' + smrBadge + '</div>' +
+        '<div style="display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-top:4px">' +
+          '<button type="button" class="btn btn-xs btn-primary" data-sub-action="open-smr" data-task-id="' + tid + '" style="font-size:.74rem;padding:3px 8px" title="Открыть карточку на вкладке СМР / Спецификация">👷 СМР</button>' +
+          (!isWorker ? '<button type="button" class="btn btn-xs btn-ghost" data-sub-action="open-wizard" data-task-id="' + tid + '" style="font-size:.74rem;padding:3px 7px;border:1px solid #f97316;color:#c2410c;font-weight:600" title="Открыть Мастер субподряда">🪄 Мастер</button>' : '') +
+        '</div>' +
+      '</td>';
+
+      tableRows += '<tr id="task_row_' + tid + '" data-tid="' + tid + '" style="transition:background .2s">' +
+        colChk +
+        colNumber +
+        colObj +
+        colDeadline +
+        colContractor +
+        colVolume +
+        colPrice +
+        colSettlement +
+        colSmr +
+      '</tr>';
+      return;
+    }
+
+    if (appMode === 'supply') {
+      var sv = window.getTaskSupplyView(t);
+      var sStatus;
+      if (sv.status === 'delivered') {
+        var delLbl = sv.shipmentsTotal > 0 ? ('🟢 Доставлено (' + sv.shipmentsAccepted + '/' + sv.shipmentsTotal + ')') : '🟢 Доставлено';
+        sStatus = '<button type="button" class="badge b-green" style="cursor:pointer;padding:4px 8px;font-size:.76rem;border:none" onclick="' + (sv.shipmentsTotal > 0 ? 'location.hash=\'#card/' + tid + '?tab=items\'' : 'window.toggleQuickSupplyStatus(\'' + tid + '\', \'pending\')') + '" title="' + (sv.shipmentsTotal > 0 ? 'Открыть отгрузки в карточке' : 'Нажмите для смены статуса') + '">' + delLbl + '</button>';
+      } else if (sv.status === 'shipped') {
+        var shipLbl = sv.shipmentsTotal > 0 ? ('🟡 Отгружено (' + (sv.shipmentsShipped + sv.shipmentsAccepted) + '/' + sv.shipmentsTotal + ')') : '🟡 Отправлено';
+        sStatus = '<button type="button" class="badge b-blue" style="cursor:pointer;padding:4px 8px;font-size:.76rem;border:none" onclick="' + (sv.shipmentsTotal > 0 ? 'location.hash=\'#card/' + tid + '?tab=items\'' : 'window.toggleQuickSupplyStatus(\'' + tid + '\', \'delivered\')') + '" title="' + (sv.shipmentsTotal > 0 ? 'Открыть отгрузки в карточке' : 'Нажмите, чтобы отметить «Доставлено»') + '">' + shipLbl + '</button>';
+        if (sv.shipmentsDraft > 0) {
+          sStatus += '<div style="font-size:.7rem;color:var(--text-3);margin-top:2px">+ ' + sv.shipmentsDraft + ' черн.</div>';
+        }
+      } else if (sv.status === 'pending' || sv.shipmentsTotal > 0 || Number(t.tmcItemsCount) > 0) {
+        var pendLbl = sv.shipmentsDraft > 0 ? ('📝 Черновики (' + sv.shipmentsDraft + ')') : '🔴 Ожидает';
+        sStatus = '<button type="button" class="badge b-yellow" style="cursor:pointer;padding:4px 8px;font-size:.76rem;border:none" onclick="' + (sv.shipmentsTotal > 0 ? 'location.hash=\'#card/' + tid + '?tab=items\'' : 'window.toggleQuickSupplyStatus(\'' + tid + '\', \'shipped\')') + '" title="' + (sv.shipmentsTotal > 0 ? 'Открыть отгрузки в карточке' : 'Нажмите, чтобы отметить «Отправлено»') + '">' + pendLbl + '</button>';
+      } else {
+        sStatus = '<span class="badge b-gray" style="font-size:.74rem">Нет ТМЦ</span>';
+      }
+
+      var supplierTitleHtml = sv.suppliers.length
+        ? ('<div style="font-weight:600;color:var(--text)">' + escHtml(sv.suppliers.join(', ')) + '</div>')
+        : (sv.shipmentsTotal > 0
+            ? ('<div style="font-weight:600;color:var(--text)">По отгрузкам (' + sv.shipmentsTotal + ')</div>')
+            : '<div class="t3">—</div>');
+      var supplierSubHtml = sv.tmcSum > 0
+        ? ('<div' + (isWorker ? '' : (' data-prov-calc="' + escHtml('ТМЦ по спеке / отгрузкам заявки ' + t.id + ' = ' + fmtMoney(sv.tmcSum)) + '"')) + ' style="font-size:.73rem;color:var(--blue);font-weight:600;margin-top:2px">ТМЦ: ' + fmtMoney(sv.tmcSum) + '</div>')
+        : (Number(t.tmcItemsCount) > 0
+            ? ('<div style="font-size:.72rem;color:var(--text-3)">Позиций ТМЦ: ' + t.tmcItemsCount + '</div>')
+            : '<div style="font-size:.72rem;color:var(--text-3)">Спека не заполнена</div>');
+
+      var tkHtml = '';
+      if (sv.carriers.length || sv.tracks.length) {
+        tkHtml =
+          (sv.carriers.length ? ('<div>🚚 <b>' + escHtml(sv.carriers.join(', ')) + '</b></div>') : '') +
+          (sv.tracks.length ? ('<div style="font-size:.73rem;color:var(--blue);margin-top:2px">Трек: ' + escHtml(sv.tracks.join(', ')) + '</div>') : '');
+      } else if (sv.shipmentsTotal > 0) {
+        tkHtml = '<span class="t3" style="font-size:.76rem">В черновиках без ТК</span>';
+      } else {
+        tkHtml = '<span class="t3" style="font-size:.76rem">— не отгружалось ✏️</span>';
+      }
+      var tkAction = sv.shipmentsTotal > 0 ? ('location.hash=\'#card/' + tid + '?tab=items\'') : ('window.openQuickSupplyModal(\'' + tid + '\')');
+      var sDate = sv.lastDate ? safeDateRu(sv.lastDate) : (t.deadline ? safeDateRu(t.deadline) : '—');
+      var sDateLbl = sv.lastDate ? 'дата отгрузки' : (t.deadline ? 'дедлайн объекта' : '');
+
+      tableRows += '<tr id="task_row_' + tid + '" data-tid="' + tid + '" style="transition:background .2s">' +
+        colChk +
+        // 1. № и адрес
+        '<td style="vertical-align:top;max-width:280px">' +
+          '<div style="font-weight:700;font-size:.85rem"><button class="btn-link" onclick="openCard(\'' + tid + '\')">⇒ ' + highlight(t.id, q) + '</button></div>' +
+          '<div style="font-size:.78rem;color:var(--text-2);margin-top:2px;line-height:1.25" title="' + escHtml(t.address || '') + '">' + highlight(t.address || 'Адрес не указан', q) + '</div>' +
+          (t.region ? '<span class="badge b-gray" style="font-size:.65rem;margin-top:3px">' + escHtml(t.region) + '</span>' : '') +
+        '</td>' +
+        // 2. Поставщик / Склад + стоимость ТМЦ
+        '<td style="vertical-align:top;font-size:.82rem;max-width:220px">' +
+          supplierTitleHtml +
+          supplierSubHtml +
+        '</td>' +
+        // 3. Статус ТМЦ по реальным отгрузкам
+        '<td style="vertical-align:top;white-space:nowrap">' + sStatus + '</td>' +
+        // 4. ТК и трек-номер
+        '<td style="vertical-align:top;font-size:.8rem;max-width:220px">' +
+          '<div style="cursor:pointer" onclick="' + tkAction + '" title="' + (sv.shipmentsTotal > 0 ? 'Открыть отгрузки в карточке' : 'Указать ТК и трек-номер') + '">' +
+            tkHtml +
+          '</div>' +
+        '</td>' +
+        // 5. Срок / Дата отгрузки
+        '<td style="vertical-align:top;font-size:.8rem">' +
+          '<div style="font-weight:600;color:var(--text)">' + sDate + '</div>' +
+          (sDateLbl ? ('<div style="font-size:.7rem;color:var(--text-3)">' + sDateLbl + '</div>') : '') +
+        '</td>' +
+        // 6. Спецификация
+        '<td style="vertical-align:top;text-align:right;white-space:nowrap">' +
+          '<button type="button" class="btn btn-xs btn-primary" onclick="location.hash=\'#card/' + tid + '?tab=supply\'" style="font-size:.74rem;padding:3px 8px" title="Открыть спецификацию ТМЦ">📦 ТМЦ / Спека</button> ' +
+          '<button type="button" class="btn btn-xs btn-ghost" onclick="window.downloadAuthFile(\'/api/tasks/' + encodeURIComponent(tid) + '/materials/export-excel\', \'' + tid + '_Приложение_2_ТМЦ.xlsx\')" style="font-size:.74rem;padding:3px 6px;border:1px solid #2563eb;color:#1d4ed8;font-weight:600" title="Скачать Приложение №2 в Excel">📊 Прил. 2</button>' +
+        '</td>' +
+      '</tr>';
+      return;
+    }
+
+    if (appMode === 'docs') {
+      var dStatus = computeTaskDynamicIdStatus(t);
+      var cCount = Number(t.fact) || Number(t.in_order) || 0;
+      var hasScheme = (t.tech_link && t.tech_link.length > 3) || t.id_link;
+
+      tableRows += '<tr id="task_row_' + tid + '" data-tid="' + tid + '" style="transition:background .2s">' +
+        colChk +
+        // 1. № и адрес
+        '<td style="vertical-align:top;max-width:280px">' +
+          '<div style="font-weight:700;font-size:.85rem"><button class="btn-link" onclick="openCard(\'' + tid + '\')">⇒ ' + highlight(t.id, q) + '</button></div>' +
+          '<div style="font-size:.78rem;color:var(--text-2);margin-top:2px;line-height:1.25" title="' + escHtml(t.address || '') + '">' + highlight(t.address || 'Адрес не указан', q) + '</div>' +
+        '</td>' +
+        // 2. Заказчик
+        '<td style="vertical-align:top;font-size:.82rem">' +
+          '<div style="font-weight:600;color:var(--text)">' + escHtml(t.customer || 'ПАО Сбербанк') + '</div>' +
+          '<div style="font-size:.72rem;color:var(--text-3)">' + ((t.customer && t.customer.includes('СФР')) ? 'СФР (без АОСР)' : 'Гос. заказчик') + '</div>' +
+        '</td>' +
+        // 3. Статус ИД
+        '<td style="vertical-align:top;white-space:nowrap">' +
+          '<span class="badge ' + dStatus.badgeClass + '" style="font-size:.76rem;padding:3px 8px;font-weight:700">' + escHtml(dStatus.label) + '</span>' +
+        '</td>' +
+        // 4. КЖ и схема
+        '<td style="vertical-align:top;font-size:.8rem">' +
+          '<div>🔌 Портов: <b>' + cCount + ' шт.</b></div>' +
+          '<div>' + (hasScheme ? '<span style="color:var(--green);font-size:.72rem">📐 Схема готова</span>' : '<span style="color:var(--text-3);font-size:.72rem">Схема не нарисована</span>') + '</div>' +
+        '</td>' +
+        // 5. Действия с ИД
+        '<td style="vertical-align:top;text-align:right;white-space:nowrap">' +
+          '<button type="button" class="btn btn-xs btn-primary" onclick="window.openIdModerationModal(\'' + tid + '\')" style="background:#0f766e;font-size:.74rem;padding:3px 8px;font-weight:700" title="Интерактивная модерация комплекта ИД">👁️ Модерация</button> ' +
+          '<button type="button" class="btn btn-xs btn-ghost" onclick="window.downloadAuthFile(\'/api/tasks/' + encodeURIComponent(tid) + '/id-album.pdf\', \'' + tid + '_Альбом_ИД.pdf\')" style="border:1px solid #dc2626;color:#dc2626;font-size:.74rem;padding:3px 6px;font-weight:700" title="Скачать или открыть готовый альбом ИД в PDF">📑 PDF</button> ' +
+          '<button type="button" class="btn btn-xs btn-ghost" onclick="window.openSchemeEditor(\'' + tid + '\')" style="border:1px solid #2563eb;color:#1d4ed8;font-size:.74rem;padding:3px 6px" title="Редактор исполнительной схемы СКС">📐 Схема</button>' +
+        '</td>' +
+      '</tr>';
+      return;
+    }
     var fin = getTaskFinance(t);
     var cFin = getTaskContractorFinance(t);
 
-    // 1. Номер + статус + маркер высокого приоритета + номер ЭДО
+    // 1. Номер + статус + маркер высокого приоритета + номер ЭДО + бейдж отклонения на доработку
     var isHighPr = (t.priority === 'high');
     var prMark = isHighPr ? '<span title="Высокий приоритет" style="color:var(--red);font-size:.85rem;margin-right:3px">🔴</span>' : '';
     var effStatus = t.status;
     if (effStatus === 'pending' && ((t.contractor && String(t.contractor).trim()) || (t.assignee && String(t.assignee).trim()))) {
       effStatus = 'progress';
     }
-    var stBdg = '<div style="margin-top:3px">' + stBadge(effStatus) + (Number(t.openRemarksCount) > 0 ? ' <span class="badge b-red" style="font-size:.65rem;padding:1px 4px" title="Замечания">⚠️ ' + t.openRemarksCount + '</span>' : '') + '</div>';
+    var rejectReason = (t.rawData && t.rawData.rejectReason) || (t.raw_data && t.raw_data.rejectReason) || t.overdueReason || '';
+    var rejectBadge = (rejectReason && (t.assignmentStatus === 'declined' || t.assignment_status === 'declined' || effStatus === 'cancelled' || t.status === 'cancelled'))
+      ? '<div style="margin-top:2px"><span class="badge b-red" style="font-size:.68rem;padding:2px 5px;display:inline-block;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="Причина: ' + escHtml(rejectReason) + '">⛔ На доработке: ' + escHtml(rejectReason) + '</span></div>'
+      : '';
+    var stBdg = '<div style="margin-top:3px">' + stBadge(effStatus) + (Number(t.openRemarksCount) > 0 ? ' <span class="badge b-red" style="font-size:.65rem;padding:1px 4px" title="Замечания">⚠️ ' + t.openRemarksCount + '</span>' : '') + '</div>' + rejectBadge;
     var edoBadge = t.edoNumber
       ? '<div class="t3" style="font-size:.68rem;color:var(--blue);margin-top:2px;font-family:monospace" title="Номер документа в ЭДО Заказчика">ЭДО: ' + highlight(t.edoNumber, q) + '</div>'
       : '';
+    var splitChildsCount = (S.tasks || []).filter(function(x) { return String(x.parentTaskId || x.parent_task_id || '') === String(t.id); }).length;
+    var splitRegBadge = (t.parentTaskId || t.parent_task_id)
+      ? '<div style="margin-top:2px"><span class="badge b-gray" style="font-size:.64rem" title="Дочерняя часть разделённого объекта">↳ часть ' + escHtml(t.parentTaskId || t.parent_task_id) + '</span></div>'
+      : (splitChildsCount > 0 ? '<div style="margin-top:2px"><span class="badge b-blue" style="font-size:.64rem" title="Объект разделён на нескольких исполнителей">🔀 ' + (splitChildsCount + 1) + ' исп.</span></div>' : '');
+
     var colNumber = '<td style="vertical-align:top;white-space:nowrap">' +
       prMark + '<button class="btn-link" style="font-weight:700;font-size:.84rem" onclick="openCard(\'' + tid + '\')">⇒ ' + highlight(t.id, q) + '</button>' +
+      splitRegBadge +
       edoBadge +
       stBdg +
     '</td>';
@@ -1524,12 +2371,21 @@ function pageTasks() {
       (datePpFormatted ? '<div class="t3" style="font-size:.7rem;margin-top:2px" title="Дата ПП (планового подтверждения / дата внесения)">ПП: ' + datePpFormatted + '</div>' : '') +
     '</td>';
 
-    // 3. Дедлайн + светофор риска + быстрый перенос
+    // 3. Дедлайн + светофор риска + быстрый перенос + статус переноса Заказчиком (EXT-2)
     var dlDate = t.deadline ? safeDateRu(t.deadline) : '';
     var risk = getTaskDeadlineRisk(t);
     var riskBadge = '<div style="margin-top:2px"><span class="badge ' + risk.cls + '" style="font-size:.67rem;padding:1px 5px;font-weight:700" title="' + escHtml(risk.hint) + '">' + escHtml(risk.label) + '</span></div>';
+    var reschedStatus = (t.rawData && t.rawData.rescheduleStatus) || (t.raw_data && t.raw_data.rescheduleStatus) || '';
+    var reschedIndicator = '';
+    if (reschedStatus === 'approved') {
+      reschedIndicator = '<div style="margin-top:2px"><span class="badge b-green" style="font-size:.65rem;padding:1px 5px" title="Перенос дедлайна согласован Заказчиком">✓ Согласован перенос</span></div>';
+    } else if (reschedStatus === 'pending') {
+      reschedIndicator = '<div style="margin-top:2px"><span class="badge b-yellow" style="font-size:.65rem;padding:1px 5px" title="Перенос дедлайна на согласовании у Заказчика">⏳ Перенос на согласовании</span></div>';
+    } else if (reschedStatus === 'rejected') {
+      reschedIndicator = '<div style="margin-top:2px"><span class="badge b-red" style="font-size:.65rem;padding:1px 5px" title="Перенос дедлайна отклонён Заказчиком">✕ Перенос отклонён</span></div>';
+    }
     var postponeBtn = '<button type="button" class="btn-link" onclick="openQuickDeadlinePostponeModal(\'' + tid + '\')" title="Календарное планирование: быстрый перенос дедлайна с обоснованием" style="font-size:.68rem;color:var(--text-3);display:block;margin-top:2px;padding:0;text-decoration:none">⏱️ Перенос срока</button>';
-    var dlHtml = dlDate ? ('<div style="font-weight:600;color:var(--text)">' + dlDate + '</div>' + riskBadge + postponeBtn) : (riskBadge + postponeBtn);
+    var dlHtml = (dlDate ? ('<div' + (isWorker ? '' : (' data-prov="task:' + tid + ':deadline"')) + ' style="font-weight:600;color:var(--text)">' + dlDate + '</div>' + riskBadge) : riskBadge) + reschedIndicator + postponeBtn;
     var colDeadline = '<td style="vertical-align:top;white-space:nowrap;font-size:.8rem">' + dlHtml + '</td>';
 
     // 4. Адрес объекта (компактно с картой и замером км)
@@ -1538,7 +2394,7 @@ function pageTasks() {
     var mapIconHtml = '<button type="button" class="btn-link" onclick="openQuickRouteMapModal(\'' + tid + '\')" title="Маршрут на карте, навигатор и километраж" style="font-size:.76rem;text-decoration:none;padding:0 3px;margin-left:4px;vertical-align:middle">🗺️' + (realKm ? (' <span style="font-size:.68rem;color:var(--blue);font-weight:700">' + realKm + ' км</span>') : '') + '</button>';
     var colAddress = '<td style="vertical-align:top;max-width:190px">' +
       '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:4px">' +
-        '<div style="font-weight:600;color:var(--text);line-height:1.25;font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + escHtml(addrText) + '">' +
+        '<div' + (isWorker ? '' : (' data-prov="task:' + tid + ':address"')) + ' style="font-weight:600;color:var(--text);line-height:1.25;font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + escHtml(addrText) + '">' +
           highlight(addrText, q) +
         '</div>' +
         mapIconHtml +
@@ -1560,30 +2416,34 @@ function pageTasks() {
     }
 
     var colWork = '<td style="vertical-align:top;max-width:115px">' +
-      '<span class="badge b-gray" style="font-size:.74rem;font-weight:600;display:inline-block;max-width:115px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + escHtml(wt) + '">' + escHtml(wt) + '</span>' +
+      '<span class="badge b-gray"' + (isWorker ? '' : (' data-prov="task:' + tid + ':work_type"')) + ' style="font-size:.74rem;font-weight:600;display:inline-block;max-width:115px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + escHtml(wt) + '">' + escHtml(wt) + '</span>' +
       techLinkHtml +
     '</td>';
 
     // 6. Сколько (порты: факт / в заказе)
-    var factPorts = Number(t.fact || 0);
+    var factPorts = t.fact !== null && t.fact !== undefined && t.fact !== '' ? Number(t.fact) : null;
     var inOrderPorts = Number(t.inOrder || 0);
     var colQty = '<td style="vertical-align:top;white-space:nowrap;font-weight:700;font-size:.82rem">' +
-      factPorts + ' / ' + inOrderPorts + ' <span class="t3" style="font-size:.68rem;font-weight:normal">п.</span>' +
+      '<span' + (isWorker ? '' : (' data-prov="task:' + tid + ':fact"')) + '>' + (factPorts === null ? '—' : factPorts) + '</span> / <span' + (isWorker ? '' : (' data-prov="task:' + tid + ':in_order"')) + '>' + inOrderPorts + '</span> <span class="t3" style="font-size:.68rem;font-weight:normal">п.</span>' +
     '</td>';
 
-    // 7. Подрядчик / Исполнитель, ПМ и быстрый входной контроль
+    // 7. Подрядчик / Исполнитель, ПМ и быстрый входной контроль («Принять» / «На доработку»)
     var pmBadge = t.assignee
       ? '<div class="t3" style="font-size:.7rem;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-2)" title="Проект-менеджер (ПМ): ' + escHtml(t.assignee) + '">👔 ПМ: ' + highlight(t.assignee, q) + '</div>'
       : '';
-    var quickAcceptBtn = (!t.assignee && effStatus === 'pending')
-      ? '<div style="margin-top:3px"><button type="button" class="btn btn-xs" style="background:#22c55e;color:#fff;border:none;border-radius:4px;padding:2px 6px;font-size:.67rem;font-weight:700" onclick="quickAcceptTask(\'' + tid + '\')" title="Входной контроль: принять заявку в работу">✓ В работу</button></div>'
+    var isClosedForTriage = (effStatus === 'done' || effStatus === 'cancelled' || effStatus === 'paid' || t.status === 'done' || t.status === 'cancelled' || t.status === 'paid');
+    var quickTriageBtns = (!isWorker && !isClosedForTriage)
+      ? ('<div class="task-triage-actions">' +
+          '<button type="button" class="btn btn-xs task-triage-btn task-triage-btn-accept" onclick="quickAcceptTask(\'' + tid + '\')" title="Входной контроль: принять заявку в работу">✓ Принять</button>' +
+          '<button type="button" class="btn btn-xs task-triage-btn task-triage-btn-reject" onclick="quickRejectTask(\'' + tid + '\')" title="Отклонить заявку на доработку">✕ Доработка</button>' +
+        '</div>')
       : '';
-    var colContr = '<td style="vertical-align:top;max-width:130px">' +
-      '<button class="btn-link" style="text-align:left;max-width:130px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem" onclick="openContractorPicker(\'' + tid + '\')" title="' + escHtml(t.contractor || 'Назначить подрядчика') + '">' +
+    var colContr = '<td style="vertical-align:top;width:160px;max-width:160px">' +
+      '<button class="btn-link"' + (isWorker ? '' : (' data-prov="task:' + tid + ':contractor"')) + ' style="text-align:left;max-width:152px;display:inline-block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem" onclick="openContractorPicker(\'' + tid + '\')" title="' + escHtml(t.contractor || 'Назначить подрядчика') + '">' +
         (t.contractor ? ('👤 ' + escHtml(t.contractor)) : '<span class="t3" style="border-bottom:1px dashed var(--orange);color:var(--orange)">+ Назначить</span>') +
       '</button>' +
       pmBadge +
-      quickAcceptBtn +
+      quickTriageBtns +
     '</td>';
 
     // 8 & 9. Цена и Стоимость / Дорога
@@ -1591,9 +2451,16 @@ function pageTasks() {
     var colTotal = '';
 
     if (appMode === 'customer') {
-      var tariffBadge = (typeof window.renderQuickTaskTariffBadge === 'function') ? window.renderQuickTaskTariffBadge(t) : '';
+      var tariffBadge = '';
+      try {
+        if (typeof window.renderQuickTaskTariffBadge === 'function') {
+          tariffBadge = window.renderQuickTaskTariffBadge(t) || '';
+        }
+      } catch (badgeErr) {
+        console.warn('renderQuickTaskTariffBadge error:', badgeErr);
+      }
       colPrice = '<td style="vertical-align:top;white-space:nowrap;color:var(--text-2);font-size:.8rem">' +
-        (fin.unitPrice > 0 ? (fmtMoney(fin.unitPrice) + '<span class="t3" style="font-size:.68rem">/ед</span>') : '<span class="t3">—</span>') +
+        '<span' + (isWorker ? '' : (' data-prov="task:' + tid + ':price_per_unit"')) + '>' + (fin.unitPrice > 0 ? (fmtMoney(fin.unitPrice) + '<span class="t3" style="font-size:.68rem">/ед</span>') : '<span class="t3">—</span>') + '</span>' +
         tariffBadge +
       '</td>';
       var roadLine = '';
@@ -1607,12 +2474,16 @@ function pageTasks() {
       } else {
         roadLine = '<div style="font-size:.68rem;color:var(--text-3);margin-top:2px;cursor:pointer" onclick="openQuickRouteMapModal(\'' + tid + '\')" title="Указать километраж по навигатору">+ дорога (км)</div>';
       }
+      var isChildSplit = Boolean(t.parentTaskId || t.parent_task_id);
       colTotal = '<td style="vertical-align:top;white-space:nowrap">' +
-        '<div style="font-weight:700;color:var(--blue);font-size:.84rem">' + fmtMoney(fin.total) + '</div>' +
+        (isChildSplit && fin.total === 0
+          ? '<div style="color:var(--text-3);font-size:.76rem" title="Выручка от Заказчика учитывается в основной заявке ' + escHtml(t.parentTaskId || t.parent_task_id) + '">— <span style="font-size:.68rem">(в осн. заявке)</span></div>'
+          : '<div' + (isWorker ? '' : (' data-prov="task:' + tid + ':amount"')) + ' style="font-weight:700;color:var(--blue);font-size:.84rem">' + fmtMoney(fin.total) + '</div>') +
         roadLine +
       '</td>';
     } else if (appMode === 'contractor') {
-      var effUnitPrice = cFin.unitPrice > 0 ? cFin.unitPrice : (ports > 0 ? Math.round(cFin.total / ports) : cFin.total);
+      var cPorts = factPorts !== null ? factPorts : inOrderPorts;
+      var effUnitPrice = cFin.unitPrice > 0 ? cFin.unitPrice : (cPorts > 0 ? Math.round(cFin.total / cPorts) : 0);
       var priceBtn = (effUnitPrice > 0 || cFin.total > 0)
         ? '<button type="button" class="btn-link" onclick="openSubcontractRateModal(\'' + tid + '\')" title="Индивидуальные договорные условия подряда (кликните для изменения)" style="font-weight:600;color:var(--text);font-size:.8rem;text-align:left">' +
             fmtMoney(effUnitPrice) + '<span class="t3" style="font-size:.68rem">/ед <span style="font-size:.7rem;opacity:0.65">✏️</span></span>' +
@@ -1642,10 +2513,12 @@ function pageTasks() {
         '</td>';
       }
     } else if (appMode === 'supply') {
-      var supplyStatus = t.status_supply === 'delivered' ? '<span class="badge b-green">Доставлено</span>' : (t.status_supply === 'shipped' ? '<span class="badge b-blue">Отправлено</span>' : '<span class="badge b-gray">Ожидает отправки</span>');
-      var trackNo = t.supply_track || '—';
+      var sv2 = window.getTaskSupplyView(t);
+      var supplyStatus = sv2.status === 'delivered' ? '<span class="badge b-green">Доставлено</span>' : (sv2.status === 'shipped' ? '<span class="badge b-blue">Отгружено</span>' : (sv2.status === 'pending' ? '<span class="badge b-yellow">Ожидает отправки</span>' : '<span class="badge b-gray">Нет ТМЦ</span>'));
+      var trackNo = sv2.tracks.length ? sv2.tracks.join(', ') : '—';
+      var supLabel = sv2.suppliers.length ? sv2.suppliers.join(', ') : (sv2.carriers.length ? sv2.carriers.join(', ') : '—');
       colPrice = '<td style="vertical-align:top;font-size:.8rem">' + supplyStatus + '</td>';
-      colTotal = '<td style="vertical-align:top;font-size:.8rem"><div style="color:var(--text-2)">Склад: Ультима</div><div style="font-size:.75rem;color:var(--blue);margin-top:2px">Трек: ' + trackNo + '</div></td>';
+      colTotal = '<td style="vertical-align:top;font-size:.8rem"><div style="color:var(--text-2)">' + escHtml(supLabel) + '</div><div style="font-size:.75rem;color:var(--blue);margin-top:2px">Трек: ' + escHtml(trackNo) + '</div></td>';
     } else if (appMode === 'docs') {
       var idStatus = (t.status_id === 'done' || t.status_id === 'accepted') ? '<span class="badge b-green">Принята</span>' : (t.status_id === 'review' ? '<span class="badge b-blue">На проверке</span>' : '<span class="badge b-gray">Не начата</span>');
       var portalCheck = (t.rawData && (t.rawData['загружено на портал'] || '').toString().trim().toLowerCase() === 'да') ? '✅ Загружен' : '❌ Не загружен';
@@ -1673,6 +2546,7 @@ function pageTasks() {
     '</td>';
 
     tableRows += '<tr id="task_row_' + tid + '" data-tid="' + tid + '" style="transition:background .2s">' +
+      colChk +
       colNumber +
       colDate +
       colDeadline +
@@ -1687,32 +2561,101 @@ function pageTasks() {
   });
 
   var more = filtered.length > 300
-    ? '<tr><td colspan="10" style="text-align:center;padding:1rem;color:var(--text-3)">… ещё ' + (filtered.length - 300) + ' заявок — уточните фильтр</td></tr>'
+    ? '<tr><td colspan="11" style="text-align:center;padding:1rem;color:var(--text-3)">… ещё ' + (filtered.length - 300) + ' заявок — уточните фильтр</td></tr>'
     : '';
+
+  var contrOptions = (S.contractors || []).filter(function(c) {
+    return c && (c.name_short || c.name) && c.type !== 'customer' && !String(c.inn || '').startsWith('CUST-');
+  }).map(function(c) {
+    var name = c.name_short || c.name || '';
+    return '<option value="' + escHtml(name) + '">' + escHtml(name) + '</option>';
+  }).join('');
+
+  var batchActionBarHtml = '<div id="tasksBatchActionBar" class="card" style="background:#f0f9ff;border:1.5px solid #0284c7;border-radius:8px;padding:8px 12px;margin-bottom:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;' + (S.selectedTasks && S.selectedTasks.size > 0 ? 'display:flex' : 'display:none') + '">' +
+    '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' +
+      '<span style="font-weight:700;font-size:.85rem;color:#0369a1">' +
+        'Выбрано: <span id="tasksSelectedCount">' + (S.selectedTasks ? S.selectedTasks.size : 0) + '</span>' +
+      '</span>' +
+      '<button type="button" class="btn btn-xs btn-ghost" id="btnTasksBatchDeselectAll" style="font-size:.74rem;padding:2px 8px">Снять выделение</button>' +
+      '<span style="color:#cbd5e1">|</span>' +
+      '<div style="display:flex;align-items:center;gap:4px">' +
+        '<select class="select" id="tasksBatchStatusSelect">' +
+          '<option value="">— Статус —</option>' +
+          '<option value="new">Новая</option>' +
+          '<option value="assigned">Назначена / В работе</option>' +
+          '<option value="in_progress">В процессе</option>' +
+          '<option value="done">Выполнена (СМР)</option>' +
+          '<option value="cancelled">Отменена</option>' +
+          '<option value="inspection">Контроль / Инспекция</option>' +
+          '<option value="rework">На доработке</option>' +
+        '</select>' +
+        '<button type="button" class="btn btn-xs btn-primary" id="btnTasksBatchApplyStatus" style="font-size:.75rem;padding:3px 8px">Применить статус</button>' +
+      '</div>' +
+      '<span style="color:#cbd5e1">|</span>' +
+      '<div style="display:flex;align-items:center;gap:4px">' +
+        '<button type="button" class="btn btn-xs" id="btnTasksBatchAccept" style="background:#16a34a;color:#fff;border:none;border-radius:4px;font-size:.75rem;padding:3px 8px;font-weight:600">✓ Принять выбранные</button>' +
+        '<button type="button" class="btn btn-xs" id="btnTasksBatchReject" style="background:#dc2626;color:#fff;border:none;border-radius:4px;font-size:.75rem;padding:3px 8px;font-weight:600">✕ На доработку выбранные</button>' +
+      '</div>' +
+    '</div>' +
+    '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+      '<select class="select" id="tasksBatchContractorSelect">' +
+        '<option value="">— Назначить подрядчика —</option>' +
+        contrOptions +
+      '</select>' +
+      '<button type="button" class="btn btn-xs btn-primary" id="btnTasksBatchApplyContractor" style="font-size:.75rem;padding:3px 8px">Назначить</button>' +
+      '<button type="button" class="btn btn-xs btn-ghost" id="btnTasksBatchClearContractor" style="font-size:.75rem;padding:3px 8px;color:#dc2626;border-color:#fca5a5">Снять подрядчика</button>' +
+    '</div>' +
+  '</div>';
 
   return '<h1 class="page-title">Заявки</h1>' +
     topControls +
     filtersPanelHtml +
     chipsHtml +
     totals +
+    (isWorker ? '' : batchActionBarHtml) +
     '<div class="card tbl-wrap">' +
       '<table class="tasks-table"><thead><tr>' +
-        '<th style="width:120px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'id\')" title="Сортировать по номеру заявки">Номер / ЭДО' + taskSortIndicator('id') + '</th>' +
-        '<th style="width:90px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'date\')" title="Сортировать по дате поступления">Дата / ПП' + taskSortIndicator('date') + '</th>' +
-        '<th style="width:105px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'deadline\')" title="Сортировать по дедлайну">Дедлайн / Риск' + taskSortIndicator('deadline') + '</th>' +
-        '<th style="width:190px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'address\')" title="Сортировать по адресу">Адрес / Карта' + taskSortIndicator('address') + '</th>' +
-        '<th style="width:105px">Что делать</th>' +
-        '<th style="width:85px">Сколько</th>' +
-        '<th style="width:130px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'contractor\')" title="Сортировать по подрядчику">Исполнитель / ПМ' + taskSortIndicator('contractor') + '</th>' +
+        (isWorker ? '' : '<th style="width:36px;text-align:center"><input type="checkbox" id="selectAllTasksListChk" title="Выбрать все (по текущему отбору фильтра)"></th>') +
         (function() {
-          if (appMode === 'customer') return '<th style="width:90px">Цена (Вход)</th><th style="width:130px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'amount\')" title="Сортировать по стоимости">Стоимость / Дорога' + taskSortIndicator('amount') + '</th>';
-          if (appMode === 'contractor') return '<th style="width:90px">Цена (Подряд)</th><th style="width:130px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'amount\')" title="Сортировать по стоимости">Стоимость / Дорога' + taskSortIndicator('amount') + '</th>';
-          if (appMode === 'supply') return '<th style="width:100px">Статус ТМЦ</th><th style="width:130px">Склад / Трек</th>';
-          if (appMode === 'docs') return '<th style="width:100px">Статус ИД</th><th style="width:130px">Портал</th>';
-          if (appMode === 'finance') return '<th style="width:100px">Счета / Акты</th><th style="width:130px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'amount\')" title="Сортировать по марже">Фин. итог (Маржа)' + taskSortIndicator('amount') + '</th>';
-          return '';
+          if (appMode === 'subcontract') {
+            return '<th style="width:130px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'id\')" title="Сортировать по номеру заявки">№ Заявки / Статус' + taskSortIndicator('id') + '</th>' +
+              '<th style="width:260px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'address\')" title="Сортировать по адресу">Объект и адрес' + taskSortIndicator('address') + '</th>' +
+              '<th style="width:115px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'deadline\')" title="Сортировать по дедлайну">Дедлайн / Риск' + taskSortIndicator('deadline') + '</th>' +
+              '<th style="width:210px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'contractor\')" title="Сортировать по подрядчику">Подрядчик(и) и договор' + taskSortIndicator('contractor') + '</th>' +
+              '<th style="width:125px">Объём (порты)</th>' +
+              '<th style="width:135px;text-align:right">Сумма субподряда (₽)</th>' +
+              '<th style="width:160px">Взаиморасчёты</th>' +
+              '<th style="width:170px;text-align:right">Статус СМР / Действия</th>';
+          }
+          if (appMode === 'supply') {
+            return '<th style="width:280px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'address\')" title="Сортировать по адресу">№ Заявки / Адрес объекта' + taskSortIndicator('address') + '</th>' +
+              '<th style="width:180px">Поставщик / Склад</th>' +
+              '<th style="width:170px">Статус отгрузки (клик в 1 клик)</th>' +
+              '<th style="width:180px">ТК / Трек-номер</th>' +
+              '<th style="width:130px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'deadline\')" title="Сортировать по дедлайну">Срок доставки' + taskSortIndicator('deadline') + '</th>' +
+              '<th style="width:150px;text-align:right">Спецификация ТМЦ</th>';
+          }
+          if (appMode === 'docs') {
+            return '<th style="width:280px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'address\')" title="Сортировать по адресу">№ Заявки / Адрес объекта' + taskSortIndicator('address') + '</th>' +
+              '<th style="width:160px">Заказчик / Объект</th>' +
+              '<th style="width:180px">Статус ИД (динамический)</th>' +
+              '<th style="width:160px">КЖ и Схема СКС</th>' +
+              '<th style="width:190px;text-align:right">Действия с ИД</th>';
+          }
+          return '<th style="width:120px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'id\')" title="Сортировать по номеру заявки">Номер / ЭДО' + taskSortIndicator('id') + '</th>' +
+            '<th style="width:90px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'date\')" title="Сортировать по дате поступления">Дата / ПП' + taskSortIndicator('date') + '</th>' +
+            '<th style="width:105px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'deadline\')" title="Сортировать по дедлайну">Дедлайн / Риск' + taskSortIndicator('deadline') + '</th>' +
+            '<th style="width:190px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'address\')" title="Сортировать по адресу">Адрес / Карта' + taskSortIndicator('address') + '</th>' +
+            '<th style="width:105px">Что делать</th>' +
+            '<th style="width:85px">Сколько</th>' +
+            '<th style="width:160px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'contractor\')" title="Сортировать по подрядчику">Исполнитель / ПМ' + taskSortIndicator('contractor') + '</th>' +
+            (function() {
+              if (appMode === 'customer') return '<th style="width:90px">Цена (Вход)</th><th style="width:130px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'amount\')" title="Сортировать по стоимости">Стоимость / Дорога' + taskSortIndicator('amount') + '</th>';
+              if (appMode === 'finance') return '<th style="width:100px">Счета / Акты</th><th style="width:130px;cursor:pointer;user-select:none" onclick="window.sortTasksBy(\'amount\')" title="Сортировать по марже">Фин. итог (Маржа)' + taskSortIndicator('amount') + '</th>';
+              return '';
+            })() +
+            '<th style="width:140px;text-align:right">Действия</th>';
         })() +
-        '<th style="width:140px;text-align:right">Действия</th>' +
       '</tr></thead><tbody>' + tableRows + more + '</tbody></table>' +
     '</div>' +
     renderContractorPicker();
@@ -1949,6 +2892,7 @@ function acceptTask(taskId) {
     renderApp();
   });
 }
+window.acceptTask = acceptTask;
 
 async function declineTask(taskId) {
   if (!await confirmAction('Отказаться от заявки? Она станет неназначенной.')) return;
@@ -1961,6 +2905,7 @@ async function declineTask(taskId) {
     renderApp();
   });
 }
+window.declineTask = declineTask;
 function acceptTaskFromNotif(taskId) {
   var box = document.getElementById('notif-dropdown');
   if (box) box.style.display = 'none';
@@ -2344,7 +3289,7 @@ window.openSubcontractRateModal = function(taskId) {
   var t = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); });
   if (!t) return;
 
-  var ports = Number(t.fact) || Number(t.inOrder) || 1;
+  var ports = t.fact !== null && t.fact !== undefined && t.fact !== '' ? Number(t.fact) : (Number(t.inOrder) || 0);
   var fin = getTaskFinance(t);
   var raw = t.rawData || {};
   var cFin = getTaskContractorFinance(t);

@@ -3,6 +3,7 @@ function pageChat() {
   initChatSocket();
 
   if (!S.chatSidebarTab) S.chatSidebarTab = 'direct';
+  var isWorker = S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
 
   // Запрашиваем списки чатов с сервера
   api('/chats').then(function(res) {
@@ -35,7 +36,7 @@ function pageChat() {
     }).join('');
 
     var sidebar = document.getElementById('chat-sidebar-users');
-    if (sidebar) sidebar.innerHTML = usersHtml || '<div class="p t3">Нет других пользователей</div>';
+    if (sidebar) sidebar.innerHTML = usersHtml || '<div class="p t3">Нет доступных собеседников</div>';
 
     if (window.renderTaskChatsList) {
       window.renderTaskChatsList(res.taskChats);
@@ -74,6 +75,7 @@ function pageChat() {
 
         <!-- Секция: Личные и Общий чат -->
         <div id="chat-section-direct" style="overflow-y:auto; flex:1; display:${!isTasksTab ? 'block' : 'none'}">
+          ${!isWorker ? `
           <!-- Общий чат -->
           <div onclick="openGeneralChat()" 
                style="padding:12px 14px; border-bottom:1px solid var(--border); cursor:pointer; display:flex; align-items:center; gap:10px; background:${!S.aiActive && S.activeRoomId && !S.activeTaskChatId ? 'var(--orange-bg)' : '#fff'}"
@@ -86,6 +88,7 @@ function pageChat() {
               <div style="font-size:.72rem; color:var(--text-3)">Все сотрудники</div>
             </div>
           </div>
+          ` : ''}
           <div style="padding:8px 14px; font-size:.7rem; font-weight:700; color:var(--text-3); text-transform:uppercase; margin-top:8px">Личные сообщения</div>
           <div id="chat-sidebar-users">Загрузка...</div>
         </div>
@@ -194,7 +197,7 @@ function pageChat() {
         <!-- Поле ввода (ВСЕГДА прижато к низу) -->
         <div id="chat-input-area" style="padding:10px 14px; border-top:1px solid var(--border); display:none; gap:8px; background:#fff; align-items:center;">
           <button type="button" class="btn btn-sm btn-ghost" onclick="triggerMainChatUpload()" title="Прикрепить файл или фото" style="padding:6px 10px; font-size:1rem;">📎</button>
-          <input type="file" id="mainChatFileInput" style="display:none" onchange="handleMainChatFileUpload(event)">
+          <input type="file" id="mainChatFileInput" multiple style="display:none" onchange="handleMainChatFileUpload(event)">
           <input id="chat_text_input" type="text" class="input" placeholder="Напишите сообщение..." style="flex:1; font-size:.85rem; padding:7px 10px;" onkeydown="if(event.key==='Enter') sendChatMessage()">
           <button class="btn btn-sm btn-primary" onclick="sendChatMessage()" style="padding:7px 14px; font-weight:600; display:inline-flex; align-items:center; gap:6px;"><span class="btn-svg-icon">${ICONS.chat}</span><span>Отправить</span></button>
         </div>
@@ -425,6 +428,8 @@ function initChatSocket() {
 }
 
 function openGeneralChat() {
+  var isWorker = S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
+  if (isWorker) return;
   if (!S.chatList || !S.chatList.generalChat) return;
   S.activeTaskChatId = null;
   openChatRoom(S.chatList.generalChat.id, '📢 Общий чат компании');
@@ -440,6 +445,8 @@ function openDirectChat(targetUserId, targetName) {
     if (res && res.roomId) {
       openChatRoom(res.roomId, '💬 ' + targetName);
     }
+  }).catch(function(err) {
+    alert((err && err.message) || 'Не удалось открыть диалог');
   });
 }
 
@@ -795,15 +802,18 @@ function triggerMainChatUpload() {
 window.triggerMainChatUpload = triggerMainChatUpload;
 
 function handleMainChatFileUpload(event) {
-  var file = event.target.files && event.target.files[0];
-  if (!file) return;
+  var files = event.target.files;
+  if (!files || !files.length) return;
   if (!S.activeRoomId) {
     alert('Сначала выберите чат');
+    event.target.value = '';
     return;
   }
 
   var formData = new FormData();
-  formData.append('file', file);
+  for (var i = 0; i < files.length; i++) {
+    formData.append('files', files[i]);
+  }
 
   var uploadBtn = event.target.previousElementSibling;
   var origHtml = uploadBtn ? uploadBtn.innerHTML : '📎';
@@ -818,7 +828,11 @@ function handleMainChatFileUpload(event) {
     body: formData
   })
   .then(function(r) {
-    if (!r.ok) throw new Error('Ошибка сервера: ' + r.status);
+    if (!r.ok) {
+      return r.json().catch(function() { return { error: 'Ошибка сервера: ' + r.status }; }).then(function(err) {
+        throw new Error((err && err.error) ? err.error : ('Ошибка сервера: ' + r.status));
+      });
+    }
     return r.json();
   })
   .then(function(res) {
@@ -828,11 +842,16 @@ function handleMainChatFileUpload(event) {
     }
     event.target.value = '';
     S.mainChatPendingAttachments = S.mainChatPendingAttachments || [];
-    S.mainChatPendingAttachments.push({
-      url: res.url,
-      name: res.name || file.name,
-      size: res.size || file.size,
-      type: res.type || file.type
+    var items = (res && Array.isArray(res.files) && res.files.length) ? res.files : [res];
+    items.forEach(function(item, idx) {
+      if (!item || !item.url) return;
+      var fallbackFile = files[idx] || files[0];
+      S.mainChatPendingAttachments.push({
+        url: item.url,
+        name: item.name || (fallbackFile ? fallbackFile.name : 'Файл'),
+        size: item.size || (fallbackFile ? fallbackFile.size : 0),
+        type: item.type || (fallbackFile ? fallbackFile.type : '')
+      });
     });
     renderMainChatPendingAttachments();
   })
@@ -841,6 +860,7 @@ function handleMainChatFileUpload(event) {
       uploadBtn.innerHTML = origHtml;
       uploadBtn.disabled = false;
     }
+    event.target.value = '';
     alert('Не удалось прикрепить файл: ' + err.message);
   });
 }
@@ -996,15 +1016,17 @@ function renderChatMembersModalDOM(roomId, taskId, members) {
       (membersListHtml || '<div class="p t3" style="text-align:center">Нет участников</div>') +
     '</div>' +
 
-    '<div style="background:#f8fafc;padding:12px;border-radius:8px;border:1px solid var(--border)">' +
-      '<div style="font-size:.78rem;font-weight:700;color:var(--text-2);margin-bottom:6px">➕ Добавить сотрудника в чат</div>' +
-      '<div style="display:flex;gap:6px">' +
-        '<select id="_add_chat_member_select" class="input" style="flex:1;font-size:.82rem">' +
-          candidateOptions +
-        '</select>' +
-        '<button type="button" class="btn btn-sm btn-primary" onclick="addChatMember(' + roomId + ', \'' + taskId + '\')" style="white-space:nowrap">Добавить</button>' +
-      '</div>' +
-    '</div>' +
+    (canManage ? (
+      '<div style="background:#f8fafc;padding:12px;border-radius:8px;border:1px solid var(--border)">' +
+        '<div style="font-size:.78rem;font-weight:700;color:var(--text-2);margin-bottom:6px">➕ Добавить сотрудника в чат</div>' +
+        '<div style="display:flex;gap:6px">' +
+          '<select id="_add_chat_member_select" class="input" style="flex:1;font-size:.82rem">' +
+            candidateOptions +
+          '</select>' +
+          '<button type="button" class="btn btn-sm btn-primary" onclick="addChatMember(' + roomId + ', \'' + taskId + '\')" style="white-space:nowrap">Добавить</button>' +
+        '</div>' +
+      '</div>'
+    ) : '') +
   '</div>';
 
   document.body.appendChild(modal);

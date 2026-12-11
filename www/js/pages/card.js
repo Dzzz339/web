@@ -33,7 +33,10 @@ window.setCardContractFilterMode = function(mode) {
 };
 
 window.onCardOwnCompanyChange = function(val) {
-  var numVal = Number(val);
+  var numVal = val === '' ? null : Number(val);
+  var ownCompanies = Array.isArray(S.ownCompanies) ? S.ownCompanies : [];
+  if (numVal !== null && (!Number.isInteger(numVal) || !ownCompanies.some(function(oc){ return Number(oc.id) === numVal; }))) return;
+  if (!S.cardDraft) S.cardDraft = {};
   S.cardDraft.own_company_id = numVal;
   var t = (S.tasks || []).find(function(x){ return String(x.id) === String(S.cardId); });
   if (t) {
@@ -81,10 +84,8 @@ window.approveTaskEntry = function(taskId) {
     assignmentStatus: 'accepted'
   };
 
-  if (S.cardDraft && S.cardDraft.own_company_id) {
+  if (S.cardDraft && S.cardDraft.own_company_id !== undefined) {
     payload.own_company_id = S.cardDraft.own_company_id;
-  } else if (!t.own_company_id) {
-    payload.own_company_id = isSber ? 2 : 1;
   }
 
   api('/tasks/' + encodeURIComponent(taskId), {
@@ -139,7 +140,7 @@ window.editCardTechLink = function(taskId) {
       '<span>📁 Ссылка на Облако ТЗ / Яндекс.Диск</span>' +
     '</h3>' +
     '<div style="font-size:.82rem;color:var(--text-3);margin-bottom:14px">Укажите ссылку на папку с технической документацией и проектом объекта для субподрядчика:</div>' +
-    
+
     '<!-- Блок автоматического создания папки в Seafile -->' +
     '<div style="background:#f0fdf4;border:1.5px solid #86efac;border-radius:8px;padding:12px 14px;margin-bottom:16px">' +
       '<div style="font-weight:700;color:#166534;font-size:.85rem;margin-bottom:3px;display:flex;align-items:center;gap:6px">' +
@@ -155,7 +156,7 @@ window.editCardTechLink = function(taskId) {
 
     '<div style="font-size:.8rem;font-weight:600;margin-bottom:4px;color:var(--text-2)">Или вставьте прямую ссылку вручную:</div>' +
     '<input type="url" id="_tech_link_inp" value="' + escHtml(curLink) + '" placeholder="https://cloud.stockeasy.ru/d/... или https://disk.yandex.ru/d/..." style="width:100%;padding:9px 12px;font-size:.88rem;border:1.5px solid var(--border);border-radius:6px;box-sizing:border-box;margin-bottom:18px">' +
-    
+
     '<div style="display:flex;justify-content:space-between;align-items:center">' +
       '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_tech_link_modal\').remove()">Отмена</button>' +
       '<button type="button" id="_tech_link_save_btn" class="btn btn-sm btn-primary" style="padding:7px 18px;font-weight:700">💾 Сохранить ссылку</button>' +
@@ -454,120 +455,118 @@ window.rejectSmrFact = function(taskId) {
 
 window.openCableJournalGeneratorModal = function(taskId) {
   var t = (S.tasks || []).find(function(x) { return String(x.id) === String(taskId); }) || {};
-  var planCount = Number(t.inOrder || t.ports || t.fact || 24);
-  if (!planCount || planCount <= 0) planCount = 24;
+  var planCount = Number(t.inOrder ?? t.in_order ?? t.ports ?? '');
+  if (!Number.isFinite(planCount) || planCount <= 0) planCount = 0;
 
   var oldM = document.getElementById('_kj_generator_modal');
   if (oldM) oldM.remove();
 
   var defaultBuilding = (t.address ? t.address.split(',')[0].trim() : (t.customer || 'Основной'));
-  if (!defaultBuilding || defaultBuilding.length > 30) defaultBuilding = 'Корпус 1';
+  if (!defaultBuilding || defaultBuilding.length > 30) defaultBuilding = 'Основное здание';
 
   var modal = document.createElement('div');
   modal.id = '_kj_generator_modal';
   modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.65);z-index:99999;display:flex;align-items:center;justify-content:center;padding:1rem;backdrop-filter:blur(3px)';
 
-  modal.innerHTML = '<div style="background:#fff;border-radius:10px;box-shadow:0 20px 40px rgba(0,0,0,0.25);width:100%;max-width:580px;max-height:90vh;overflow-y:auto;border:1px solid #cbd5e1;display:flex;flex-direction:column">' +
-    '<div style="padding:14px 18px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;background:#f8fafc;border-top-left-radius:10px;border-top-right-radius:10px">' +
-      '<div style="display:flex;align-items:center;gap:8px">' +
-        '<span style="font-size:1.3rem">⚡</span>' +
+  modal.innerHTML = '<div style="background:#fff;border-radius:12px;box-shadow:0 20px 40px rgba(0,0,0,0.25);width:100%;max-width:640px;max-height:92vh;overflow-y:auto;border:1px solid #cbd5e1;display:flex;flex-direction:column">' +
+    '<div style="padding:14px 20px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;background:#f8fafc;border-top-left-radius:12px;border-top-right-radius:12px">' +
+      '<div style="display:flex;align-items:center;gap:10px">' +
+        '<span style="font-size:1.35rem">⚡</span>' +
         '<div>' +
-          '<div style="font-weight:700;font-size:1rem;color:#0f172a">Генератор структуры Кабельного Журнала (СКС)</div>' +
-          '<div style="font-size:.74rem;color:#64748b">Формирование шкафов, патч-панелей и маркировки по стандарту ИД</div>' +
+          '<div style="font-weight:700;font-size:1.05rem;color:#0f172a">Мастер структуры Кабельного Журнала (КЖ)</div>' +
+          '<div style="font-size:.74rem;color:#64748b">Инженерный расчет Алексея: шкафы, юниты, патч-панели К/Т и контрольные суммы</div>' +
         '</div>' +
       '</div>' +
-      '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_kj_generator_modal\').remove()" style="font-size:1.1rem;padding:2px 8px;color:#64748b">✕</button>' +
+      '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_kj_generator_modal\').remove()" style="font-size:1.2rem;line-height:1;color:#64748b">&times;</button>' +
     '</div>' +
 
-    '<div style="padding:16px 18px;display:flex;flex-direction:column;gap:12px;font-size:.84rem">' +
-      '<div style="background:#f1f5f9;padding:10px 12px;border-radius:6px;border-left:4px solid #3b82f6;font-size:.78rem;color:#334155">' +
-        'Объект: <b>#' + escHtml(t.id) + '</b> · План портов в заказе: <b>' + (t.inOrder || t.ports || '—') + ' шт.</b>' +
+    '<div style="padding:18px 20px;display:flex;flex-direction:column;gap:12px;font-size:.84rem">' +
+      '<div style="background:#f1f5f9;padding:10px 14px;border-radius:6px;border-left:4px solid #3b82f6;font-size:.78rem;color:#334155;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">' +
+        '<div>Объект: <b>#' + escHtml(t.id) + '</b> (' + escHtml(t.address || '—') + ')</div>' +
+        '<div>Портов в заказе: <b style="color:#2563eb;font-size:.9rem">' + planCount + ' шт.</b></div>' +
       '</div>' +
 
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
+      '<!-- 1. Параметры шкафа и размещения -->' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">' +
         '<div>' +
-          '<label style="display:block;font-size:.76rem;font-weight:700;color:#475569;margin-bottom:4px">Шкаф / ТКШ:</label>' +
+          '<label style="display:block;font-size:.74rem;font-weight:700;color:#475569;margin-bottom:4px">Шкаф / ТКШ:</label>' +
           '<input type="text" id="kj_gen_cabinet" value="ТКШ-1" class="inp" style="width:100%;font-size:.82rem;padding:5px 8px">' +
         '</div>' +
         '<div>' +
-          '<label style="display:block;font-size:.76rem;font-weight:700;color:#475569;margin-bottom:4px">Корпус / Здание:</label>' +
-          '<input type="text" id="kj_gen_building" value="' + escHtml(defaultBuilding) + '" class="inp" style="width:100%;font-size:.82rem;padding:5px 8px">' +
+          '<label style="display:block;font-size:.74rem;font-weight:700;color:#475569;margin-bottom:4px">Емкость шкафа (U):</label>' +
+          '<input type="text" id="kj_gen_cabinet_units" value="24U" class="inp" style="width:100%;font-size:.82rem;padding:5px 8px">' +
+        '</div>' +
+        '<div>' +
+          '<label style="display:block;font-size:.74rem;font-weight:700;color:#475569;margin-bottom:4px">Этаж шкафа:</label>' +
+          '<input type="text" id="kj_gen_cab_floor" value="2" class="inp" style="width:100%;font-size:.82rem;padding:5px 8px;text-align:center" onchange="window._updateKjGenPreview()">' +
         '</div>' +
       '</div>' +
 
-      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
+      '<!-- 2. Параметры ТЗ: ПП и порты -->' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">' +
         '<div>' +
-          '<label style="display:block;font-size:.76rem;font-weight:700;color:#475569;margin-bottom:4px">Емкость патч-панели:</label>' +
+          '<label style="display:block;font-size:.74rem;font-weight:700;color:#475569;margin-bottom:4px">Рабочих портов (ТЗ):</label>' +
+          '<input type="number" id="kj_gen_active_ports" min="1" max="2000" value="' + planCount + '" class="inp" style="width:100%;font-size:.85rem;font-weight:700;padding:5px 8px" oninput="window._updateKjGenPreview()">' +
+        '</div>' +
+        '<div>' +
+          '<label style="display:block;font-size:.74rem;font-weight:700;color:#475569;margin-bottom:4px">Патч-панелей (по ТЗ):</label>' +
+          '<input type="number" id="kj_gen_panels_count" min="1" max="50" value="11" class="inp" style="width:100%;font-size:.85rem;font-weight:700;padding:5px 8px" oninput="window._updateKjGenPreview()">' +
+        '</div>' +
+        '<div>' +
+          '<label style="display:block;font-size:.74rem;font-weight:700;color:#475569;margin-bottom:4px">Портов в одной ПП:</label>' +
           '<select id="kj_gen_panel_cap" class="inp" style="width:100%;font-size:.82rem;padding:5px 8px" onchange="window._updateKjGenPreview()">' +
-            '<option value="24" selected>24 порта (стандарт СКС)</option>' +
+            '<option value="24" selected>24 порта (стандарт)</option>' +
             '<option value="48">48 портов</option>' +
             '<option value="16">16 портов</option>' +
           '</select>' +
         '</div>' +
-        '<div>' +
-          '<label style="display:block;font-size:.76rem;font-weight:700;color:#475569;margin-bottom:4px">Формат маркировки портов:</label>' +
-          '<select id="kj_gen_marking_fmt" class="inp" style="width:100%;font-size:.82rem;padding:5px 8px" onchange="window._updateKjGenPreview()">' +
-            '<option value="panel_port" selected>ПП.порт (1.01..1.24, 2.01..2.24) — стандарт СКС</option>' +
-            '<option value="floor_port">этаж.порт (1.1..1.24, 2.1..2.24) — поэтажный</option>' +
-            '<option value="seq">Сквозной порт (1, 2, ... N)</option>' +
-          '</select>' +
-        '</div>' +
       '</div>' +
 
-      '<div>' +
-        '<label style="display:block;font-size:.76rem;font-weight:700;color:#475569;margin-bottom:4px">Режим распределения:</label>' +
-        '<div style="display:flex;gap:16px;background:#f8fafc;padding:8px 12px;border-radius:6px;border:1px solid #e2e8f0">' +
-          '<label style="display:flex;align-items:center;gap:6px;font-size:.8rem;font-weight:600;cursor:pointer">' +
-            '<input type="radio" name="kj_mode" value="total" checked onchange="window._toggleKjGenMode(\'total\')"> ⚡ Экспресс по общему объему' +
-          '</label>' +
-          '<label style="display:flex;align-items:center;gap:6px;font-size:.8rem;font-weight:600;cursor:pointer">' +
-            '<input type="radio" name="kj_mode" value="floors" onchange="window._toggleKjGenMode(\'floors\')"> 🏢 Поэтажная структура (как в ИД)' +
-          '</label>' +
+      '<!-- 3. Разделение типов линий К / Т и чередование юнитов -->' +
+      '<div style="background:#f8fafc;padding:10px 14px;border-radius:8px;border:1px solid #e2e8f0;display:flex;flex-direction:column;gap:8px">' +
+        '<label style="display:flex;align-items:center;gap:8px;font-size:.82rem;font-weight:700;color:#1e293b;cursor:pointer">' +
+          '<input type="checkbox" id="kj_gen_split_kt" checked onchange="window._updateKjGenPreview()">' +
+          'Разделять типы: Компьютерные («К») и Телефонные («Т») по отдельным патч-панелям' +
+        '</label>' +
+        '<div style="font-size:.74rem;color:#64748b">' +
+          'При разделении порты делятся 50/50: ПП-1..ПП-5 под компьютерные розетки («К»), ПП-6..ПП-10 под телефонные розетки («Т»), ПП-11 — резервная панель.' +
         '</div>' +
+        '<label style="display:flex;align-items:center;gap:8px;font-size:.78rem;color:#475569;cursor:pointer;margin-top:2px">' +
+          '<input type="checkbox" id="kj_gen_no_organizers" checked onchange="window._updateKjGenPreview()">' +
+          'Без кабельных органайзеров (чередование ПП и коммутаторов: U1, U3, U5, ..., U21)' +
+        '</label>' +
       '</div>' +
 
-      '<div id="kj_gen_total_wrap">' +
-        '<label style="display:block;font-size:.76rem;font-weight:700;color:#475569;margin-bottom:4px">Общее количество портов для генерации:</label>' +
-        '<input type="number" id="kj_gen_total_count" min="1" max="2000" value="' + planCount + '" class="inp" style="width:100%;font-size:.85rem;font-weight:700;padding:5px 8px" oninput="window._updateKjGenPreview()">' +
-      '</div>' +
-
-      '<div id="kj_gen_floors_wrap" style="display:none">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">' +
-          '<label style="font-size:.76rem;font-weight:700;color:#475569;margin:0">Распределение портов по этажам:</label>' +
-          '<button type="button" class="btn btn-xs btn-ghost" onclick="window._addKjFloorRow()" style="font-size:.72rem;padding:2px 6px;color:#2563eb">+ Добавить этаж</button>' +
-        '</div>' +
-        '<div id="kj_floors_list" style="display:flex;flex-direction:column;gap:6px;max-height:140px;overflow-y:auto;padding-right:4px">' +
-          '<div class="kj-floor-item" style="display:flex;gap:8px;align-items:center">' +
-            '<input type="text" class="inp kj-floor-name" value="1" placeholder="Этаж" style="width:100px;font-size:.78rem;padding:4px 6px">' +
-            '<input type="number" class="inp kj-floor-qty" value="' + planCount + '" placeholder="Портов" min="1" style="flex:1;font-size:.78rem;padding:4px 6px" oninput="window._updateKjGenPreview()">' +
-            '<button type="button" class="btn btn-xs btn-ghost" style="color:#ef4444" onclick="this.parentElement.remove();window._updateKjGenPreview()">✖</button>' +
-          '</div>' +
-        '</div>' +
-      '</div>' +
-
+      '<!-- 4. Формула маркировки и кабель -->' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
         '<div>' +
-          '<label style="display:block;font-size:.76rem;font-weight:700;color:#475569;margin-bottom:4px">Марка кабеля по умолчанию:</label>' +
-          '<input type="text" id="kj_gen_cable_mark" value="UTP 4x2x0.52 Cat.5e LSZH" class="inp" style="width:100%;font-size:.8rem;padding:5px 8px">' +
+          '<label style="display:block;font-size:.74rem;font-weight:700;color:#475569;margin-bottom:4px">Формат маркировки розетки РМ:</label>' +
+          '<select id="kj_gen_marking_fmt" class="inp" style="width:100%;font-size:.82rem;padding:5px 8px" onchange="window._updateKjGenPreview()">' +
+            '<option value="alexei_kt" selected>Этаж.ПортТип (2.1К, 2.24К, 2.25К, 1.1Т) — эталон Алексея</option>' +
+            '<option value="floor_port">Этаж.Порт (2.1, 2.2, 1.1...)</option>' +
+            '<option value="panel_port">ПП.Порт (1.01, 1.02...)</option>' +
+            '<option value="seq">Сквозной (1, 2, ... N)</option>' +
+          '</select>' +
         '</div>' +
         '<div>' +
-          '<label style="display:block;font-size:.76rem;font-weight:700;color:#475569;margin-bottom:4px">Схема обжима:</label>' +
-          '<input type="text" id="kj_gen_crimping" value="T568B" class="inp" style="width:100%;font-size:.8rem;padding:5px 8px">' +
+          '<label style="display:block;font-size:.74rem;font-weight:700;color:#475569;margin-bottom:4px">Марка кабеля из спецификации:</label>' +
+          '<input type="text" id="kj_gen_cable_mark" value="UTP 4x2x0.52 Cat.5e LSZH" class="inp" style="width:100%;font-size:.82rem;padding:5px 8px">' +
         '</div>' +
       '</div>' +
 
-      '<div id="kj_gen_preview_box" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:8px 12px;font-size:.78rem;color:#1e40af;line-height:1.4">' +
+      '<!-- 5. Плашка расчета контрольных сумм и структуры -->' +
+      '<div id="kj_gen_preview_box" style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:8px;padding:10px 14px;font-size:.78rem;color:#1e40af;line-height:1.45">' +
       '</div>' +
 
-      '<label style="display:flex;align-items:center;gap:6px;font-size:.78rem;color:#475569;cursor:pointer">' +
+      '<label style="display:flex;align-items:center;gap:8px;font-size:.78rem;color:#475569;cursor:pointer">' +
         '<input type="checkbox" id="kj_gen_replace_existing" checked>' +
-        'Заменить текущие строки КЖ сгенерированными' +
+        'Очистить текущие строки КЖ и сформировать новую структуру' +
       '</label>' +
     '</div>' +
 
-    '<div style="padding:12px 18px;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end;gap:8px;background:#f8fafc;border-bottom-left-radius:10px;border-bottom-right-radius:10px">' +
+    '<div style="padding:14px 20px;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end;gap:8px;background:#f8fafc;border-bottom-left-radius:12px;border-bottom-right-radius:12px">' +
       '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_kj_generator_modal\').remove()">Отмена</button>' +
-      '<button type="button" class="btn btn-sm btn-primary" id="kj_gen_execute_btn" onclick="window._executeKjGeneration(\'' + taskId + '\')" style="font-weight:700">⚡ Сгенерировать порты</button>' +
+      '<button type="button" class="btn btn-sm btn-primary" id="kj_gen_execute_btn" onclick="window._executeKjGeneration(\'' + taskId + '\')" style="font-weight:700">⚡ Сгенерировать порты КЖ</button>' +
     '</div>' +
   '</div>';
 
@@ -575,66 +574,39 @@ window.openCableJournalGeneratorModal = function(taskId) {
   window._updateKjGenPreview();
 };
 
-window._toggleKjGenMode = function(mode) {
-  var tWrap = document.getElementById('kj_gen_total_wrap');
-  var fWrap = document.getElementById('kj_gen_floors_wrap');
-  if (mode === 'floors') {
-    if (tWrap) tWrap.style.display = 'none';
-    if (fWrap) fWrap.style.display = 'block';
-  } else {
-    if (tWrap) tWrap.style.display = 'block';
-    if (fWrap) fWrap.style.display = 'none';
-  }
-  window._updateKjGenPreview();
-};
-
-window._addKjFloorRow = function() {
-  var list = document.getElementById('kj_floors_list');
-  if (!list) return;
-  var items = list.querySelectorAll('.kj-floor-item');
-  var nextFloor = items.length + 1;
-  var row = document.createElement('div');
-  row.className = 'kj-floor-item';
-  row.style.cssText = 'display:flex;gap:8px;align-items:center';
-  row.innerHTML = '<input type="text" class="inp kj-floor-name" value="' + nextFloor + '" placeholder="Этаж" style="width:100px;font-size:.78rem;padding:4px 6px">' +
-    '<input type="number" class="inp kj-floor-qty" value="24" placeholder="Портов" min="1" style="flex:1;font-size:.78rem;padding:4px 6px" oninput="window._updateKjGenPreview()">' +
-    '<button type="button" class="btn btn-xs btn-ghost" style="color:#ef4444" onclick="this.parentElement.remove();window._updateKjGenPreview()">✖</button>';
-  list.appendChild(row);
-  window._updateKjGenPreview();
-};
-
 window._updateKjGenPreview = function() {
   var previewBox = document.getElementById('kj_gen_preview_box');
   if (!previewBox) return;
 
-  var cap = parseInt(document.getElementById('kj_gen_panel_cap')?.value) || 24;
-  var mode = document.querySelector('input[name=kj_mode]:checked')?.value || 'total';
-  var markFmt = document.getElementById('kj_gen_marking_fmt')?.value || 'panel_port';
-  var cabinet = document.getElementById('kj_gen_cabinet')?.value || 'ТКШ-1';
-
-  var totalPorts = 0;
-  if (mode === 'floors') {
-    var floorInputs = document.querySelectorAll('.kj-floor-qty');
-    floorInputs.forEach(function(inp) { totalPorts += (parseInt(inp.value) || 0); });
-  } else {
-    totalPorts = parseInt(document.getElementById('kj_gen_total_count')?.value) || 0;
-  }
-
-  if (totalPorts <= 0) {
-    previewBox.innerHTML = '⚠️ Укажите количество портов для расчета структуры.';
+  var activePorts = parseInt(document.getElementById('kj_gen_active_ports')?.value, 10);
+  if (!Number.isFinite(activePorts) || activePorts <= 0) {
+    previewBox.innerHTML = '<div style="font-weight:700;color:#b45309">Укажите положительное плановое количество рабочих портов. Фактический объём не используется как план.</div>';
     return;
   }
+  var cap = parseInt(document.getElementById('kj_gen_panel_cap')?.value) || 24;
+  var totalPanels = parseInt(document.getElementById('kj_gen_panels_count')?.value) || 11;
+  var splitKT = Boolean(document.getElementById('kj_gen_split_kt')?.checked);
+  var cabinet = document.getElementById('kj_gen_cabinet')?.value || 'ТКШ-1';
 
-  var panelsNeeded = Math.ceil(totalPorts / cap);
-  var lastPanelPorts = totalPorts % cap === 0 ? cap : (totalPorts % cap);
+  var totalPhysicalPorts = totalPanels * cap;
+  var reservePorts = Math.max(0, totalPhysicalPorts - activePorts);
+  var occupiedUnits = totalPanels * 2 - 1; // чередование ПП и коммутатора без органайзеров
 
-  var sampleMark1 = markFmt === 'floor_port' ? '1.1' : (markFmt === 'seq' ? '1' : '1.01');
-  var sampleMark2 = markFmt === 'floor_port' ? '1.24' : (markFmt === 'seq' ? String(cap) : ('1.' + (cap < 10 ? '0' + cap : cap)));
+  var previewHtml = '<div style="font-weight:700;font-size:.84rem;margin-bottom:4px;color:#1d4ed8">📊 Инженерный расчет контрольных сумм:</div>' +
+    '• Всего патч-панелей в шкафу <b>' + escHtml(cabinet) + '</b>: <b>' + totalPanels + ' шт.</b> по ' + cap + ' портов = <b>' + totalPhysicalPorts + ' физических линий</b>.<br>' +
+    '• Рабочих линий по ТЗ: <b>' + activePorts + ' шт.</b> | Резервная емкость: <b>' + reservePorts + ' портов</b> (статус «Резерв», не PASS).<br>' +
+    '• Занято юнитов в шкафу без органайзеров (чередование с коммутаторами): <b>' + occupiedUnits + 'U</b> (U1..U' + occupiedUnits + ').<br>';
 
-  previewBox.innerHTML = '<b>Расчет СКС:</b> Для <b>' + totalPorts + ' портов</b> будет сформировано <b>' + panelsNeeded + ' патч-панел' + (panelsNeeded === 1 ? 'ь' : (panelsNeeded < 5 ? 'и' : 'ей')) + '</b> по ' + cap + ' портов в шкафу <b>' + escHtml(cabinet) + '</b>.<br>' +
-    '• ПП-1 .. ПП-' + panelsNeeded + ' (на последней панели ' + lastPanelPorts + ' из ' + cap + ' портов).<br>' +
-    '• Пример маркировки: <code style="background:#dbeafe;padding:1px 4px;border-radius:3px">' + sampleMark1 + ' .. ' + sampleMark2 + '</code>.<br>' +
-    '• Длины кабелей будут оставлены пустыми (0 м) для последующего ввода монтажником по результатам измерений.';
+  if (splitKT) {
+    var half = Math.ceil(activePorts / 2);
+    previewHtml += '• <b>Компьютерные порты («К»):</b> ' + half + ' шт. (ПП-1 .. ПП-5, маркировка <code style="background:#dbeafe;padding:1px 4px">2.1К .. 2.24К, 2.25К ..</code>).<br>' +
+      '• <b>Телефонные порты («Т»):</b> ' + (activePorts - half) + ' шт. (ПП-6 .. ПП-10, маркировка <code style="background:#dbeafe;padding:1px 4px">1.1Т .. 1.24Т</code>).<br>' +
+      '• <b>ПП-11 (Резервная):</b> 24 свободных порта в горячий резерв.';
+  } else {
+    previewHtml += '• Сквозное заполнение панелей ПП-1..ПП-' + totalPanels + '.';
+  }
+
+  previewBox.innerHTML = previewHtml;
 };
 
 window._executeKjGeneration = function(taskId) {
@@ -644,105 +616,94 @@ window._executeKjGeneration = function(taskId) {
     btn.textContent = '⏳ Генерация...';
   }
 
+  var activePorts = parseInt(document.getElementById('kj_gen_active_ports')?.value, 10);
+  if (!Number.isFinite(activePorts) || activePorts <= 0) {
+    if (typeof showToast === 'function') showToast('Укажите положительное плановое количество рабочих портов', 'error');
+    else alert('Укажите положительное плановое количество рабочих портов');
+    if (btn) { btn.disabled = false; btn.textContent = '⚡ Сгенерировать порты КЖ'; }
+    return;
+  }
   var cap = parseInt(document.getElementById('kj_gen_panel_cap')?.value) || 24;
-  var mode = document.querySelector('input[name=kj_mode]:checked')?.value || 'total';
-  var markFmt = document.getElementById('kj_gen_marking_fmt')?.value || 'panel_port';
+  var totalPanels = parseInt(document.getElementById('kj_gen_panels_count')?.value) || 11;
+  var splitKT = Boolean(document.getElementById('kj_gen_split_kt')?.checked);
   var cabinet = (document.getElementById('kj_gen_cabinet')?.value || 'ТКШ-1').trim();
-  var building = (document.getElementById('kj_gen_building')?.value || '').trim();
+  var cabFloor = (document.getElementById('kj_gen_cab_floor')?.value || '2').trim();
   var cableMark = (document.getElementById('kj_gen_cable_mark')?.value || 'UTP 4x2x0.52 Cat.5e LSZH').trim();
-  var crimping = (document.getElementById('kj_gen_crimping')?.value || 'T568B').trim();
   var replaceExisting = Boolean(document.getElementById('kj_gen_replace_existing')?.checked);
 
+  var totalPhysicalPorts = totalPanels * cap;
   var ports = [];
 
-  if (mode === 'floors') {
-    var floorItems = document.querySelectorAll('.kj-floor-item');
-    var globalPortIdx = 0;
-    var currentPanel = 1;
-    var currentPortInPanel = 1;
+  var halfK = splitKT ? Math.ceil(activePorts / 2) : activePorts;
+  var halfT = splitKT ? (activePorts - halfK) : 0;
 
-    floorItems.forEach(function(item) {
-      var fName = (item.querySelector('.kj-floor-name')?.value || '1').trim();
-      var fQty = parseInt(item.querySelector('.kj-floor-qty')?.value) || 0;
+  var kCounter = 0;
+  var tCounter = 0;
 
-      for (var p = 1; p <= fQty; p++) {
-        globalPortIdx++;
-        var mark = '';
-        if (markFmt === 'floor_port') {
-          mark = fName + '.' + p;
-        } else if (markFmt === 'seq') {
-          mark = String(globalPortIdx);
+  for (var pIdx = 1; pIdx <= totalPanels; pIdx++) {
+    var unitNum = (pIdx * 2 - 1) + 'U'; // U1, U3, U5, ..., U21
+    var ppName = 'ПП-' + pIdx;
+
+    for (var portNum = 1; portNum <= cap; portNum++) {
+      var globalPhysicalIdx = (pIdx - 1) * cap + portNum;
+      var isK = false;
+      var isT = false;
+      var isReserve = false;
+      var lineMarking = '';
+      var outletMarking = '';
+      var floorTerm = cabFloor;
+      var roomName = 'Рабочее место на ' + floorTerm + ' этаже';
+      var testingStatus = 'untested';
+
+      if (splitKT) {
+        if (pIdx <= 5 && kCounter < halfK) {
+          isK = true;
+          kCounter++;
+          // Формула Алексея: =Этаж & "." & (Порт_ПП + (№_ПП - 1) * 24) & Тип
+          lineMarking = floorTerm + '.' + kCounter + 'К';
+          outletMarking = lineMarking;
+        } else if (pIdx > 5 && pIdx <= 10 && tCounter < halfT) {
+          isT = true;
+          tCounter++;
+          lineMarking = floorTerm + '.' + tCounter + 'Т';
+          outletMarking = lineMarking;
         } else {
-          mark = currentPanel + '.' + (currentPortInPanel < 10 ? '0' + currentPortInPanel : currentPortInPanel);
+          isReserve = true;
+          lineMarking = 'РЕЗЕРВ';
+          outletMarking = 'РЕЗЕРВ';
+          roomName = 'Резервная емкость шкафа';
+          testingStatus = 'reserve';
         }
-
-        ports.push({
-          portNumber: String(currentPortInPanel),
-          patchPanel: 'ПП-' + currentPanel,
-          room: 'Этаж ' + fName,
-          marking: mark,
-          cableLength: null,
-          cabinet: cabinet,
-          unit: Math.max(1, (24 - currentPanel + 1)) + 'U',
-          crimping: crimping,
-          testingStatus: 'untested',
-          building: building,
-          floor: fName,
-          cableMark: cableMark,
-          outletMarking: 'РМ-' + globalPortIdx,
-          notes: ''
-        });
-
-        currentPortInPanel++;
-        if (currentPortInPanel > cap) {
-          currentPanel++;
-          currentPortInPanel = 1;
-        }
-      }
-    });
-  } else {
-    var totalCount = parseInt(document.getElementById('kj_gen_total_count')?.value) || 0;
-    if (totalCount <= 0) {
-      alert('Укажите корректное количество портов');
-      if (btn) { btn.disabled = false; btn.textContent = '⚡ Сгенерировать порты'; }
-      return;
-    }
-
-    for (var i = 1; i <= totalCount; i++) {
-      var pPanel = Math.floor((i - 1) / cap) + 1;
-      var pPort = ((i - 1) % cap) + 1;
-      var mark = '';
-      if (markFmt === 'floor_port') {
-        mark = pPanel + '.' + pPort;
-      } else if (markFmt === 'seq') {
-        mark = String(i);
       } else {
-        mark = pPanel + '.' + (pPort < 10 ? '0' + pPort : pPort);
+        if (globalPhysicalIdx <= activePorts) {
+          lineMarking = floorTerm + '.' + globalPhysicalIdx;
+          outletMarking = lineMarking;
+        } else {
+          isReserve = true;
+          lineMarking = 'РЕЗЕРВ';
+          outletMarking = 'РЕЗЕРВ';
+          roomName = 'Резервная емкость шкафа';
+          testingStatus = 'reserve';
+        }
       }
 
       ports.push({
-        portNumber: String(pPort),
-        patchPanel: 'ПП-' + pPanel,
-        room: '',
-        marking: mark,
-        cableLength: null,
+        portNumber: String(portNum),
+        patchPanel: ppName,
+        room: roomName,
+        marking: lineMarking,
+        cableLength: null, // пусто для ввода монтажником!
         cabinet: cabinet,
-        unit: Math.max(1, (24 - pPanel + 1)) + 'U',
-        crimping: crimping,
-        testingStatus: 'untested',
-        building: building,
-        floor: String(pPanel),
+        unit: unitNum,
+        crimping: 'T568B',
+        testingStatus: testingStatus,
+        building: 'Основное здание',
+        floor: floorTerm,
         cableMark: cableMark,
-        outletMarking: 'РМ-' + i,
-        notes: ''
+        outletMarking: outletMarking,
+        notes: isReserve ? 'Резервный порт' : ''
       });
     }
-  }
-
-  if (!ports.length) {
-    alert('Не сформировано ни одной линии');
-    if (btn) { btn.disabled = false; btn.textContent = '⚡ Сгенерировать порты'; }
-    return;
   }
 
   api('/tasks/' + taskId + '/ports/batch', {
@@ -753,7 +714,7 @@ window._executeKjGeneration = function(taskId) {
     var modalEl = document.getElementById('_kj_generator_modal');
     if (modalEl) modalEl.remove();
     if (typeof showToast === 'function') {
-      showToast('Сформировано ' + ports.length + ' линий КЖ с разбивкой по ' + cap + ' портов на патч-панель', 'success');
+      showToast('✓ Сформировано ' + ports.length + ' линий КЖ (' + activePorts + ' рабочих + ' + (totalPhysicalPorts - activePorts) + ' резервных)', 'success');
     }
     refreshPortsList(taskId);
     if (window.renderSmrChecklist) window.renderSmrChecklist(taskId);
@@ -761,52 +722,23 @@ window._executeKjGeneration = function(taskId) {
     alert('Ошибка генерации портов: ' + (err.message || err));
     if (btn) {
       btn.disabled = false;
-      btn.textContent = '⚡ Сгенерировать порты';
+      btn.textContent = '⚡ Сгенерировать порты КЖ';
     }
   });
 };
 
 window.generateSequentialPorts = window.openCableJournalGeneratorModal;
 
-window.syncFactFromKj = async function(taskId, count) {
-  if (!await confirmAction('Установить смонтированный объем в заявке: ' + count + ' шт. (по данным Кабельного журнала)?')) return;
-  api('/tasks/' + encodeURIComponent(taskId), {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ fact: count })
-  }).then(function(res) {
-    var t = (S.tasks || []).find(function(x) { return String(x.id) === String(taskId); });
-    if (t) {
-      t.fact = count;
-      t.factConfirmed = true;
-      if (res && res.task) Object.assign(t, res.task);
-    }
-    var inp = document.querySelector('#smrClosingBlock input[name=fact]');
-    if (inp) inp.value = count;
-    if (typeof showToast === 'function') showToast('Объем успешно синхронизирован из КЖ: ' + count + ' шт.', 'success');
-    if (window.renderSmrChecklist) window.renderSmrChecklist(taskId);
-    renderApp();
-  }).catch(function(err) {
-    alert('Ошибка обновления объема: ' + (err.message || err));
-  });
+window.downloadCableJournalTemplate = function(taskId) {
+  var id = taskId || S.cardId;
+  if (!id) return alert('Укажите заявку');
+  window.downloadAuthFile('/api/tasks/' + encodeURIComponent(id) + '/cable-journal.xlsx', id + '_Кабельный_журнал.xlsx');
 };
 
-window.downloadCableJournalTemplate = function() {
-  if (!window.XLSX) {
-    return alert('Библиотека XLSX еще загружается. Пожалуйста, подождите 2 секунды.');
-  }
-  var sampleRows = [
-    ['№ п/п', 'Корпус / Здание', 'Этаж', 'Шкаф (ТКШ)', 'ПП №', 'ПП порт', 'Маркировка', 'Марка кабеля', 'Длина, м', 'Помещение / Кабинет', 'Маркировка РМ', 'Схема обжима', 'Результат теста'],
-    [1, 'Главный', '1', 'ТКШ-1', '1', 1, '1.01', 'UTP 4x2x0.52 Cat.5e LSZH', 18.5, 'Кабинет 101', 'РМ-1', 'T568B', 'PASS'],
-    [2, 'Главный', '1', 'ТКШ-1', '1', 2, '1.02', 'UTP 4x2x0.52 Cat.5e LSZH', 19.2, 'Кабинет 101', 'РМ-2', 'T568B', 'PASS'],
-    [3, 'Главный', '1', 'ТКШ-1', '1', 3, '1.03', 'UTP 4x2x0.52 Cat.5e LSZH', 24.0, 'Кабинет 102', 'РМ-3', 'T568B', 'PASS'],
-    [4, 'Главный', '1', 'ТКШ-1', '1', 4, '1.04', 'UTP 4x2x0.52 Cat.5e LSZH', 26.5, 'Кабинет 102', 'РМ-4', 'T568B', 'PASS'],
-    [5, 'Главный', '1', 'ТКШ-1', '1', 5, '1.05', 'UTP 4x2x0.52 Cat.5e LSZH', 31.0, 'Кабинет 103', 'РМ-5', 'T568B', 'PASS']
-  ];
-  var ws = XLSX.utils.aoa_to_sheet(sampleRows);
-  var wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Кабельный журнал');
-  XLSX.writeFile(wb, 'Шаблон_Кабельного_Журнала_ИД.xlsx');
+window.downloadFlukeProtocol = function(taskId) {
+  var id = taskId || S.cardId;
+  if (!id) return alert('Укажите заявку');
+  window.downloadAuthFile('/api/tasks/' + encodeURIComponent(id) + '/fluke-protocol.xlsx', id + '_Протокол_измерений_Fluke.xlsx');
 };
 
 window.cardOpenCloudFolderModal = function(taskId, fieldKey) {
@@ -1083,6 +1015,7 @@ function exportDoc(type, id, contractorName) {
     })
     .catch(function(e) { alert('Ошибка экспорта: ' + e.message); });
 }
+window.exportDoc = exportDoc;
 
 function exportTask(id) {
   fetch('/api/export/' + encodeURIComponent(id), {
@@ -1107,6 +1040,10 @@ function exportTask(id) {
 
 
 function setCardTab(tabName) {
+  if (!document.getElementById('cardTabPane-' + tabName)) {
+    console.error('Не найдена вкладка карточки: ' + tabName);
+    return;
+  }
   S.cardTab = tabName;
   var btns = document.querySelectorAll('.card-tab-btn');
   for (var i = 0; i < btns.length; i++) {
@@ -1135,10 +1072,15 @@ function setCardTab(tabName) {
     if (tabName === 'items') {
       loadCardSubcontracts(S.cardId);
       if (window.renderSmrChecklist) window.renderSmrChecklist(S.cardId);
+      if (window.loadCardShipments) window.loadCardShipments(S.cardId);
     }
   }
   if ((tabName === 'files' || tabName === 'docs') && S.cardId) {
     loadCardDocuments(S.cardId);
+    if (typeof loadCardChecklistForDocs === 'function') loadCardChecklistForDocs(S.cardId);
+  }
+  if (tabName === 'finance' && S.cardId) {
+    if (typeof window.loadSplitEconomicsSummary === 'function') window.loadSplitEconomicsSummary(S.cardId);
   }
   if (tabName === 'chat' && S.cardId) {
     loadTaskChat(S.cardId);
@@ -1151,6 +1093,31 @@ function setCardTab(tabName) {
   }
 }
 window.setCardTab = setCardTab;
+
+window.hydrateCardAsyncBlocks = function(taskId) {
+  var id = taskId || S.cardId;
+  if (!id) return;
+  if (typeof refreshTaskItemsList === 'function') refreshTaskItemsList(id);
+  if (typeof loadCardMaterials === 'function') loadCardMaterials(id);
+  if (typeof loadCardSubcontracts === 'function') loadCardSubcontracts(id);
+  if (typeof loadCardShipments === 'function') loadCardShipments(id);
+  if (typeof renderCardSmrCalculator === 'function') renderCardSmrCalculator(id);
+  if (typeof renderSmrChecklist === 'function') renderSmrChecklist(id);
+  if (typeof refreshPortsList === 'function') refreshPortsList(id);
+  if (typeof loadCardDocuments === 'function') loadCardDocuments(id);
+  if (typeof loadCardChecklistForDocs === 'function') loadCardChecklistForDocs(id);
+  if (typeof bindCardRoleToolbarActions === 'function') bindCardRoleToolbarActions(id);
+  if (typeof window.loadTaskProvenance === 'function') window.loadTaskProvenance(id);
+  if (typeof refreshAttachmentsList === 'function') refreshAttachmentsList(id);
+  if (typeof refreshRemarksList === 'function') refreshRemarksList(id);
+  if (typeof window.loadSplitEconomicsSummary === 'function') window.loadSplitEconomicsSummary(id);
+  if (S.cardTab === 'chat' || S.taskChatDrawerOpen) {
+    if (typeof loadTaskChat === 'function') loadTaskChat(id);
+  }
+  if (S.cardTab === 'history' && window.refreshCardHistory) {
+    window.refreshCardHistory(id);
+  }
+};
 
 function openCard(id) {
   if (S.page !== 'card') {
@@ -1172,19 +1139,7 @@ function openCard(id) {
   renderNav();
   renderApp();
   window.scrollTo(0,0);
-  refreshAttachmentsList(id);
-  refreshPortsList(id);
-  refreshRemarksList(id);
-  refreshTaskItemsList(id);
-  loadCardMaterials(id);
-  if (window.renderCardSmrCalculator) window.renderCardSmrCalculator(id);
-  if (window.renderSmrChecklist) window.renderSmrChecklist(id);
-  if (S.cardTab === 'chat' || S.taskChatDrawerOpen) {
-    loadTaskChat(id);
-  }
-  if (S.cardTab === 'history' && window.refreshCardHistory) {
-    window.refreshCardHistory(id);
-  }
+  window.hydrateCardAsyncBlocks(id);
 
   // Принудительно запрашиваем свежие актуальные данные заявки с сервера,
   // чтобы исключить рассинхрон при совместной работе нескольких пользователей
@@ -1200,8 +1155,7 @@ function openCard(id) {
       if (S.page === 'card' && String(S.cardId) === String(id)) {
         if (!S.cardDraft || Object.keys(S.cardDraft).length === 0) {
           renderApp();
-          if (window.renderCardSmrCalculator) window.renderCardSmrCalculator(id);
-          if (window.renderSmrChecklist) window.renderSmrChecklist(id);
+          if (window.hydrateCardAsyncBlocks) window.hydrateCardAsyncBlocks(id);
         }
       }
     }
@@ -1265,6 +1219,13 @@ window.openCardSectionModal = function(sectionKey, taskId) {
     map: { title: 'Интерактивная карта объекта', icon: '🗺️', badge: 'Геолокация' },
     lineage: { title: 'Происхождение заявки (Data Lineage)', icon: '📌', badge: 'Аудит данных' }
   }[sectionKey] || { title: 'Секция заявки', icon: '📄', badge: 'Подокно' };
+
+  var isWorkerSec = (typeof isWorkerRole === 'function')
+    ? isWorkerRole(S.user && S.user.role)
+    : Boolean(S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase()));
+  if (isWorkerSec && (sectionKey === 'inflow' || sectionKey === 'lineage')) {
+    return;
+  }
 
   var modal = document.createElement('div');
   modal.className = 'modal-overlay card-section-modal-overlay';
@@ -1561,8 +1522,8 @@ function pageCard() {
     return '<option value="' + escHtml(u.full_name) + '"' + (curAssignee === u.full_name ? ' selected' : '') + '>#' + u.id + ' — ' + escHtml(u.full_name) + ' (' + roleLabel + phoneLabel + ')</option>';
   }).join('');
 
-  var curContractId = Object.prototype.hasOwnProperty.call(S.cardDraft, 'contract_id') 
-    ? S.cardDraft.contract_id 
+  var curContractId = Object.prototype.hasOwnProperty.call(S.cardDraft, 'contract_id')
+    ? S.cardDraft.contract_id
     : (t.contract_id != null ? t.contract_id : t.contractId);
 
   var linkedPreContract = curContractId ? (S.contracts || []).find(function(c){ return String(c.id) === String(curContractId); }) : null;
@@ -1723,6 +1684,10 @@ function pageCard() {
     var ph = (typeof getFieldPlaceholder === 'function') ? getFieldPlaceholder(key) : '';
 
     var isAdminOrDirector = S.user && (S.user.role === 'admin' || S.user.role === 'director');
+    var fieldIsWorker = S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
+    var provSnakeKey = String(key || '').replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+    var provAttr = fieldIsWorker ? '' : (' data-prov="task:' + eid + ':' + escHtml(provSnakeKey) + '"');
+    var provReadonlyCalcAttr = '';
     var isManuallyLocked = (S._taskEditUnlocked === false);
     var isViewLocked = isManuallyLocked || (!isAdminOrDirector && t.assignmentStatus === 'accepted' && S._taskEditUnlocked !== true);
     var canEdit = canUserEditField(S.user, key) && !isManuallyLocked;
@@ -1741,6 +1706,7 @@ function pageCard() {
           if (curAmt > 0 && curPts > 0) {
             num = Math.round(curAmt / curPts);
             displayVal = num.toLocaleString('ru-RU') + ' ₽ <span class="t3" style="font-size:.7rem">(расчет)</span>';
+            if (!fieldIsWorker) provReadonlyCalcAttr = ' data-prov-calc="' + escHtml('Авторасчёт: ' + curAmt.toLocaleString('ru-RU') + ' ₽ ÷ ' + curPts + ' ед.') + '"';
           } else {
             displayVal = '—';
           }
@@ -1754,8 +1720,8 @@ function pageCard() {
       } else if (key === 'contract_id') {
         var curC = (S.contracts || []).find(function(x){ return String(x.id) === String(val || curContractId); });
         var cleanNum = curC ? cleanContractNumber(curC.contract_number) : '';
-        displayVal = curC 
-          ? ((curC.internal_number ? ('[Вн. ' + escHtml(curC.internal_number) + '] ') : '') + (cleanNum ? ('№ ' + escHtml(cleanNum) + ' · ') : '') + escHtml(curC.customer_name || curC.name_short || '—')) 
+        displayVal = curC
+          ? ((curC.internal_number ? ('[Вн. ' + escHtml(curC.internal_number) + '] ') : '') + (cleanNum ? ('№ ' + escHtml(cleanNum) + ' · ') : '') + escHtml(curC.customer_name || curC.name_short || '—'))
           : '—';
       } else if (key === 'status') {
         displayVal = stBadge(val);
@@ -1773,7 +1739,7 @@ function pageCard() {
         var nowrapStyle = (key === 'address' || key === 'contact' || type === 'textarea') ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
         return '<div class="field-compact">' +
           '<div class="field-lbl">' + lbl + hintHtml + '</div>' +
-          '<div class="field-val">' +
+          '<div class="field-val"' + provAttr + provReadonlyCalcAttr + '>' +
             '<div class="field-val-locked" title="' + lockTitle + '">' +
               '<div style="flex:1;min-width:0;line-height:1.25;' + nowrapStyle + '">' + displayVal + '</div>' +
               '<span class="t3" style="font-size:.7rem;opacity:.55;flex-shrink:0;cursor:help;margin-left:4px">🔒</span>' +
@@ -1784,7 +1750,7 @@ function pageCard() {
 
       return '<div class="field-row">' +
         '<div class="field-lbl">' + lbl + hintHtml + '</div>' +
-        '<div class="field-val" style="display:flex;align-items:center;justify-content:space-between;color:var(--text);font-weight:500;padding:5px 0">' +
+        '<div class="field-val"' + provAttr + provReadonlyCalcAttr + ' style="display:flex;align-items:center;justify-content:space-between;color:var(--text);font-weight:500;padding:5px 0">' +
           '<span>' + displayVal + '</span>' +
           '<span class="t3" style="font-size:.72rem;opacity:.55;cursor:help" title="' + lockTitle + '">🔒</span>' +
         '</div>' +
@@ -2004,11 +1970,12 @@ function pageCard() {
       var curAmount = parseFloat(Object.prototype.hasOwnProperty.call(S.cardDraft, 'amount') ? S.cardDraft.amount : t.amount) || 0;
       var curPorts = parseFloat(Object.prototype.hasOwnProperty.call(S.cardDraft, 'inOrder') ? S.cardDraft.inOrder : (t.inOrder || t.ports || t.fact)) || 0;
       var calcPrice = (curAmount > 0 && curPorts > 0) ? Math.round(curAmount / curPorts) : 0;
-      var curVal = (val !== '' && val != null) ? val : (calcPrice > 0 ? calcPrice : '');
+      var curVal = (calcPrice > 0) ? calcPrice : ((val !== '' && val != null) ? val : '');
+      var ppCalcAttr = (!fieldIsWorker && calcPrice > 0) ? (' data-prov-calc="' + escHtml('Авторасчёт: ' + curAmount.toLocaleString('ru-RU') + ' ₽ ÷ ' + curPorts + ' ед.') + '"') : '';
 
-      inp = '<div style="display:flex;gap:4px;align-items:center;width:100%">' +
+      inp = '<div style="display:flex;gap:4px;align-items:center;width:100%"' + ppCalcAttr + '>' +
         '<input type="number" name="pricePerUnit" data-key="pricePerUnit" value="' + String(curVal).replace(/"/g,'&quot;') + '" placeholder="0" style="flex:1">' +
-        (calcPrice > 0 ? ('<button type="button" class="btn btn-sm btn-ghost" onclick="window.recalcCardUnitPrice(\'' + escHtml(t.id) + '\')" title="Пересчитать по формуле: ' + curAmount + ' ÷ ' + curPorts + ' = ' + calcPrice + ' ₽" style="padding:3px 7px;font-size:.74rem;white-space:nowrap;border:1px solid var(--border)">🔄 ' + calcPrice.toLocaleString('ru-RU') + ' ₽</button>') : '') +
+        (calcPrice > 0 ? ('<span class="badge b-blue" style="font-size:.7rem;padding:2px 6px;white-space:nowrap" title="Автоматический расчет: ' + curAmount + ' ÷ ' + curPorts + ' портов">=(Сумма/План)</span>') : '') +
       '</div>';
     }
     else if (key === 'priemka' || key === 'obsledovanie' || key === 'dostup') {
@@ -2032,10 +1999,10 @@ function pageCard() {
     if (compact) {
       return '<div class="field-compact">' +
         '<div class="field-lbl">' + lbl + hintHtml + dirtyMark + '</div>' +
-        '<div class="field-val">' + inp + '</div>' +
+        '<div class="field-val"' + provAttr + '>' + inp + '</div>' +
       '</div>';
     }
-    return '<div class="field-row"><div class="field-lbl">'+lbl+hintHtml+dirtyMark+'</div><div class="field-val">'+inp+'</div></div>';
+    return '<div class="field-row"><div class="field-lbl">'+lbl+hintHtml+dirtyMark+'</div><div class="field-val"' + provAttr + '>'+inp+'</div></div>';
   }
 
   // История изменений
@@ -2065,16 +2032,16 @@ function pageCard() {
 
   var mapQueries = [
     // 1. Самый точный поиск: Страна + Регион + Полный адрес
-    'Россия, ' + mapRegion + ', ' + cleanAddr(mapAddress),           
-    
+    'Россия, ' + mapRegion + ', ' + cleanAddr(mapAddress),
+
     // 2. Если полный адрес сложный, ищем: Страна + Регион + Улица/Дом
-    'Россия, ' + mapRegion + ', ' + cleanAddr(lastParts),            
-    
+    'Россия, ' + mapRegion + ', ' + cleanAddr(lastParts),
+
     // 3. Запасной вариант (если в Excel регион написан с ошибкой): просто адрес
-    'Россия, ' + cleanAddr(mapAddress),                              
-    
+    'Россия, ' + cleanAddr(mapAddress),
+
     // 4. Крайний случай: если ничего не нашли, просто ткнуть в центр региона
-    'Россия, ' + mapRegion                                           
+    'Россия, ' + mapRegion
   ].filter(function(q, i, arr){ return arr.indexOf(q) === i; });
 
   var mapId = 'leafmap' + Date.now();
@@ -2187,6 +2154,7 @@ function pageCard() {
   }
 
   var isManagerOrAdmin = S.user && ['admin', 'director', 'manager', 'to_engineer'].includes(String(S.user.role||'').toLowerCase());
+  var isWorker = S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
 
   var macroStatusHtml = isManagerOrAdmin
     ? '<div style="display:flex;align-items:center;gap:6px">' +
@@ -2353,7 +2321,7 @@ function pageCard() {
     } else {
       canAdvance = false;
       advanceBlockReason = 'Устраните открытые замечания Заказчика (' + openRem + ' шт.)';
-      checklistHtml += '<div class="checklist-item"><span class="checklist-icon fail">✕</span><span style="color:var(--red)">Открыто замечаний Заказчика: <b>' + openRem + ' шт.</b></span><span class="checklist-action-link" onclick="setCardTab(\'remarks\')">Устранить замечания →</span></div>';
+      checklistHtml += '<div class="checklist-item"><span class="checklist-icon fail">✕</span><span style="color:var(--red)">Открыто замечаний Заказчика: <b>' + openRem + ' шт.</b></span><span class="checklist-action-link" onclick="setCardTab(\'files\');setTimeout(function(){var el=document.getElementById(\'remarksBlock\');if(el)el.scrollIntoView({behavior:\'smooth\'});},50)">Устранить замечания →</span></div>';
     }
   } else {
     checklistHtml += '<div class="checklist-item"><span class="checklist-icon ok">✓</span><span>Условия этапа регламента соблюдены</span></div>';
@@ -2376,6 +2344,32 @@ function pageCard() {
 
   var compactActionBar = (function() {
     var stageObj = (typeof APP_HINTS !== 'undefined' && APP_HINTS.stages && APP_HINTS.stages[curStageNum]) || { title: curStg.name, role: curStg.role, goal: idStageHelp[curStageNum] || curStg.name };
+    var idModStatus = String(t.idModerationStatus || t.id_moderation_status || 'pending').toLowerCase();
+    var idActuallyAccepted = (idModStatus === 'accepted' || idModStatus === 'approved');
+    var displayTitle = stageObj.title || curStg.name;
+    var displayRole = stageObj.role || curStg.role;
+    var displayGoal = stageObj.goal || '';
+    var stageWarningBadge = '';
+
+    if (isWorker) {
+      var smrStBanner = String(t.statusSmr || t.status_smr || 'in_progress').toLowerCase();
+      if (smrStBanner === 'done') {
+        displayTitle = 'СМР приняты куратором';
+        displayRole = 'Монтажник';
+        displayGoal = 'Монтажные работы приняты. Завершите отчёт по ТМЦ и акты.';
+      } else if (smrStBanner === 'review') {
+        displayTitle = 'СМР сданы на проверку';
+        displayRole = 'Монтажник';
+        displayGoal = 'Ожидайте проверки фотоотчёта и объёмов куратором.';
+      } else {
+        displayTitle = 'Монтаж на объекте (СМР)';
+        displayRole = 'Монтажник';
+        displayGoal = 'Выполните работы, заполните КЖ и отчитайтесь по потраченным ТМЦ.';
+      }
+    } else if (curStageNum >= 7 && !idActuallyAccepted) {
+      if (curStageNum === 7) displayTitle = 'Этап 7: К оплате';
+      stageWarningBadge = '<span class="badge b-amber">⚠️ ИД не принята модерацией</span>';
+    }
     var techBtn = techLinkVal
       ? ('<a href="' + escHtml(techLinkVal) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-primary carousel-card" style="background:#2563eb;color:#fff;font-weight:700;font-size:.76rem;padding:3px 9px;text-decoration:none;display:inline-flex;align-items:center;gap:4px;flex-shrink:0" title="Открыть папку с ТЗ на Яндекс.Диске">' + ICONS.fileText + ' Диск Заказчика ↗</a>' +
          '<button type="button" class="btn btn-xs btn-ghost carousel-card" onclick="window.editCardTechLink(\'' + eid + '\')" style="font-size:.72rem;padding:2px 6px;border:1px solid #bfdbfe;color:#1d4ed8;background:#fff;flex-shrink:0" title="Изменить ссылку на Яндекс.Диск">' + ICONS.tool + '</button>')
@@ -2412,23 +2406,23 @@ function pageCard() {
     }
 
     return '<div class="stage-guide-banner" style="margin:4px 0 6px;padding:6px 10px;background:#f8fafc;border:1.5px solid var(--border);border-radius:8px;display:flex;flex-direction:column;gap:5px">' +
-      '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;width:100%">' +
-        '<div style="display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden">' +
-          '<span style="display:inline-flex;align-items:center;justify-content:center;color:var(--orange)">' + ICONS.spark + '</span>' +
-          '<span style="font-weight:700;font-size:.82rem;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + escHtml(stageObj.title || curStg.name) + '</span>' +
-          '<span class="badge b-blue" style="font-size:.65rem;padding:1px 5px;flex-shrink:0">' + escHtml(stageObj.role || curStg.role) + '</span>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;width:100%;flex-wrap:wrap">' +
+        '<div style="display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;flex-wrap:wrap">' +
+          '<span style="display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;flex-shrink:0;color:var(--orange)">' + ICONS.spark + '</span>' +
+          '<span style="font-weight:700;font-size:.82rem;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + escHtml(displayTitle) + '</span>' +
+          '<span class="badge b-blue" style="font-size:.65rem;padding:1px 5px;flex-shrink:0">' + escHtml(displayRole) + '</span>' +
+          stageWarningBadge +
         '</div>' +
-        (stageObj.goal ? ('<div style="font-size:.74rem;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px" title="' + escHtml(stageObj.goal) + '">🎯 ' + escHtml(stageObj.goal) + '</div>') : '') +
+        (displayGoal ? ('<div style="font-size:.74rem;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px" title="' + escHtml(displayGoal) + '">🎯 ' + escHtml(displayGoal) + '</div>') : '') +
       '</div>' +
       '<div class="swipe-carousel-row" style="padding:2px 0 0 0;margin:0;gap:6px;width:100%">' +
         techBtn +
-        '<button type="button" class="btn btn-xs btn-ghost carousel-card" onclick="showStageHelpModal(' + curStageNum + ')" style="border:1px solid var(--border);background:#fff;white-space:nowrap;padding:3px 8px;font-weight:600;font-size:.74rem;color:var(--orange-dark);display:inline-flex;align-items:center;gap:4px;flex-shrink:0" title="Подробный регламент шага">' + ICONS.help + ' Регламент</button>' +
+        (!isWorker ? '<button type="button" class="btn btn-xs btn-ghost carousel-card" onclick="showStageHelpModal(' + curStageNum + ')" style="border:1px solid var(--border);background:#fff;white-space:nowrap;padding:3px 8px;font-weight:600;font-size:.74rem;color:var(--orange-dark);display:inline-flex;align-items:center;gap:4px;flex-shrink:0" title="Подробный регламент шага"><span class="btn-svg-icon" style="margin-right:0">' + ICONS.help + '</span> Регламент</button>' : '') +
         entryActions +
       '</div>' +
     '</div>';
   })();
 
-  var isWorker = S.user && (S.user.role === 'worker' || S.user.role === 'installer' || S.user.role === 'contractor');
   var tabsNav = '<div class="card-tabs-nav swipe-carousel-row">' +
     '<button type="button" class="card-tab-btn carousel-card ' + (curTab === 'main' ? 'active' : '') + '" data-tab="main" onclick="setCardTab(\'main\')" style="padding:5px 12px;font-size:.82rem">' +
       '<span class="btn-svg-icon">' + ICONS.tasks + '</span><span>Информация</span>' +
@@ -2453,8 +2447,34 @@ function pageCard() {
     '</button>' +
   '</div>';
 
+  var rootTaskId = t.parentTaskId || t.parent_task_id || t.id;
+  var splitGroup = (S.tasks || []).filter(function(x) {
+    var xRoot = x.parentTaskId || x.parent_task_id || x.id;
+    return String(xRoot) === String(rootTaskId);
+  }).sort(function(a, b) {
+    if (String(a.id) === String(rootTaskId)) return -1;
+    if (String(b.id) === String(rootTaskId)) return 1;
+    return (Number(a.splitPart || a.split_part || 99) - Number(b.splitPart || b.split_part || 99));
+  });
+
+  var splitGroupBarHtml = (!isWorker && splitGroup.length > 1) ? (
+    '<div class="split-group-bar" id="splitGroupBar">' +
+      '<span class="split-group-title">🔀 Объект разделён (' + splitGroup.length + '):</span>' +
+      splitGroup.map(function(part, idx) {
+        var isCur = String(part.id) === String(t.id);
+        var partNum = part.splitPart || part.split_part || (idx + 1);
+        var partContr = part.contractor ? (' · ' + part.contractor) : ' · Подрядчик не выбран';
+        return '<button type="button" class="btn btn-xs split-group-btn ' + (isCur ? 'btn-primary' : 'btn-ghost') + ' js-split-group-open" data-task-id="' + escHtml(part.id) + '">' +
+          escHtml(partNum + '. ' + part.id + partContr) +
+        '</button>';
+      }).join('') +
+      '<button type="button" class="btn btn-xs split-group-add-btn" id="btnSplitGroupAdd" data-task-id="' + escHtml(rootTaskId) + '">+ Разделить ещё</button>' +
+    '</div>'
+  ) : '';
+
   var stickyHeader = '<div class="card-sticky-topbar">' +
     hdr +
+    splitGroupBarHtml +
     compactActionBar +
     tabsNav +
   '</div>';
@@ -2515,23 +2535,27 @@ function pageCard() {
     (cleanPhone ? '<a href="tel:' + cleanPhone + '" class="quick-contact-btn call-btn">📞 Позвонить (' + escHtml(phoneMatch[0]) + ')</a>' : '') +
   '</div>';
 
-  var curContract = (S.contracts || []).find(function(x){ 
+  var curContract = (S.contracts || []).find(function(x){
     var cid = (t.contract_id != null ? t.contract_id : t.contractId) || curContractId;
-    return String(x.id) === String(cid); 
+    return String(x.id) === String(cid);
   });
-  var defaultOurEntity = (curContract && curContract.our_entity_name) 
-    ? curContract.our_entity_name 
-    : (isSber ? 'ООО «К10»' : 'ООО "Кабельные Системы"');
-  var curOwnCompanyId = t.own_company_id || (defaultOurEntity.includes('К10') ? 2 : (defaultOurEntity.includes('Ультима') ? 3 : 1));
+  var ownCompanies = Array.isArray(S.ownCompanies) ? S.ownCompanies : [];
+  var curOwnCompanyId = t.own_company_id || (curContract && curContract.own_company_id) || null;
+  if (!curOwnCompanyId && curContract && curContract.our_entity_name) {
+    var contractOwnCompany = ownCompanies.find(function(oc) {
+      return oc.name_short === curContract.our_entity_name || oc.name_full === curContract.our_entity_name;
+    });
+    if (contractOwnCompany) curOwnCompanyId = contractOwnCompany.id;
+  }
+  var selectedOwnCompany = ownCompanies.find(function(oc){ return Number(oc.id) === Number(curOwnCompanyId); }) || null;
+  var defaultOurEntity = selectedOwnCompany
+    ? selectedOwnCompany.name_short
+    : ((curContract && curContract.our_entity_name) || 'Не выбрано — настройте собственные юрлица');
 
-  var ownOpts = (S.ownCompanies || [
-    { id: 2, name_short: 'ООО «К10»', director: 'Городович И.О.', tax_system: 'УСН (без НДС)', vat_rate: 0 },
-    { id: 1, name_short: 'ООО "Кабельные Системы"', director: 'Городович М.В.', tax_system: 'УСН с НДС 5%', vat_rate: 5 },
-    { id: 3, name_short: 'ООО "Ультима"', director: 'Бондаренко Ф.А.', tax_system: 'ОСНО (НДС 22%)', vat_rate: 22 }
-  ]).map(function(oc) {
-    var isSel = (Number(curOwnCompanyId) === Number(oc.id) || oc.name_short === defaultOurEntity) ? ' selected' : '';
+  var ownOpts = '<option value="">' + (ownCompanies.length ? 'Выберите собственное юрлицо' : 'Настройте собственные юрлица в справочнике') + '</option>' + ownCompanies.map(function(oc) {
+    var isSel = Number(curOwnCompanyId) === Number(oc.id) ? ' selected' : '';
     var taxInfo = oc.tax_system ? (' · ' + oc.tax_system) : (Number(oc.vat_rate) > 0 ? (' · НДС ' + oc.vat_rate + '%') : ' · без НДС');
-    return '<option value="' + oc.id + '"' + isSel + '>' + escHtml(oc.name_short) + taxInfo + '</option>';
+    return '<option value="' + oc.id + '"' + isSel + '>' + escHtml(oc.name_short) + escHtml(taxInfo) + '</option>';
   }).join('');
 
   var isViewLocked = (t.assignmentStatus === 'accepted' && !S._taskEditUnlocked);
@@ -2540,7 +2564,7 @@ function pageCard() {
     if (isWorker) return '';
     var content = isViewLocked
       ? ('<div class="field-val-locked" title="Поле защищено"><span>🏢 ' + escHtml(defaultOurEntity) + '</span><span class="t3" style="font-size:.7rem;opacity:.55">🔒</span></div>')
-      : ('<select name="own_company_id" data-key="own_company_id" id="card_own_company_select" onchange="onCardOwnCompanyChange(this.value)" style="width:100%;padding:4px 8px;font-size:.82rem;font-weight:600;border:1.5px solid var(--border);border-radius:6px;height:32px">' + ownOpts + '</select>');
+      : ('<select class="select" aria-label="Собственное юрлицо заявки" name="own_company_id" data-key="own_company_id" id="card_own_company_select" onchange="onCardOwnCompanyChange(this.value)">' + ownOpts + '</select>');
     if (compact) {
       return '<div class="field-compact">' +
         '<div class="field-lbl">Генподрядчик («Мы»)</div>' +
@@ -2552,7 +2576,7 @@ function pageCard() {
       '<div class="field-val" style="display:flex;align-items:center;padding:3px 0">' +
         (isViewLocked
           ? ('<span style="font-weight:700;color:var(--text);font-size:.88rem">🏢 ' + escHtml(defaultOurEntity) + '</span>')
-          : ('<select name="own_company_id" data-key="own_company_id" id="card_own_company_select" onchange="onCardOwnCompanyChange(this.value)" style="width:100%;padding:5px 8px;font-size:.82rem;font-weight:600;border:1.5px solid var(--border);border-radius:6px">' + ownOpts + '</select>')) +
+          : ('<select class="select" aria-label="Собственное юрлицо заявки" name="own_company_id" data-key="own_company_id" id="card_own_company_select" onchange="onCardOwnCompanyChange(this.value)">' + ownOpts + '</select>')) +
       '</div>' +
     '</div>';
   }
@@ -2594,7 +2618,9 @@ function pageCard() {
         '<button type="button" class="btn-open-subwin" onclick="event.stopPropagation();window.openCardSectionModal(\'files\',\'' + eid + '\')" title="Открыть в отдельном подокне">🗗 В подокне</button>' +
         '<label class="btn btn-sm btn-ghost" style="padding:2px 7px;font-size:.74rem;border:1px solid var(--border);cursor:pointer">📷 Фото<input type="file" multiple accept="image/*" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'photo_report\',this.files)"></label>' +
         '<label class="btn btn-sm btn-ghost" style="padding:2px 7px;font-size:.74rem;border:1px solid var(--border);cursor:pointer">🗺️ Схема<input type="file" multiple accept="image/*,.pdf,.dwg" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'scheme\',this.files)"></label>' +
-        '<label class="btn btn-sm btn-ghost" style="padding:2px 7px;font-size:.74rem;border:1px solid var(--border);cursor:pointer">📋 Чек-лист<input type="file" multiple accept="image/*,.pdf,.xlsx,.xls,.docx" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'checklist\',this.files)"></label>' +
+        '<button type="button" class="btn btn-sm btn-ghost" style="padding:2px 7px;font-size:.74rem;border:1px solid #2563eb;color:#2563eb;font-weight:700;cursor:pointer" onclick="window.openSchemeEditor(\''+t.id+'\')" title="Нарисовать схему в онлайн-редакторе">✏️ Нарисовать схему</button>' +
+        '<label class="btn btn-sm btn-ghost" style="padding:2px 7px;font-size:.74rem;border:1.5px solid #3b82f6;color:#1d4ed8;font-weight:700;cursor:pointer" title="Загрузить Техническое задание (ТЗ) или Смету">📑 ТЗ / Смета<input type="file" multiple accept=".pdf,.docx,.doc,.xlsx,.xls,.dwg,image/*" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'tz\',this.files)"></label>' +
+        '<label class="btn btn-sm btn-ghost" style="padding:2px 7px;font-size:.74rem;border:1px solid var(--border);cursor:pointer">📋 Чек-лист<input type="file" multiple accept="image/*,.pdf,.xlsx,.xls,.docx,.flw" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'checklist\',this.files)"></label>' +
         '<label class="btn btn-sm btn-primary" style="padding:2px 8px;font-size:.74rem;cursor:pointer">+ Добавить файл<input type="file" multiple accept="*/*" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'act\',this.files)"></label>' +
       '</div>' +
     '</div>' +
@@ -2700,10 +2726,6 @@ function pageCard() {
             field('Проект-менеджер (ПМ)', 'assignee', 'select', true) +
             (isWorker ? '' : field('Ответственное лицо (Заказчик)', 'manager', 'text', true)) +
           '</div>' +
-          '<div style="margin-bottom:6px">' +
-            field('Субподрядчик (наш)', 'contractor', 'text', true) +
-            renderContrPhoneHtml(true) +
-          '</div>' +
           '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px">' +
             field('Дата распределения', 'distributedAt', 'date', true) +
             field('Дедлайн Заказчика (план)', 'deadline', 'date', true) +
@@ -2716,7 +2738,7 @@ function pageCard() {
             field('Обследование', 'obsledovanie', 'text', true) +
             field('Доступ', 'dostup', 'text', true) +
           '</div>' +
-          (isWorker ? '' : 
+          (isWorker ? '' :
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border)">' +
               field('Внутренний комментарий', 'comment', 'textarea', true) +
               field('Комментарий Заказчика', 'excelComment', 'textarea', true) +
@@ -2734,8 +2756,7 @@ function pageCard() {
         '</div>' +
  
         '<!-- 2. Параметры заказа по договору (Вход) -->' +
-        customerInflowCard +
- 
+        (isWorker ? '' : customerInflowCard) +
         '<!-- 3. Файлы ТЗ договора и материалы заявки (Пункты 14, 15) -->' +
         attachmentsBlock +
  
@@ -2755,46 +2776,97 @@ function pageCard() {
     '</div>' +
   '</div>';
 
-  var itemsBlock = '<div class="card p" style="margin-bottom:1rem;border:1.5px solid var(--border)">' +
+  var isItemsCollapsed = false;
+  try { isItemsCollapsed = localStorage.getItem('se_collapse_itemsBlock') === '1'; } catch (e) {}
+
+  var itemsBlock = '<div class="card p' + (isItemsCollapsed ? ' card-section-collapsed' : '') + '" id="itemsBlock" style="margin-bottom:1rem;border:1.5px solid var(--border)">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:.75rem">' +
       '<div style="display:flex;align-items:center;gap:10px">' +
         '<div class="sec-title" style="margin:0;font-size:1.05rem">📦 Материалы и оборудование</div>' +
         '<span id="cardItemsCountBadge" class="badge b-gray" style="font-size:.74rem">0 позиций</span>' +
+        '<button type="button" class="btn btn-sm btn-ghost card-collapse-btn" id="btnToggleItemsBlock" aria-expanded="' + (!isItemsCollapsed) + '">' + (isItemsCollapsed ? '▾ Развернуть' : '▴ Свернуть') + '</button>' +
+        (isWorker ? '<span class="badge b-gray">Только просмотр</span>' : '') +
       '</div>' +
-      '<div style="display:flex;align-items:center;gap:6px">' +
+      '<div id="itemsBlockToolbar" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%">' +
         (!isLocked && S.user && ['admin','director','manager','to_engineer'].includes(String(S.user.role||'').toLowerCase())
           ? ('<label class="btn btn-sm btn-ghost" style="cursor:pointer" title="Загрузить перечень материалов из Excel">' +
                '📥 Загрузить из Excel' +
                '<input type="file" accept=".xlsx,.xls" style="display:none" onchange="uploadMaterialsExcel(this.files[0], \'' + eid + '\')">' +
              '</label>' +
-             '<button class="btn btn-sm btn-ghost" onclick="window.openSberTemplateModal(\'' + eid + '\')" title="Заполнить типовой спецификацией материалов (Банкомат, РМ, Wi-Fi, ВОЛС)">⚡ По типовику Заказчика</button>' +
-             '<button class="btn btn-sm btn-primary" onclick="openAddItemModal(\'' + eid + '\')">+ Добавить</button>')
+             '<button class="btn btn-sm btn-ghost" onclick="window.openSberTemplateModal(\'' + eid + '\')" title="Заполнить типовой спецификацией материалов (Банкомат, РМ, Wi-Fi, ВОЛС)">⚡ По типовику</button>' +
+             '<button class="btn btn-sm btn-outline" onclick="window.duplicateLastTaskItem(\'' + eid + '\')" title="+С Копировать строку (дублировать выбранную или последнюю позицию для быстрого ввода)">+С Копировать</button>' +
+             '<button class="btn btn-sm btn-primary" onclick="openAddItemModal(\'' + eid + '\')" title="Добавить строку в спецификацию">+ Добавить строку</button>' +
+             '<button class="btn btn-sm btn-ghost" style="border:1.5px solid #16a34a;color:#15803d;font-weight:700" onclick="window.downloadAuthFile(\'/api/tasks/\' + encodeURIComponent(\'' + eid + '\') + \'/materials/export-excel\', \'' + eid + '_Приложение_2_Спецификация_ТМЦ.xlsx\')" title="Выгрузить спецификацию материалов в Excel с разбивкой по поставщикам (Приложение №2)">📊 Экспорт в Excel (Прил. №2)</button>')
           : '') +
       '</div>' +
     '</div>' +
-    '<div id="cardItemsSummaryBar" style="display:flex;gap:16px;background:var(--bg);padding:8px 12px;border-radius:6px;margin-bottom:.75rem;font-size:.8rem;flex-wrap:wrap;align-items:center">' +
-      '<div>Сумма себестоимости материалов: <b id="cardSummaryCont" style="color:var(--text)">0 ₽</b></div>' +
-      '<div>В т.ч. для Заказчика: <b id="cardSummaryCust" style="color:var(--text-2)">0 ₽</b></div>' +
-      '<div>Маржа по ТМЦ: <b id="cardSummaryMargin" style="color:var(--green)">0 ₽</b></div>' +
-    '</div>' +
+    (!isWorker ? (
+      '<div id="cardItemsSummaryBar" style="display:flex;gap:18px;background:var(--bg);padding:10px 14px;border-radius:8px;border:1px solid var(--border);margin-bottom:.75rem;font-size:.82rem;flex-wrap:wrap;align-items:center">' +
+        '<div>Сумма ТМЦ: <b id="cardSummaryCont" style="font-size:1.15rem;font-weight:800;color:var(--text)">0 ₽</b></div>' +
+        '<div>Стоимость доставок: <b id="cardSummaryDelivery" style="font-size:1.0rem;font-weight:700;color:var(--text-2)">0 ₽</b></div>' +
+        '<div style="background:#eff6ff;padding:4px 10px;border-radius:6px;border:1px solid #bfdbfe">' +
+          'ИТОГО ТМЦ + доставка: <b id="cardSummaryTotalWithDelivery" style="font-size:1.15rem;font-weight:800;color:#1e40af">0 ₽</b>' +
+        '</div>' +
+        '<div>В т.ч. для Заказчика: <b id="cardSummaryCust" style="color:var(--text-2)">0 ₽</b></div>' +
+        '<div>Маржа по ТМЦ: <b id="cardSummaryMargin" style="color:var(--green)">0 ₽</b></div>' +
+      '</div>' +
+      '<div id="itemsBlockBody" class="card-collapsible-body">' +
+      '<div id="materialsGroupActionBar" style="display:none;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:8px;padding:8px 12px;margin-bottom:.75rem;align-items:center;gap:10px;flex-wrap:wrap">' +
+        '<span style="font-weight:700;font-size:.8rem;color:var(--text)">Выбрано: <span id="batchSelectedCount">0</span> поз.</span>' +
+        '<label style="display:flex;align-items:center;gap:4px;font-size:.78rem">Источник: ' +
+          '<select class="select" id="batchSourceSelect">' +
+            '<option value="">-- Не менять --</option>' +
+            '<option value="warehouse">Склад</option>' +
+            '<option value="supplier">Поставщик</option>' +
+          '</select>' +
+        '</label>' +
+        '<label style="display:flex;align-items:center;gap:4px;font-size:.78rem">Поставщик: ' +
+          '<select class="select" id="batchSupplierSelect">' +
+            '<option value="">-- Не менять --</option>' +
+          '</select>' +
+        '</label>' +
+        '<input list="shipmentMethodsDL" id="batchShipmentMethod" placeholder="Способ доставки..." style="width:140px;height:28px;padding:2px 6px;font-size:.78rem;border:1px solid var(--border);border-radius:4px">' +
+        '<button type="button" class="btn btn-sm btn-primary" id="batchApplyBtn">Применить</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" id="batchClearBtn" style="color:var(--red)">Очистить источник</button>' +
+        '<button type="button" class="btn btn-sm btn-outline" id="batchCreateShipmentBtn">🚚 Сформировать отгрузку</button>' +
+      '</div>'
+    ) : '<div id="itemsBlockBody" class="card-collapsible-body">') +
     '<div id="taskItemsList" class="t3">Загрузка позиций…</div>' +
-    '<div id="cardContractorOrdersBar" style="margin-top:.75rem;display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:.78rem"></div>' +
+    (!isWorker ? (
+      '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:.75rem">' +
+        '<div id="cardContractorOrdersBar" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:.78rem"></div>' +
+        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%">' +
+          '<label style="font-size:.76rem;color:var(--text-3);display:flex;align-items:center;gap:4px">' +
+            'Доставка: ' +
+            '<select class="select" id="itemsFilterDelivery" style="padding:2px 6px;font-size:.76rem;height:26px">' +
+              '<option value="">-- Способ доставки: Все --</option>' +
+            '</select>' +
+          '</label>' +
+          '<div id="cardItemsTableFooterTotal" style="font-size:.82rem;font-weight:700;color:var(--text);background:var(--bg);padding:4px 10px;border-radius:6px;border:1px solid var(--border)">' +
+            'ИТОГО: <span id="cardFooterTotalAmount" style="font-size:1.05rem;font-weight:800;color:#1e40af">0 ₽</span>' +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    ) : '') +
+    '</div>' +
   '</div>';
+
+  var materialsBlockActions = isWorker
+    ? ('<button type="button" class="btn btn-sm btn-ghost" id="btnWorkerDownloadSpec" title="Получить / скачать спецификацию ТМЦ от логиста (.xlsx)">📥 Получить спецификацию (.xlsx)</button>' +
+       '<button type="button" class="btn btn-sm btn-ghost" id="btnWorkerEquipmentAct" title="Сформировать или просмотреть Акт смонтированного оборудования">📋 Акт смонтированного оборудования</button>')
+    : ('<label class="btn btn-sm btn-primary" style="cursor:pointer;font-weight:700" title="Загрузить готовую спецификацию от проектного отдела (.xlsx)">' +
+         '📥 Загрузить спецификацию (.xlsx)' +
+         '<input type="file" accept=".xlsx,.xls" style="display:none" onchange="window.uploadMaterialSpecExcel(this.files[0], \'' + eid + '\')">' +
+       '</label>' +
+       '<button class="btn btn-sm btn-outline" onclick="window.addManualMaterialPrompt(\'' + eid + '\')" title="Добавить позицию ТМЦ вручную">+ Позиция</button>' +
+       '<button class="btn btn-sm btn-ghost" onclick="recalculateTaskMaterials(\'' + eid + '\')" title="Пересчитать плановые нормы по типовику и объему заявки">🔄 По типовику</button>' +
+       '<button type="button" class="btn btn-sm btn-ghost" id="btnOfficeEquipmentAct" title="Сформировать или просмотреть Акт смонтированного оборудования">📋 Акт смонтированного оборудования</button>');
 
   var materialsBlock = '<div class="card p" id="cardMaterialsBlock" style="margin-top:0">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:.5rem">' +
       '<div class="sec-title" style="margin:0">📦 Спецификация ТМЦ объекта (сквозной учет: Спета / Склад / ИД)</div>' +
       '<div style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap">' +
-        '<label class="btn btn-sm btn-primary" style="cursor:pointer;font-weight:700" title="Загрузить готовую спецификацию от проектного отдела (.xlsx)">' +
-          '📥 Загрузить спецификацию (.xlsx)' +
-          '<input type="file" accept=".xlsx,.xls" style="display:none" onchange="window.uploadMaterialSpecExcel(this.files[0], \'' + eid + '\')">' +
-        '</label>' +
-        '<button class="btn btn-sm btn-outline" onclick="window.addManualMaterialPrompt(\'' + eid + '\')" title="Добавить позицию ТМЦ вручную">+ Позиция</button>' +
-        '<label class="btn btn-sm btn-ghost" style="cursor:pointer" title="Загрузить чек-лист / ведомость Заказчика в формате PDF">' +
-          '📄 Чек-лист (PDF)' +
-          '<input type="file" accept=".pdf" style="display:none" onchange="uploadChecklistPdf(this.files[0], \'' + eid + '\')">' +
-        '</label>' +
-        '<button class="btn btn-sm btn-ghost" onclick="recalculateTaskMaterials(\'' + eid + '\')" title="Пересчитать плановые нормы по типовику и объему заявки">🔄 По типовику</button>' +
+        materialsBlockActions +
       '</div>' +
     '</div>' +
     '<div id="cardMaterialsContainer" class="t3">Загрузка материалов…</div>' +
@@ -2834,7 +2906,7 @@ function pageCard() {
             '<span class="badge b-blue" style="font-size:.8rem;padding:3px 8px;font-weight:600">Монтажник сдал СМР</span>' +
             '<span class="t3" style="font-size:.76rem;margin-left:6px">Проверьте фотоотчёт</span>' +
           '</div>' +
-          '<div style="display:flex;gap:6px">' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;max-width:100%">' +
             '<button class="btn btn-sm btn-ghost" style="color:var(--red)" onclick="rejectSmr(\''+eid+'\')">↩️ На доработку</button>' +
             '<button class="btn btn-sm btn-primary" onclick="acceptSmr(\''+eid+'\')">🤝 Принять СМР (разрешить оплату)</button>' +
           '</div>' +
@@ -2847,7 +2919,7 @@ function pageCard() {
           '<button class="btn btn-sm btn-primary" onclick="submitSmr(\''+eid+'\')">🔧 Завершить СМР (сдать куратору)</button>' +
         '</div>';
       }
-      return '<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:6px">' +
+      return '<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;max-width:100%">' +
         '<button class="btn btn-sm btn-ghost" onclick="submitSmr(\''+eid+'\')" title="Отметить готовность монтажа">🔧 Завершить СМР</button>' +
         '<button class="btn btn-sm btn-primary" onclick="acceptSmr(\''+eid+'\')" title="Принять СМР сразу и разрешить оплату">🤝 Принять СМР (разрешить оплату)</button>' +
       '</div>';
@@ -2861,34 +2933,25 @@ function pageCard() {
     var reportedDateStr = reportedDate ? String(reportedDate).slice(0, 10) : '';
     var isDateConfirmed = Boolean(t.smrDateConfirmed || (formattedDate && reportedDateStr && formattedDate === reportedDateStr));
 
-    var reportedPorts = t.contractorFact != null ? t.contractorFact : (t.fact != null ? t.fact : (t.inOrder || 0));
-    var curFact = t.fact != null ? t.fact : (t.inOrder || 0);
-    var isFactConfirmed = Boolean(t.factConfirmed || (curFact !== '' && Number(curFact) === Number(reportedPorts)));
+    var reportedPorts = t.contractorFact != null ? t.contractorFact : null;
+    var mountedPorts = (window._curTaskMountedPorts && window._curTaskMountedPorts[t.id] !== undefined)
+      ? Number(window._curTaskMountedPorts[t.id])
+      : null;
+    var curFact = mountedPorts !== null ? mountedPorts : (t.fact != null && t.fact !== '' ? t.fact : null);
+    var isFactConfirmed = Boolean(t.factConfirmed);
 
     var curStage = Number(t.stage_num !== undefined ? t.stage_num : t.stageNum) || 0;
     var stageTitle = (ID_STAGES[curStage] && ID_STAGES[curStage].name) || ('Этап ' + curStage);
-    var kjPortsCount = (window._curTaskPorts && window._curTaskPorts[t.id] !== undefined) ? window._curTaskPorts[t.id] : (window._curPortsCount || 0);
-    var hasPortsDesync = (kjPortsCount > 0 && curFact !== '' && Number(curFact) !== Number(kjPortsCount));
+    var smrSt = t.statusSmr || t.status_smr || 'in_progress';
+    var workerSmrBadge = smrSt === 'done'
+      ? '<span class="badge b-green" style="font-size:.75rem;padding:4px 8px">✅ СМР приняты куратором</span>'
+      : (smrSt === 'review'
+          ? '<span class="badge b-blue" style="font-size:.75rem;padding:4px 8px">⏳ Заявлено на приёмку</span>'
+          : (smrSt === 'issues'
+              ? '<span class="badge b-orange" style="font-size:.75rem;padding:4px 8px">⚠️ Требуются доработки</span>'
+              : '<span class="badge b-orange" style="font-size:.75rem;padding:4px 8px">🔧 СМР в работе</span>'));
 
-    return '<div class="card p mb" id="smrClosingBlock" style="border:1.5px solid var(--border);border-radius:8px;background:var(--surface,#fff);margin-bottom:1rem">' +
-      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem;padding-bottom:.5rem;border-bottom:1.5px solid var(--border);flex-wrap:wrap;gap:8px">' +
-        '<div>' +
-          '<div class="sec-title" style="margin:0;font-size:1.05rem;display:flex;align-items:center;gap:6px">' +
-            '<span>🏁 Закрытие СМР и сдача объекта</span>' +
-          '</div>' +
-          '<div style="font-size:.78rem;color:var(--text-3);margin-top:2px">' +
-            'Фиксация факта монтажа, кабельный журнал (КЖ), результаты прозвонки портов и сдача в проектный отдел' +
-          '</div>' +
-        '</div>' +
-        '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
-          '<button type="button" class="btn btn-sm btn-ghost" onclick="window.openIdModerationModal(\'' + eid + '\')" style="font-weight:700;color:var(--blue);border:1px solid var(--blue)">👁️ Модерация ИД</button>' +
-          (curStage < 3
-            ? '<button type="button" class="btn btn-sm btn-primary" onclick="window._takeTaskToStage(\'' + eid + '\', 3)" style="font-weight:700">🏁 Перевести в «Закрытие СМР»</button>'
-            : '<span class="badge b-green" style="font-size:.75rem;padding:4px 8px">✓ Этап: ' + escHtml(stageTitle) + '</span>'
-          ) +
-        '</div>' +
-      '</div>' +
-      '<div id="smrChecklistContainer" style="margin-bottom:1rem"></div>' +
+    var officeSmrFieldsHtml = !isWorker ? (
       '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:12px;margin-bottom:1rem;background:var(--bg,#f8fafc);padding:10px 12px;border-radius:6px;border:1px solid var(--border)">' +
         '<div>' +
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">' +
@@ -2907,14 +2970,11 @@ function pageCard() {
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">' +
             '<div style="display:flex;align-items:center;gap:4px">' +
               '<label style="font-size:.78rem;font-weight:700;color:var(--text-2);margin:0">🔌 Фактически смонтировано (портов):</label>' +
-              (kjPortsCount > 0 && Number(curFact) !== Number(kjPortsCount) ? (
-                '<button type="button" class="btn btn-xs btn-outline" onclick="window.syncFactFromKj(\'' + eid + '\', ' + kjPortsCount + ')" style="font-size:.68rem;padding:1px 5px;font-weight:700" title="Установить объем из Кабельного журнала">⚡ Из КЖ (' + kjPortsCount + ')</button>'
-              ) : '') +
             '</div>' +
-            (reportedPorts ? ('<span class="badge ' + (isFactConfirmed ? 'b-green' : 'b-amber') + '" style="font-size:.7rem;padding:1px 6px">' + (isFactConfirmed ? '✓ Подтверждено' : 'Заявлено: ' + reportedPorts + ' шт.') + '</span>') : '') +
+            (reportedPorts !== null && reportedPorts !== '' ? ('<span class="badge ' + (isFactConfirmed ? 'b-green' : 'b-amber') + '" style="font-size:.7rem;padding:1px 6px">' + (isFactConfirmed ? '✓ Подтверждено' : 'Заявлено: ' + reportedPorts + ' шт.') + '</span>') : '') +
           '</div>' +
-          '<input type="number" class="inp" min="0" name="fact" data-key="fact" value="' + (t.fact != null ? t.fact : (t.inOrder || 0)) + '" style="padding:4px 8px;font-size:.84rem;width:100%">' +
-          (reportedPorts && !isFactConfirmed ? (
+          '<input type="number" class="inp" min="0" name="fact" data-key="fact" id="cardSmrFact" value="' + (curFact !== null ? curFact : '') + '" readonly title="Заполняется автоматически по отметкам «Монт.✓» в кабельном журнале" style="padding:4px 8px;font-size:.84rem;width:100%">' +
+          (reportedPorts !== null && reportedPorts !== '' && !isFactConfirmed ? (
             '<div style="display:flex;gap:4px;margin-top:4px">' +
               '<button type="button" class="btn btn-xs btn-primary" onclick="window.confirmSmrFact(\'' + eid + '\', ' + reportedPorts + ')" style="font-size:.7rem;padding:2px 6px">✓ Подтвердить</button>' +
               '<button type="button" class="btn btn-xs btn-ghost" onclick="var inp=document.querySelector(\'#smrClosingBlock input[name=fact]\');if(inp){inp.focus();inp.select();}" style="font-size:.7rem;padding:2px 6px">✏️ Скорректировать</button>' +
@@ -2930,13 +2990,40 @@ function pageCard() {
             '<option value="issues"' + (t.statusSmr === 'issues' ? ' selected' : '') + '>⚠️ Есть замечания / доработки</option>' +
           '</select>' +
         '</div>' +
-        (hasPortsDesync ? (
-          '<div style="grid-column:1/-1;background:#fffbeb;border:1px solid #fde68a;border-radius:4px;padding:6px 10px;font-size:.76rem;color:#92400e;display:flex;align-items:center;justify-content:space-between;gap:6px">' +
-            '<div><span>⚠️</span> <b>Внимание: Рассинхрон объема!</b> В Кабельном журнале <b>' + kjPortsCount + '</b> портов, а в факте указано <b>' + curFact + '</b>.</div>' +
-            '<button type="button" class="btn btn-xs btn-primary" onclick="window.syncFactFromKj(\'' + eid + '\', ' + kjPortsCount + ')" style="font-size:.72rem;padding:2px 8px;font-weight:700;white-space:nowrap">⚡ Синхронизировать факт (' + kjPortsCount + ' шт.)</button>' +
-          '</div>'
-        ) : '') +
+      '</div>'
+    ) : '';
+
+    var workerKjHintHtml = isWorker ? (
+      '<div id="workerKjHintBox" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:8px 12px;margin-bottom:8px;font-size:.76rem;color:#1e40af;line-height:1.45">' +
+        '<b>💡 Подсказка по КЖ (основной инструмент монтажника):</b> ' +
+        'отмечайте выполненные порты галочкой <b>«Монт.✓»</b> в таблице — количество смонтированных портов в п. 1 чек-листа обновится автоматически. ' +
+        'Для работы с Excel сначала нажмите <b>«📤 Выгрузить КЖ (Excel)»</b> (в файле уже будут текущие строки, длины и статусы проверки портов), заполните его и загрузите обратно через <b>«📥 Загрузить КЖ из Excel»</b>.' +
+      '</div>'
+    ) : '';
+
+    return '<div class="card p mb" id="smrClosingBlock" style="border:1.5px solid var(--border);border-radius:8px;background:var(--surface,#fff);margin-bottom:1rem">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem;padding-bottom:.5rem;border-bottom:1.5px solid var(--border);flex-wrap:wrap;gap:8px">' +
+        '<div>' +
+          '<div class="sec-title" style="margin:0;font-size:1.05rem;display:flex;align-items:center;gap:6px">' +
+            '<span>🏁 Закрытие СМР и сдача объекта</span>' +
+          '</div>' +
+          '<div style="font-size:.78rem;color:var(--text-3);margin-top:2px">' +
+            'Фиксация факта монтажа, кабельный журнал (КЖ), результаты прозвонки портов и сдача в проектный отдел' +
+          '</div>' +
+        '</div>' +
+        '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+          (!isWorker ? '<button type="button" class="btn btn-sm btn-ghost" onclick="window.openIdModerationModal(\'' + eid + '\')" style="font-weight:700;color:var(--blue);border:1px solid var(--blue)">👁️ Модерация ИД</button>' : '') +
+          (isWorker
+            ? workerSmrBadge
+            : (curStage < 3
+                ? '<button type="button" class="btn btn-sm btn-primary" onclick="window._takeTaskToStage(\'' + eid + '\', 3)" style="font-weight:700">🏁 Перевести в «Закрытие СМР»</button>'
+                : '<span class="badge b-green" style="font-size:.75rem;padding:4px 8px">✓ Этап: ' + escHtml(stageTitle) + '</span>'
+              )
+          ) +
+        '</div>' +
       '</div>' +
+      '<div id="smrChecklistContainer" style="margin-bottom:1rem"></div>' +
+      officeSmrFieldsHtml +
       '<div id="portsBlock">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem;flex-wrap:wrap;gap:8px">' +
           '<div class="sec-title" style="margin:0;font-size:.95rem;display:flex;align-items:center;gap:6px">' +
@@ -2944,101 +3031,51 @@ function pageCard() {
             '<span id="portsCountBadge" class="badge b-gray" style="font-size:.72rem">0 портов</span>' +
           '</div>' +
           '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
-            '<button type="button" class="btn btn-sm btn-outline" onclick="window.openCableJournalGeneratorModal(\'' + eid + '\')" title="Открыть мастер формирования шкафов, патч-панелей и маркировки по стандарту ИД">⚡ Мастер генерации КЖ</button>' +
-            '<label class="btn btn-sm btn-ghost" style="cursor:pointer" title="Загрузить кабельный журнал из Excel">' +
+            '<button type="button" class="btn btn-sm btn-outline" onclick="window.openCableJournalGeneratorModal(\'' + eid + '\')" title="Мастер автоматической генерации строк КЖ по шкафам и патч-панелям">⚡ Мастер генерации КЖ</button>' +
+            '<button type="button" class="btn btn-sm" style="background:#2563eb;color:#fff;font-weight:700" onclick="window.openSchemeEditor(\'' + eid + '\')" title="Графический редактор схемы СКС: нарисовать трассы, шкаф и розетки">📐 Схема трасс и розеток</button>' +
+            '<label class="btn btn-sm btn-ghost" style="cursor:pointer" title="Загрузить заполненный кабельный журнал (Excel .xlsx) обратно в таблицу портов">' +
               '📥 Загрузить КЖ из Excel' +
               '<input type="file" accept=".xlsx,.xls" style="display:none" onchange="uploadCableJournalExcel(this.files[0], \'' + eid + '\')">' +
             '</label>' +
-            '<button type="button" class="btn btn-sm btn-ghost" onclick="window.downloadCableJournalTemplate()" title="Скачать типовой шаблон кабельного журнала">📄 Шаблон Excel</button>' +
-            '<button type="button" class="btn btn-sm btn-primary" onclick="addPortRow(\'' + eid + '\')">+ Добавить порт</button>' +
+            (isWorker
+              ? '<button type="button" class="btn btn-sm btn-ghost" onclick="window.downloadCableJournalTemplate(\'' + eid + '\')" title="Выгрузить текущий кабельный журнал и статусы проверки портов в Excel (.xlsx). Заполните файл и загрузите обратно через «Загрузить КЖ из Excel»">📤 Выгрузить КЖ (Excel)</button>'
+              : '<button type="button" class="btn btn-sm btn-ghost" onclick="window.downloadCableJournalTemplate(\'' + eid + '\')" title="Скачать эталонный Кабельный журнал по структуре KZh.xlsx">📊 Шаблон КЖ (Excel)</button>') +
+            (!isWorker ? '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid #0f766e;color:#0f766e;font-weight:700" onclick="window.downloadFlukeProtocol(\'' + eid + '\')" title="Скачать официальный Протокол измерений Fluke MS2-100 для альбома ИД">⚡ Протокол Fluke</button>' : '') +
+            '<button type="button" class="btn btn-sm btn-primary" onclick="addPortRow(\'' + eid + '\')" title="Добавить новую строку порта в таблицу КЖ вручную">+ Добавить порт</button>' +
           '</div>' +
         '</div>' +
+        workerKjHintHtml +
         '<div id="portsList" class="t3">Загрузка…</div>' +
       '</div>' +
     '</div>';
   })();
 
-  var quickIdWidget = (function() {
-    var techVal = String(t.tech_link || t.techLink || t.materials_link || t.materialsLink || '').trim();
-    var portsCnt = (window._curTaskPorts && window._curTaskPorts[t.id] !== undefined) ? window._curTaskPorts[t.id] : (window._curPortsCount || 0);
-    return '<div class="card p mb" style="border:1.5px solid #cbd5e1;background:linear-gradient(to right, #f8fafc, #f1f5f9);border-radius:8px;margin-bottom:1rem">' +
-      '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">' +
-        '<div style="display:flex;align-items:center;gap:8px">' +
-          '<span style="font-size:1.35rem">📁</span>' +
-          '<div>' +
-            '<div style="font-weight:700;font-size:.95rem;color:#0f172a">Комплект Исполнительной Документации (ИД) и файлы объекта</div>' +
-            '<div style="font-size:.76rem;color:#64748b">Быстрый доступ к альбому ИД, спецификации ТМЦ, кабельному журналу и облачной папке объекта</div>' +
-          '</div>' +
-        '</div>' +
-        '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-          '<a href="/api/tasks/' + encodeURIComponent(t.id) + '/id-album.xlsx" class="btn btn-sm" style="background:#15803d;color:#fff;font-weight:700" download="ID_Album_' + encodeURIComponent(t.id) + '.xlsx" title="Скачать сформированный альбом ИД в Excel по ГОСТу">' +
-            '📊 Скачать альбом ИД (.xlsx)' +
-          '</a>' +
-          '<button type="button" class="btn btn-sm btn-primary" onclick="window.openDocumentEditor({ templateCode: \'id_album\', taskId: \'' + eid + '\' })" title="Открыть альбом ИД во встроенном Редакторе документов">' +
-            '📄 Альбом ИД (DOCX)' +
-          '</button>' +
-          '<div style="position:relative;display:inline-block">' +
-            '<button type="button" class="btn btn-sm btn-ghost" onclick="var m=document.getElementById(\'id_doc_dropdown_' + eid + '\');if(m)m.style.display=(m.style.display===\'none\'?\'block\':\'none\');" style="border:1.5px solid #93c5fd;color:#1d4ed8;font-weight:700;display:inline-flex;align-items:center;gap:4px" title="Сформировать закрывающие акты и протоколы в редакторе Stockeasy">' +
-              '⚡ Закрывающие акты ▾' +
-            '</button>' +
-            '<div id="id_doc_dropdown_' + eid + '" style="display:none;position:absolute;right:0;top:100%;background:#fff;border:1px solid var(--border);border-radius:8px;box-shadow:0 8px 20px rgba(0,0,0,0.15);z-index:999;min-width:270px;padding:6px 0;margin-top:4px">' +
-              '<a href="javascript:void(0)" onclick="this.parentElement.style.display=\'none\';window.openDocumentEditor({ templateCode: \'aosr_act\', taskId: \'' + eid + '\' })" style="display:block;padding:7px 12px;font-size:.8rem;color:var(--text);text-decoration:none;font-weight:600" onmouseover="this.style.background=\'#f1f5f9\'" onmouseout="this.style.background=\'transparent\'">📋 Акт скрытых работ (АОСР)</a>' +
-              '<a href="javascript:void(0)" onclick="this.parentElement.style.display=\'none\';window.openDocumentEditor({ templateCode: \'equipment_acceptance_act\', taskId: \'' + eid + '\' })" style="display:block;padding:7px 12px;font-size:.8rem;color:var(--text);text-decoration:none;font-weight:600" onmouseover="this.style.background=\'#f1f5f9\'" onmouseout="this.style.background=\'transparent\'">📦 Акт приемки оборудования</a>' +
-              '<a href="javascript:void(0)" onclick="this.parentElement.style.display=\'none\';window.openDocumentEditor({ templateCode: \'technical_readiness_act\', taskId: \'' + eid + '\' })" style="display:block;padding:7px 12px;font-size:.8rem;color:var(--text);text-decoration:none;font-weight:600" onmouseover="this.style.background=\'#f1f5f9\'" onmouseout="this.style.background=\'transparent\'">⚙️ Акт технической готовности</a>' +
-              '<a href="javascript:void(0)" onclick="this.parentElement.style.display=\'none\';window.openDocumentEditor({ templateCode: \'input_control_journal\', taskId: \'' + eid + '\' })" style="display:block;padding:7px 12px;font-size:.8rem;color:var(--text);text-decoration:none;font-weight:600" onmouseover="this.style.background=\'#f1f5f9\'" onmouseout="this.style.background=\'transparent\'">📝 Журнал входного контроля</a>' +
-              '<a href="javascript:void(0)" onclick="this.parentElement.style.display=\'none\';window.openDocumentEditor({ templateCode: \'protocol_psi_sks\', taskId: \'' + eid + '\' })" style="display:block;padding:7px 12px;font-size:.8rem;color:var(--text);text-decoration:none;font-weight:600" onmouseover="this.style.background=\'#f1f5f9\'" onmouseout="this.style.background=\'transparent\'">📊 Протокол ПСИ СКС (PASS)</a>' +
-              '<a href="javascript:void(0)" onclick="this.parentElement.style.display=\'none\';window.openDocumentEditor({ templateCode: \'ip_addressing_statement\', taskId: \'' + eid + '\' })" style="display:block;padding:7px 12px;font-size:.8rem;color:var(--text);text-decoration:none;font-weight:600" onmouseover="this.style.background=\'#f1f5f9\'" onmouseout="this.style.background=\'transparent\'">🌐 Ведомость IP-адресации</a>' +
-            '</div>' +
-          '</div>' +
-          (techVal ? (
-            '<a href="' + escHtml(techVal) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost" style="border:1px solid #3b82f6;color:#2563eb;font-weight:600">' +
-              '☁️ Облако объекта (Seafile) ↗' +
-            '</a>'
-          ) : (
-            '<button type="button" class="btn btn-sm btn-ghost" style="border:1px solid #3b82f6;color:#2563eb;font-weight:600" onclick="window.editCardTechLink(\'' + eid + '\')">' +
-              '⚡ Создать папку на Cloud' +
-            '</button>'
-          )) +
-        '</div>' +
+  var isShipmentsCollapsed = false;
+  try { isShipmentsCollapsed = localStorage.getItem('se_collapse_shipmentsBlock') === '1'; } catch (e) {}
+
+  var shipmentsBlock = '<div class="card p' + (isShipmentsCollapsed ? ' card-section-collapsed' : '') + '" id="shipmentsBlock" style="margin-bottom:1rem;border:1.5px solid var(--border)">' +
+    '<div class="card-collapse-head" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:.75rem">' +
+      '<div style="display:flex;align-items:center;gap:10px">' +
+        '<div class="sec-title" style="margin:0;font-size:1.05rem">🚚 Отгрузки материалов</div>' +
+        '<span id="cardShipmentsCountBadge" class="badge b-gray" style="font-size:.74rem">0 отгрузок</span>' +
+        '<button type="button" class="btn btn-sm btn-ghost card-collapse-btn" id="btnToggleShipmentsBlock" aria-expanded="' + (!isShipmentsCollapsed) + '">' + (isShipmentsCollapsed ? '▾ Развернуть' : '▴ Свернуть') + '</button>' +
       '</div>' +
-      '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:8px;margin-top:10px">' +
-        '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;font-size:.78rem">' +
-          '<div style="color:#64748b;font-size:.72rem">1. Кабельный журнал (КЖ):</div>' +
-          '<div style="font-weight:700;color:#0f172a;display:flex;justify-content:space-between;align-items:center;margin-top:2px">' +
-            '<span>' + portsCnt + ' линий</span>' +
-            '<button type="button" class="btn btn-xs btn-ghost" onclick="var el=document.getElementById(\'portsBlock\');if(el)el.scrollIntoView({behavior:\'smooth\'});" style="font-size:.7rem;padding:1px 5px">Перейти ↓</button>' +
-          '</div>' +
-        '</div>' +
-        '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;font-size:.78rem">' +
-          '<div style="color:#64748b;font-size:.72rem">2. Спецификация ТМЦ:</div>' +
-          '<div style="font-weight:700;color:#0f172a;display:flex;justify-content:space-between;align-items:center;margin-top:2px">' +
-            '<span>Единый сквозной учет</span>' +
-            '<button type="button" class="btn btn-xs btn-ghost" onclick="setCardTab(\'supply\')" style="font-size:.7rem;padding:1px 5px">Открыть ТМЦ →</button>' +
-          '</div>' +
-        '</div>' +
-        '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;font-size:.78rem">' +
-          '<div style="color:#64748b;font-size:.72rem">3. Протокол измерений Fluke:</div>' +
-          '<div style="font-weight:700;color:#0f172a;display:flex;justify-content:space-between;align-items:center;margin-top:2px">' +
-            '<span>MS2-100 (Pass)</span>' +
-            '<button type="button" class="btn btn-xs btn-ghost" onclick="window.openIdModerationModal(\'' + eid + '\')" style="font-size:.7rem;padding:1px 5px">Проверка 👁️</button>' +
-          '</div>' +
-        '</div>' +
-        '<div style="background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:8px 10px;font-size:.78rem">' +
-          '<div style="color:#64748b;font-size:.72rem">4. Фотоотчет монтажа:</div>' +
-          '<div style="font-weight:700;color:#0f172a;display:flex;justify-content:space-between;align-items:center;margin-top:2px">' +
-            '<span>Фотоотчет объекта</span>' +
-            '<button type="button" class="btn btn-xs btn-ghost" onclick="var p=document.querySelector(\'[data-tab=files]\');if(p)setCardTab(\'files\');" style="font-size:.7rem;padding:1px 5px">Галерея 📸</button>' +
-          '</div>' +
-        '</div>' +
+      '<div style="display:flex;align-items:center;gap:6px">' +
+        (!isLocked && S.user && ['admin','director','manager','to_engineer','logistics'].includes(String(S.user.role||'').toLowerCase())
+          ? '<button type="button" class="btn btn-sm btn-outline" id="btnNewShipmentFromBlock" style="font-size:.78rem">+ Новая отгрузка</button>'
+          : '') +
       '</div>' +
-    '</div>';
-  })();
+    '</div>' +
+    '<div id="shipmentsListContainer" class="card-collapsible-body">' +
+      '<div style="text-align:center;padding:12px;color:var(--text-3);font-size:.8rem"><div class="spin" style="margin:0 auto 6px;width:16px;height:16px"></div>Загрузка отгрузок…</div>' +
+    '</div>' +
+  '</div>';
 
   var paneItems = '<div id="cardTabPane-items" class="card-tab-pane" style="display:' + (curTab === 'items' ? 'block' : 'none') + '">' +
     '<div id="cardSmrCalculatorBlock" style="margin-bottom:1rem"></div>' +
-    '<div id="cardSubcontractsContainer" style="display:none"></div>' +
-    quickIdWidget +
+    (!isWorker ? subcontractsBlock : '') +
     itemsBlock +
+    shipmentsBlock +
     smrClosingBlock +
   '</div>';
 
@@ -3058,60 +3095,90 @@ function pageCard() {
     '<div id="remarksList" class="t3">Загрузка…</div>' +
   '</div>';
 
-  var paneRemarks = '<div id="cardTabPane-remarks" class="card-tab-pane" style="display:' + (curTab === 'remarks' ? 'block' : 'none') + '">' +
-    remarksBlock +
-  '</div>';
+  var docsRegistryToolbar = isWorker
+    ? ('<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+        '<button type="button" class="btn btn-sm" id="btnDocWorkerViewOrder" title="Просмотреть Приложение № 2 / Заявку (только просмотр)">📄 Приложение № 2 / Заявка (Заказ)</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" id="btnDocWorkerViewSpec" title="Скачать / просмотреть спецификацию оборудования и материалов (только просмотр)">📊 Спецификация ТМЦ (Прил. №2)</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" id="btnDocWorkerCompletionAct" title="Создать или просмотреть Акт выполненных работ">🤝 Акт вып. работ</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" id="btnDocWorkerInvoice" title="Создать или просмотреть Счёт на оплату">💰 Счёт</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" id="btnDocWorkerTmcAct" title="Создать или просмотреть Отчет монтажника (ТМЦ)">📦 Отчет монтажника (ТМЦ)</button>' +
+        '<button type="button" class="btn btn-sm" id="btnDocWorkerScheme" title="Открыть графический редактор схемы СКС: создать или просмотреть схему">📐 Нарисовать схему СКС</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" id="btnDocWorkerViewAccess" title="Просмотреть оформленный Допуск на объект (только просмотр)">🪪 Допуск на объект</button>' +
+      '</div>')
+    : ('<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+        '<button type="button" class="btn btn-sm btn-primary" onclick="generateTaskDoc(\'' + eid + '\', \'order_subcontract\')" title="Сформировать Приложение № 2 (Заявка на выполнение работ) к Договору субподряда">📄 Приложение № 2 / Заявка (Заказ)</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid #2563eb;color:#1d4ed8;font-weight:700" onclick="window.downloadAuthFile(\'/api/tasks/\' + encodeURIComponent(\'' + eid + '\') + \'/materials/export-excel\', \'' + eid + '_Приложение_2_Спецификация_ТМЦ.xlsx\')" title="Скачать спецификацию оборудования и материалов (Приложение № 2) в Excel">📊 Спецификация ТМЦ (Прил. №2)</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" onclick="generateTaskDoc(\'' + eid + '\', \'completion_act\')" title="Акт выполненных работ к заказу на работы («Сдал/Принял»)">🤝 Акт вып. работ</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" onclick="generateTaskDoc(\'' + eid + '\', \'invoice\')" title="Сформировать счёт на оплату">💰 Счёт</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" onclick="generateTaskDoc(\'' + eid + '\', \'tmc_act\')" title="Отчет монтажника по израсходованным материалам (Акт ТМЦ)">📦 Отчет монтажника (ТМЦ)</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid #16a34a;color:#15803d;font-weight:700" onclick="window.downloadAuthFile(\'/api/tasks/' + encodeURIComponent(t.id) + '/id-album.xlsx\', \'ID_Album_' + encodeURIComponent(t.id) + '.xlsx\')" title="Скачать альбом ИД в Excel (.xlsx) по ГОСТу">📊 Альбом ИД (.xlsx)</button>' +
+        '<button type="button" class="btn btn-sm btn-primary" onclick="window.openIdModerationModal(\'' + eid + '\')" style="background:#0f766e;font-weight:700" title="Интерактивная модерация комплекта ИД (Сплит-скрин)">👁️ Модерация ИД</button>' +
+        '<button type="button" class="btn btn-sm" style="background:#2563eb;color:#fff;font-weight:700" onclick="window.openSchemeEditor(\'' + eid + '\')" title="Открыть графический редактор схемы СКС: нарисовать трассы кабеля, розетки и шкаф или загрузить план БТИ">📐 Нарисовать схему СКС</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" onclick="openAccessLetterModal(\'' + eid + '\')" title="Допуск на объект: Письмо на допуск, Заказ-наряд или Наряд-допуск" style="border:1px solid #fed7aa;background:#fff7ed;color:#c2410c;font-weight:700">🪪 Допуск на объект ▾</button>' +
+        '<button type="button" class="btn btn-sm btn-primary" id="btnOfficeKs2Ks3" data-task-id="' + eid + '" title="Сформировать КС-2 и КС-3 в Excel (.xlsx)">📊 КС-2 / КС-3 (.xlsx)</button>' +
+        '<button type="button" class="btn btn-sm btn-outline" onclick="openUploadTaskDocModal(\'' + eid + '\')" title="Учесть входящий счет, акт выполненных работ или скан от контрагента" style="font-weight:700;border:1.5px dashed var(--blue);color:var(--blue)">📎 Учесть Счет / Акт контрагента</button>' +
+      '</div>');
 
   var docsRegistryBlock = '<div class="card p mb" style="border:1.5px solid var(--border)">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:.75rem">' +
       '<div>' +
         '<div class="sec-title" style="margin:0;font-size:1.05rem">📑 Реестр документов по заявке</div>' +
-        '<div style="font-size:.78rem;color:var(--text-3);margin-top:2px">Управленческий учет: Заявка (Прил. №2), Акты выполненных работ, Счета, Отчеты монтажника (ТМЦ), Допуски на объект и Альбом ИД</div>' +
+        '<div style="font-size:.78rem;color:var(--text-3);margin-top:2px">' +
+          (isWorker
+            ? 'Документы по объекту: Заявка (Прил. №2), Спецификация ТМЦ, Допуск на объект, Схема СКС, Акты, Счёт и Отчет монтажника (ТМЦ)'
+            : 'Управленческий учет: Заявка (Прил. №2), Акты выполненных работ, Счета, Отчеты монтажника (ТМЦ), Допуски на объект и Альбом ИД') +
+        '</div>' +
       '</div>' +
-      '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-        '<button type="button" class="btn btn-sm btn-primary" onclick="generateTaskDoc(\'' + eid + '\', \'order_subcontract\')" title="Заявка (Заказ на работы) — неотъемлемая часть договора субподряда">📄 Заявка (Прил. №2)</button>' +
-        '<button type="button" class="btn btn-sm btn-ghost" onclick="generateTaskDoc(\'' + eid + '\', \'completion_act\')" title="Акт выполненных работ к заказу на работы («Сдал/Принял»)">🤝 Акт вып. работ</button>' +
-        '<button type="button" class="btn btn-sm btn-ghost" onclick="generateTaskDoc(\'' + eid + '\', \'invoice\')" title="Сформировать счёт на оплату">💰 Счёт</button>' +
-        '<button type="button" class="btn btn-sm btn-ghost" onclick="generateTaskDoc(\'' + eid + '\', \'tmc_act\')" title="Отчет монтажника по израсходованным материалам (Акт ТМЦ)">📦 Отчет монтажника (ТМЦ)</button>' +
-        '<a href="/api/tasks/' + encodeURIComponent(t.id) + '/id-album.xlsx" class="btn btn-sm btn-ghost" style="border:1.5px solid #16a34a;color:#15803d;font-weight:700" download="ID_Album_' + encodeURIComponent(t.id) + '.xlsx" title="Скачать альбом ИД в Excel (.xlsx) по ГОСТу">📊 Альбом ИД (.xlsx)</a>' +
-        '<button type="button" class="btn btn-sm btn-primary" onclick="window.openIdModerationModal(\'' + eid + '\')" style="background:#0f766e;font-weight:700" title="Интерактивная модерация комплекта ИД (Сплит-скрин)">👁️ Модерация ИД</button>' +
-        '<button type="button" class="btn btn-sm btn-ghost" onclick="openAccessLetterModal(\'' + eid + '\')" title="Допуск на объект: Письмо на допуск, Заказ-наряд или Наряд-допуск" style="border:1px solid #fed7aa;background:#fff7ed;color:#c2410c;font-weight:700">🪪 Допуск на объект ▾</button>' +
-        '<button type="button" class="btn btn-sm btn-outline" onclick="openUploadTaskDocModal(\'' + eid + '\')" title="Учесть входящий счет, акт выполненных работ или скан от контрагента" style="font-weight:700;border:1.5px dashed var(--blue);color:var(--blue)">📎 Учесть Счет / Акт контрагента</button>' +
-      '</div>' +
+      docsRegistryToolbar +
     '</div>' +
     '<div id="cardDocumentsContainer" class="t3">Загрузка документов…</div>' +
-    '<div style="margin-top:10px;text-align:right;">' +
-      (t.status_id !== 'review' && t.status_id !== 'done' ? '<button class="btn btn-sm btn-primary" onclick="submitIdReview(\''+eid+'\')">📤 Отправить ИД на проверку</button>' : '<span class="badge b-blue">ИД отправлена</span>') +
-    '</div>' +
+    (!isWorker
+      ? ('<div style="margin-top:10px;text-align:right;">' +
+          (t.status_id !== 'review' && t.status_id !== 'done' ? '<button class="btn btn-sm btn-primary" onclick="submitIdReview(\''+eid+'\')">📤 Отправить ИД на проверку</button>' : '<span class="badge b-blue">ИД отправлена</span>') +
+        '</div>')
+      : '') +
   '</div>';
 
+  var sharedIdBannerHtml = (t.parentTaskId || t.parent_task_id) ? (
+    '<div class="split-shared-banner">' +
+      '<span>🔗 <b>Общая ИД и замечания объекта:</b> Альбом ИД, чек-лист обследования и замечания Заказчика общие с основной заявкой <b>' + escHtml(rootTaskId) + '</b>.</span>' +
+      (!isWorker ? ('<button type="button" class="btn btn-xs btn-outline" id="btnOpenRootIdTask" data-task-id="' + escHtml(rootTaskId) + '">Открыть осн. заявку ' + escHtml(rootTaskId) + ' →</button>') : '') +
+    '</div>'
+  ) : '';
+
   var paneFiles = '<div id="cardTabPane-files" class="card-tab-pane" style="display:' + ((curTab === 'files' || curTab === 'docs') ? 'block' : 'none') + '">' +
+    sharedIdBannerHtml +
     docsRegistryBlock +
+    '<div id="cardChecklistDocsBlock" class="mb"></div>' +
     remarksBlock +
-    '<div class="card p mb">' +
-      '<div class="sec-title" style="margin-bottom:.5rem">Облачные ссылки на документацию</div>' +
-      field('Ссылка на материалы (исходники)', 'materialsLink', 'url') +
-      field('Ссылка на готовую ИД (альбом)', 'idLink', 'url') +
-      (isWorker ? '' : field('Ссылка на тех.инфо', 'techLink', 'url')) +
-      (isWorker ? '' : field('Заказ подписан на портале поставщика', 'supplierOrderSigned', 'checkbox') +
-      field('ИД загружена на портал поставщика', 'supplierIdUploaded', 'checkbox')) +
-    '</div>' +
+    (!isWorker ? ('<div class="card p mb" style="display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap;padding:10px 14px;background:#f8fafc;border:1px solid var(--border)">' +
+      '<span style="font-size:.78rem;font-weight:700;color:var(--text)">🌐 Отметки Портала поставщика:</span>' +
+      '<label style="display:inline-flex;align-items:center;gap:6px;font-size:.8rem;cursor:pointer;user-select:none">' +
+        '<input type="checkbox" name="supplierOrderSigned" data-key="supplierOrderSigned" ' + (t.supplierOrderSigned ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer"> ' +
+        '<span>Заказ подписан на Портале</span>' +
+      '</label>' +
+      '<label style="display:inline-flex;align-items:center;gap:6px;font-size:.8rem;cursor:pointer;user-select:none">' +
+        '<input type="checkbox" name="supplierIdUploaded" data-key="supplierIdUploaded" ' + (t.supplierIdUploaded ? 'checked' : '') + ' style="width:16px;height:16px;cursor:pointer"> ' +
+        '<span>ИД загружена на Портал</span>' +
+      '</label>' +
+    '</div>') : '') +
     '<div class="card p mb">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem">' +
         '<div class="sec-title" style="margin:0">Акты и финансовые документы</div>' +
       '</div>' +
       '<div style="display:flex;gap:.4rem;margin-top:.8rem;flex-wrap:wrap">' +
-        '<label class="btn btn-sm btn-ghost">📄 Акт<input type="file" accept="image/*,.pdf" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'act\',this.files)"></label>' +
-        '<label class="btn btn-sm btn-ghost">🧾 Чек<input type="file" accept="image/*,.pdf" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'receipt\',this.files)"></label>' +
-        '<label class="btn btn-sm btn-ghost">📊 Excel ПИ<input type="file" accept=".xlsx,.xls" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'pi_excel\',this.files)"></label>' +
+        '<label class="btn btn-sm btn-ghost">📄 Акт<input type="file" multiple accept="image/*,.pdf,.flw" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'act\',this.files)"></label>' +
+        '<label class="btn btn-sm btn-ghost">🧾 Чек<input type="file" multiple accept="image/*,.pdf" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'receipt\',this.files)"></label>' +
+        '<label class="btn btn-sm btn-ghost">📊 Excel ПИ<input type="file" multiple accept=".xlsx,.xls" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'pi_excel\',this.files)"></label>' +
       '</div>' +
     '</div>' +
   '</div>';
 
   var paneFinance = (function() {
-    var curC = (S.contracts || []).find(function(x){ 
+    if (isWorker) return '';
+    var curC = (S.contracts || []).find(function(x){
       var cid = (t.contract_id != null ? t.contract_id : t.contractId) || curContractId;
-      return String(x.id) === String(cid); 
+      return String(x.id) === String(cid);
     });
     var curContractTitle = curC
       ? ((curC.contract_number ? ('Договор № ' + escHtml(curC.contract_number)) : ('Контракт #' + curC.id)) +
@@ -3123,10 +3190,11 @@ function pageCard() {
     var distanceVal = parseFloat(t.distanceKm) || 0;
     var extrasVal = parseFloat(t.extras) || 0;
     var tmcVal = parseFloat(t.tmc) || 0;
-    var inOrderVal = parseFloat(t.inOrder) || 0;
-    var factVal = parseFloat(t.fact) || 0;
-    var isFactKnown = factVal > 0;
-    var effectivePorts = isFactKnown ? factVal : (inOrderVal > 0 ? inOrderVal : (parseFloat(t.ports) || 1));
+    var inOrderVal = parseFloat(t.inOrder ?? t.ports ?? 0) || 0;
+    var parsedFactVal = parseFloat(t.fact);
+    var isFactKnown = t.fact !== null && t.fact !== undefined && t.fact !== '' && Number.isFinite(parsedFactVal);
+    var factVal = isFactKnown ? parsedFactVal : null;
+    var effectivePorts = isFactKnown ? factVal : inOrderVal;
 
     // Расчет ставки за ед. по формуле Алексея: =(сумма - транспорт) / портов
     var calcUnitRate = (inOrderVal > 0) ? Math.round((amountVal - distanceVal) / inOrderVal) : 0;
@@ -3158,11 +3226,11 @@ function pageCard() {
 
     // Формула Алексея для субподряда: Сумма = (ед * факт + уд + доп)
     var subRate = (t.rawData && t.rawData.subRate != null) ? Number(t.rawData.subRate) : (curSub && curSub.price_agreed && effectivePorts > 0 ? Math.round(curSub.price_agreed / effectivePorts) : 500);
-    var subDist = (t.rawData && t.rawData.subDist != null) 
-      ? Number(t.rawData.subDist) 
+    var subDist = (t.rawData && t.rawData.subDist != null)
+      ? Number(t.rawData.subDist)
       : (transportSubcontract > 0 ? transportSubcontract : (distanceVal > 0 ? Math.round(distanceVal * 0.5) : 0));
-    var subExtras = (t.rawData && t.rawData.subExtras != null) 
-      ? Number(t.rawData.subExtras) 
+    var subExtras = (t.rawData && t.rawData.subExtras != null)
+      ? Number(t.rawData.subExtras)
       : (dopSubcontract > 0 ? dopSubcontract : 0);
 
     var subWorkCost = Math.round(subRate * effectivePorts);
@@ -3170,13 +3238,9 @@ function pageCard() {
       ? Number(curSub.price_agreed)
       : (subWorkCost + subDist + subExtras);
 
-    // Налоговый режим собственного юрлица (К10: 0% УСН, КС: 5% УСН с НДС, Ультима: 22% ОСНО)
-    var curOwnId = Number(t.own_company_id || (S.cardDraft && S.cardDraft.own_company_id)) || (isSber ? 2 : 1);
-    var ownComp = (S.ownCompanies || []).find(function(c){ return Number(c.id) === curOwnId; }) || 
-      (S.ownCompanies || []).find(function(c){ return c.code === (isSber ? 'K10' : 'KS'); }) || 
-      { id: 2, code: 'K10', name_short: 'ООО «К10»', tax_system: 'УСН (без НДС)', vat_rate: 0 };
-
-    var vatRate = Number(ownComp.vat_rate) || 0;
+    // Налоговый режим только фактически выбранного собственного юрлица
+    var ownComp = ownCompanies.find(function(c){ return Number(c.id) === Number(curOwnCompanyId); }) || null;
+    var vatRate = ownComp ? (Number(ownComp.vat_rate) || 0) : 0;
     var vatAmount = vatRate > 0 ? Math.round(totalCustomerAmount * (vatRate / (100 + vatRate))) : 0;
 
     // 5 статей затрат + налог НДС
@@ -3204,10 +3268,10 @@ function pageCard() {
     // Список сопутствующих расходов
     var expensesListHtml = extraExpenses.length ? extraExpenses.map(function(exp, idx) {
       var isDop = exp.category === 'dop';
-      var catBadge = isDop 
+      var catBadge = isDop
         ? '<span class="badge" style="background:#ffedd5;color:#9a3412;font-size:.7rem;font-weight:600">🛠️ ДОПы</span>'
         : '<span class="badge" style="background:#e0f2fe;color:#0369a1;font-size:.7rem;font-weight:600">🚚 ТК/Транспорт</span>';
-      
+
       var isThroughSub = exp.payer_mode === 'through_contractor';
       var payerBadge = isThroughSub
         ? '<span class="badge b-green" style="font-size:.68rem" title="В смету субподрядчику (компенсация)">👷 В смету монтажнику</span>'
@@ -3230,7 +3294,16 @@ function pageCard() {
       '</div>';
     }).join('') : '<div style="background:var(--bg);padding:8px 10px;border-radius:6px;border:1px dashed var(--border);font-size:.76rem;color:var(--text-3);margin-bottom:8px">Позиции сопутствующих расходов еще не добавлены. Базовые значения из заявки: ДОПы — <b>' + fmtMoney(extrasVal) + '</b>, Транспорт/ТК — <b>' + fmtMoney(distanceVal) + '</b>. Нажмите «+ Добавить расход» для детализации.</div>';
 
+    var splitChildNotice = (t.parentTaskId || t.parent_task_id) ? (
+      '<div class="split-shared-banner">' +
+        '<span>🔀 <b>Дочерняя часть объекта ' + escHtml(rootTaskId) + ':</b> доход от Заказчика и общая рентабельность объекта считаются в основной заявке, а здесь учитываются только СМР, ТМЦ и оплаты этого исполнителя.</span>' +
+        '<button type="button" class="btn btn-xs btn-primary" id="btnOpenRootEconTask" data-task-id="' + escHtml(rootTaskId) + '">📊 Открыть сводную экономику ' + escHtml(rootTaskId) + '</button>' +
+      '</div>'
+    ) : '';
+
     return '<div id="cardTabPane-finance" class="card-tab-pane" style="display:' + ((curTab === 'finance' || curTab === 'fin') ? 'block' : 'none') + '">' +
+      splitChildNotice +
+      '<div id="splitEconomicsContainer"></div>' +
       '<div style="display:grid;grid-template-columns:1.05fr 0.95fr;gap:1.25rem;align-items:start">' +
 
         // ЛЕВАЯ КОЛОНКА: ВХОД (ЗАКАЗЧИК)
@@ -3291,6 +3364,7 @@ function pageCard() {
             '<div style="display:flex;gap:.5rem;margin-top:.75rem;flex-wrap:wrap">' +
               '<button class="btn btn-sm btn-primary" onclick="exportDoc(\'invoice\',\'' + eid + '\')">📄 Выгрузить Счёт</button>' +
               '<button class="btn btn-sm btn-ghost" onclick="exportDoc(\'act\',\'' + eid + '\')">✔ Выгрузить Акт (КС-2)</button>' +
+              '<button type="button" class="btn btn-sm btn-primary" id="btnEconKs2Ks3" data-task-id="' + eid + '">📊 КС-2 / КС-3 (.xlsx)</button>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -3314,7 +3388,7 @@ function pageCard() {
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">' +
               '<div style="background:var(--bg);padding:8px 10px;border-radius:6px">' +
                 '<div class="t3" style="font-size:.72rem">Стоимость материалов (ТМЦ)</div>' +
-                '<div style="font-weight:700;font-size:1rem;color:var(--text);margin-top:2px">' + fmtMoney(tmcVal) + '</div>' +
+                '<div style="font-weight:700;font-size:1rem;color:var(--text);margin-top:2px"' + (isWorker ? '' : ' data-prov-calc="' + escHtml('Стоимость ТМЦ объекта: ' + fmtMoney(tmcVal)) + '"') + '>' + fmtMoney(tmcVal) + '</div>' +
               '</div>' +
               '<div style="background:var(--bg);padding:8px 10px;border-radius:6px">' +
                 '<div class="t3" style="font-size:.72rem">Статус списания ТМЦ</div>' +
@@ -3344,11 +3418,11 @@ function pageCard() {
 
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--bg);padding:8px 10px;border-radius:6px;border:1px solid var(--border);margin-top:8px;font-size:.78rem">' +
               '<div>' +
-                '<div class="t3" style="font-size:.71rem;display:flex;align-items:center;gap:4px">🛠️ <b>Статья 4 (ДОПы):</b> ' + fmtMoney(costDopsTotal) + '</div>' +
+                '<div class="t3" style="font-size:.71rem;display:flex;align-items:center;gap:4px"' + (isWorker ? '' : ' data-prov-calc="' + escHtml('ДОПы = в смету (' + fmtMoney(dopSubcontract) + ') + 3-м лицам (' + fmtMoney(dopDirect) + ')') + '"') + '>🛠️ <b>Статья 4 (ДОПы):</b> ' + fmtMoney(costDopsTotal) + '</div>' +
                 '<div style="font-size:.71rem;color:var(--text-3);margin-top:2px">В смету монтажнику: ' + fmtMoney(dopSubcontract) + ' · 3-м лицам: ' + fmtMoney(dopDirect) + '</div>' +
               '</div>' +
               '<div>' +
-                '<div class="t3" style="font-size:.71rem;display:flex;align-items:center;gap:4px">🚚 <b>Статья 5 (ТК/Транспорт):</b> ' + fmtMoney(costTransportTotal) + '</div>' +
+                '<div class="t3" style="font-size:.71rem;display:flex;align-items:center;gap:4px"' + (isWorker ? '' : ' data-prov-calc="' + escHtml('ТК/Транспорт = монтажнику (' + fmtMoney(transportSubcontract) + ') + прямо в ТК (' + fmtMoney(transportDirect) + ')') + '"') + '>🚚 <b>Статья 5 (ТК/Транспорт):</b> ' + fmtMoney(costTransportTotal) + '</div>' +
                 '<div style="font-size:.71rem;color:var(--text-3);margin-top:2px">Монтажнику: ' + fmtMoney(transportSubcontract) + ' · Прямо в ТК: ' + fmtMoney(transportDirect) + '</div>' +
               '</div>' +
             '</div>' +
@@ -3385,7 +3459,7 @@ function pageCard() {
               '</div>' +
               '<div>' +
                 '<label class="t3" style="display:block;font-size:.72rem;margin-bottom:2px">' + (isFactKnown ? 'Факт портов (из заявки)' : 'В заказе (план портов)') + '</label>' +
-                '<div style="padding:5px 8px;background:var(--bg);border:1px solid var(--border);border-radius:4px;font-weight:700;color:var(--text)">' + effectivePorts + ' шт.' + (!isFactKnown ? ' <span class="t3" style="font-weight:normal;font-size:.7rem">(факт 0)</span>' : '') + '</div>' +
+                '<div style="padding:5px 8px;background:var(--bg);border:1px solid var(--border);border-radius:4px;font-weight:700;color:var(--text)">' + effectivePorts + ' шт.' + (!isFactKnown ? ' <span class="t3" style="font-weight:normal;font-size:.7rem">(факт не указан)</span>' : '') + '</div>' +
               '</div>' +
               '<div>' +
                 '<label class="t3" style="display:block;font-size:.72rem;margin-bottom:2px">Удалёнка подрядчика (₽)</label>' +
@@ -3427,6 +3501,76 @@ function pageCard() {
 
           '</div>' +
 
+          (function() {
+            var settlements = (t.rawData && Array.isArray(t.rawData.contractorSettlements)) ? t.rawData.contractorSettlements : [];
+            var totalInvoiced = settlements.reduce(function(acc, s){ return acc + (Number(s.invoice_amount) || 0); }, 0);
+            var totalSettlementPaid = settlements.reduce(function(acc, s){ return acc + (Number(s.payment_amount) || 0); }, 0);
+            var settlementRemaining = Math.max(0, totalInvoiced - totalSettlementPaid);
+
+            var settlementsTableRows = settlements.length ? settlements.map(function(s, idx) {
+              var invDate = s.invoice_date ? safeDateRu(s.invoice_date) : '—';
+              var payDate = s.payment_date ? safeDateRu(s.payment_date) : '—';
+              var invAmt = Number(s.invoice_amount) || 0;
+              var payAmt = Number(s.payment_amount) || 0;
+              var remAmt = Math.max(0, invAmt - payAmt);
+              var pTypeBadge = s.payment_type === 'advance'
+                ? '<span class="badge b-yellow" style="font-size:.65rem">Аванс</span>'
+                : (s.payment_type === 'final' ? '<span class="badge b-green" style="font-size:.65rem">Расчёт</span>' : '<span class="badge b-gray" style="font-size:.65rem">' + escHtml(s.payment_type || '—') + '</span>');
+
+              return '<tr>' +
+                '<td style="padding:5px 8px;font-size:.78rem;font-weight:600">' + escHtml(s.invoice_number || 'б/н') + ' <span class="t3">от ' + invDate + '</span></td>' +
+                '<td style="padding:5px 8px;font-size:.78rem;font-weight:700;color:var(--text);text-align:right">' + fmtMoney(invAmt) + '</td>' +
+                '<td style="padding:5px 8px;font-size:.78rem;text-align:center">' + payDate + ' ' + pTypeBadge + '</td>' +
+                '<td style="padding:5px 8px;font-size:.78rem;font-weight:700;color:var(--green);text-align:right">' + fmtMoney(payAmt) + '</td>' +
+                '<td style="padding:5px 8px;font-size:.78rem;font-weight:700;color:' + (remAmt === 0 ? 'var(--green)' : 'var(--orange-dark)') + ';text-align:right">' + fmtMoney(remAmt) + '</td>' +
+                '<td style="padding:5px 8px;text-align:center">' +
+                  '<button type="button" class="btn btn-xs btn-ghost btn-remove-contractor-settlement" data-task-id="' + eid + '" data-settlement-idx="' + idx + '" style="color:var(--red);padding:1px 5px" title="Удалить запись">✕</button>' +
+                '</td>' +
+              '</tr>';
+            }).join('') : '<tr><td colspan="6" style="text-align:center;padding:10px;font-size:.76rem;color:var(--text-3)">Счета и оплаты подрядчика пока не зафиксированы. Нажмите «+ Добавить счёт / оплату».</td></tr>';
+
+            var settlementComparisonHtml = totalCustomerAmount > 0 ? (
+              '<div style="background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:8px 10px;margin-top:8px;font-size:.75rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">' +
+                '<span>📥 Вход: <b>' + fmtMoney(totalCustomerAmount) + '</b></span>' +
+                '<span>📤 Счета подрядчика: <b>' + fmtMoney(totalInvoiced) + '</b></span>' +
+                '<span>📊 Доля: <b>' + (totalCustomerAmount > 0 ? Math.round(totalInvoiced / totalCustomerAmount * 100) : 0) + '%</b></span>' +
+                '<span data-prov-calc="' + escHtml('Ожидаемая маржа = Вход (' + fmtMoney(totalCustomerAmount) + ') − Счета подрядчика (' + fmtMoney(totalInvoiced) + ')') + '" style="color:' + ((totalCustomerAmount - totalInvoiced) >= 0 ? 'var(--green)' : 'var(--red)') + ';font-weight:700">Ожидаемая маржа: ' + fmtMoney(totalCustomerAmount - totalInvoiced) + '</span>' +
+              '</div>'
+            ) : '';
+
+            return '<div class="card p" id="contractorSettlementsBlock" style="border:1.5px solid var(--border);margin-top:.75rem">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem;flex-wrap:wrap;gap:6px">' +
+                '<div>' +
+                  '<div class="sec-title" style="margin:0;font-size:.88rem">💼 Взаиморасчёты с подрядчиком (счета и оплаты)</div>' +
+                  '<div style="font-size:.73rem;color:var(--text-3)">Фиксация счетов исполнителя, авансов и окончательных расчетов</div>' +
+                '</div>' +
+                '<button type="button" class="btn btn-sm btn-primary" id="btnOpenAddSettlementModal" data-task-id="' + eid + '" style="font-size:.74rem;padding:3px 8px">+ Добавить счёт / оплату</button>' +
+              '</div>' +
+              '<div style="overflow-x:auto;border:1px solid var(--border);border-radius:6px">' +
+                '<table style="width:100%;border-collapse:collapse;font-size:.78rem">' +
+                  '<thead><tr style="background:var(--bg);border-bottom:1px solid var(--border);color:var(--text-3);font-size:.72rem">' +
+                    '<th style="padding:6px 8px;text-align:left">№ и дата счёта</th>' +
+                    '<th style="padding:6px 8px;text-align:right">Сумма счёта</th>' +
+                    '<th style="padding:6px 8px;text-align:center">Оплата (дата / тип)</th>' +
+                    '<th style="padding:6px 8px;text-align:right">Сумма оплаты</th>' +
+                    '<th style="padding:6px 8px;text-align:right">Остаток к выплате</th>' +
+                    '<th style="padding:6px 8px;text-align:center;width:40px"></th>' +
+                  '</tr></thead>' +
+                  '<tbody>' + settlementsTableRows + '</tbody>' +
+                  (settlements.length ? ('<tfoot><tr style="background:var(--bg);font-weight:700;border-top:1.5px solid var(--border);font-size:.78rem">' +
+                    '<td style="padding:6px 8px">ИТОГО:</td>' +
+                    '<td style="padding:6px 8px;text-align:right">' + fmtMoney(totalInvoiced) + '</td>' +
+                    '<td></td>' +
+                    '<td style="padding:6px 8px;text-align:right;color:var(--green)">' + fmtMoney(totalSettlementPaid) + '</td>' +
+                    '<td style="padding:6px 8px;text-align:right;color:' + (settlementRemaining === 0 ? 'var(--green)' : 'var(--orange-dark)') + '">' + fmtMoney(settlementRemaining) + '</td>' +
+                    '<td></td>' +
+                  '</tr></tfoot>') : '') +
+                '</table>' +
+              '</div>' +
+              settlementComparisonHtml +
+            '</div>';
+          })() +
+
           // КАРТОЧКА 4: СКВОЗНОЙ ФИНАНСОВЫЙ БАЛАНС И 5 СТАТЕЙ ЗАТРАТ
           '<div class="card p" style="border:1.5px solid ' + (operatingMargin >= 0 ? '#bbf7d0' : '#fecaca') + ';background:' + (operatingMargin >= 0 ? '#f0fdf4' : '#fef2f2') + '">' +
             '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.75rem">' +
@@ -3441,22 +3585,12 @@ function pageCard() {
 
             // Плашка налогового режима юрлица
             '<div style="background:#ffffff;padding:8px 10px;border-radius:6px;border:1px solid rgba(0,0,0,0.06);margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">' +
-              '<div style="display:flex;align-items:center;gap:6px">' +
+              '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;max-width:100%">' +
                 '<span style="font-size:.82rem;font-weight:700;color:var(--text)">🏛️ Юрлицо и режим:</span>' +
-                '<select onchange="onCardOwnCompanyChange(this.value)" style="font-size:.76rem;font-weight:600;padding:2px 6px;border:1.5px solid var(--border);border-radius:4px;background:var(--bg)">' +
-                  (S.ownCompanies || [
-                    { id: 2, name_short: 'ООО «К10»', tax_system: 'УСН (без НДС)', vat_rate: 0 },
-                    { id: 1, name_short: 'ООО "Кабельные Системы"', tax_system: 'УСН с НДС 5%', vat_rate: 5 },
-                    { id: 3, name_short: 'ООО "Ультима"', tax_system: 'ОСНО (НДС 22%)', vat_rate: 22 }
-                  ]).map(function(oc) {
-                    var isSel = Number(oc.id) === Number(ownComp.id) ? ' selected' : '';
-                    var taxLbl = oc.tax_system || (Number(oc.vat_rate) > 0 ? ('НДС ' + oc.vat_rate + '%') : 'без НДС');
-                    return '<option value="' + oc.id + '"' + isSel + '>' + escHtml(oc.name_short) + ' · ' + escHtml(taxLbl) + '</option>';
-                  }).join('') +
-                '</select>' +
+                '<select class="select" style="max-width:100%;min-width:0" aria-label="Собственное юрлицо для налогового режима" onchange="onCardOwnCompanyChange(this.value)">' + ownOpts + '</select>' +
               '</div>' +
               '<div style="font-size:.73rem;color:var(--text-3)">' +
-                (vatRate > 0 ? ('НДС ' + vatRate + '% к уплате: <b>' + fmtMoney(vatAmount) + '</b>') : '<span style="color:var(--green);font-weight:600">✓ УСН без НДС (0 ₽)</span>') +
+                (!ownComp ? 'Собственное юрлицо не выбрано' : (vatRate > 0 ? ('НДС ' + vatRate + '% к уплате: <b>' + fmtMoney(vatAmount) + '</b>') : '<span style="color:var(--green);font-weight:600">✓ Без НДС (0 ₽)</span>')) +
               '</div>' +
             '</div>' +
 
@@ -3499,7 +3633,7 @@ function pageCard() {
                 '</span>' +
               '</div>' +
               '<div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--border)">' +
-                '<span class="t3">6. 🏛️ Налог НДС (' + escHtml(ownComp.code) + ' · ' + vatRate + '%):</span>' +
+                '<span class="t3">6. 🏛️ Налог НДС (' + (ownComp ? escHtml(ownComp.code || ownComp.name_short) + ' · ' + vatRate + '%' : 'юрлицо не выбрано') + '):</span>' +
                 '<b style="color:' + (vatAmount > 0 ? '#9a3412' : 'var(--text-3)') + '">− ' + fmtMoney(vatAmount) + '</b>' +
               '</div>' +
               '<div style="display:flex;justify-content:space-between;padding:6px 0 2px;font-weight:700">' +
@@ -3601,12 +3735,15 @@ function pageCard() {
 function refreshTaskItemsList(taskId) {
   var el = document.getElementById('taskItemsList');
   if (!el) return;
+  var isWorker = typeof S !== 'undefined' && S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
   el.innerHTML = '<div style="text-align:center;padding:16px 0;color:var(--text-3);font-size:.82rem"><div class="spin" style="margin:0 auto 6px;width:18px;height:18px;border-top-color:var(--blue)"></div>Загрузка позиций спецификации…</div>';
 
   api('/tasks/' + encodeURIComponent(taskId) + '/items')
     .then(function(items) {
       if (!Array.isArray(items) || !items.length) {
-        el.innerHTML = '<div class="t3" style="padding:.6rem 0;font-size:.82rem">Позиции материалов пока не внесены. Нажмите «+ Добавить» или «⚡ По типовику Заказчика», чтобы сформировать спецификацию.</div>';
+        el.innerHTML = isWorker
+          ? '<div class="t3" style="padding:.6rem 0;font-size:.82rem">Позиции материалов пока не внесены.</div>'
+          : '<div class="t3" style="padding:.6rem 0;font-size:.82rem">Позиции материалов пока не внесены. Нажмите «+ Добавить» или «⚡ По типовику Заказчика», чтобы сформировать спецификацию.</div>';
         updateItemsSummary(taskId, []);
         return;
       }
@@ -3628,64 +3765,163 @@ function refreshTaskItemsList(taskId) {
         '📦 Давальческий материал Заказчика'
       ];
 
+      window._currentTaskItems = items;
+      var childCounters = {};
+      var rowNumbers = items.map(function(it, idx) {
+        if (it.pos_label) return String(it.pos_label);
+        if (it.parent_item_id) {
+          var pId = it.parent_item_id;
+          childCounters[pId] = (childCounters[pId] || 0) + 1;
+          var pIdx = items.findIndex(function(x) { return Number(x.id) === Number(pId); });
+          var pNum = (pIdx !== -1) ? (pIdx + 1) : '?';
+          return pNum + '-' + childCounters[pId];
+        }
+        return String(idx + 1);
+      });
+
+      if (isWorker) {
+        var workerRows = items.map(function(it, idx) {
+          var artPlan = it.article_plan || it.article || '';
+          var manufCell = it.manufacturer
+            ? '<span style="font-size:.76rem;color:var(--text)">' + escHtml(it.manufacturer) + '</span>'
+            : '<span class="t3" style="font-size:.7rem">—</span>';
+          var qtyVal = (it.quantity !== null && it.quantity !== undefined && it.quantity !== '') ? it.quantity : '—';
+          var dispNum = it.pos_label || rowNumbers[idx] || String(idx + 1);
+          var numHtml = String(dispNum).includes('-')
+            ? '<span class="badge b-blue" style="font-size:.72rem;padding:1px 5px;font-weight:700">' + escHtml(dispNum) + '</span>'
+            : escHtml(dispNum);
+
+          return '<tr data-item-id="' + it.id + '" style="border-bottom:1px solid var(--border);font-size:.78rem">' +
+            '<td style="padding:5px 6px;font-weight:600;color:var(--text-3);text-align:center;white-space:nowrap">' + numHtml + '</td>' +
+            '<td style="padding:5px 6px">' +
+              '<div style="font-weight:600;color:var(--text)">' + escHtml(it.work_type) + '</div>' +
+              (it.demand_name && it.demand_name !== it.work_type ? ('<div style="font-size:.68rem;color:var(--text-3)">Потребность: ' + escHtml(it.demand_name) + '</div>') : '') +
+              (it.comment ? ('<div style="font-size:.68rem;color:var(--text-2);margin-top:2px">💬 ' + escHtml(it.comment) + '</div>') : '') +
+            '</td>' +
+            '<td style="padding:5px 6px;white-space:nowrap;font-size:.76rem">' + (artPlan ? escHtml(artPlan) : '<span class="t3">—</span>') + '</td>' +
+            '<td style="padding:5px 6px;white-space:nowrap">' + manufCell + '</td>' +
+            '<td style="padding:5px 6px;white-space:nowrap;font-weight:700">' + escHtml(String(qtyVal)) + ' ' + escHtml(it.unit || 'шт.') + '</td>' +
+            '<td style="padding:5px 6px;white-space:nowrap;font-size:.76rem;color:var(--text-3)">' +
+              (it.shipment_method ? escHtml(it.shipment_method) : '<span class="t3" style="font-size:.7rem">—</span>') +
+            '</td>' +
+          '</tr>';
+        }).join('');
+
+        el.innerHTML = '<div style="overflow-x:auto;max-width:100%">' +
+          '<table style="width:100%;border-collapse:collapse;text-align:left;line-height:1.25">' +
+            '<thead><tr style="background:var(--bg);font-size:.72rem;color:var(--text-3);border-bottom:1.5px solid var(--border)">' +
+              '<th style="padding:5px 6px;width:30px;text-align:center">№</th>' +
+              '<th style="padding:5px 6px">Наименование материала</th>' +
+              '<th style="padding:5px 6px;width:110px">Артикул</th>' +
+              '<th style="padding:5px 6px;width:110px">Производитель</th>' +
+              '<th style="padding:5px 6px;width:95px">Кол-во</th>' +
+              '<th style="padding:5px 6px;width:120px">Доставка</th>' +
+            '</tr></thead>' +
+            '<tbody>' + workerRows + '</tbody>' +
+          '</table></div>';
+
+        updateItemsSummary(taskId, items);
+        if (window.loadCardShipments) window.loadCardShipments(taskId);
+        return;
+      }
+
       var rows = items.map(function(it, idx) {
         var selectDisabled = isLocked ? ' disabled' : '';
 
         var artPlan = it.article_plan || it.article || '';
-        var artFact = it.article_fact || '';
-        var artBadges = '';
-        if (artPlan || artFact) {
-          artBadges = '<div style="font-size:.68rem;display:flex;gap:4px;flex-direction:column">' +
-            (artPlan ? '<span class="badge" style="background:#f1f5f9;color:var(--text);font-size:.68rem;padding:1px 5px;border:1px solid var(--border)">План: <b>' + escHtml(artPlan) + '</b></span>' : '') +
-            (artFact ? '<span class="badge" style="background:#eff6ff;color:#1e40af;font-size:.68rem;padding:1px 5px;border:1px solid #bfdbfe">Факт: <b>' + escHtml(artFact) + '</b></span>' : '') +
-          '</div>';
-        } else {
-          artBadges = '<span class="t3" style="font-size:.7rem">—</span>';
-        }
+        var artCell = '<input type="text" class="field-input item-article-inp" id="item_art_' + it.id + '" data-item-id="' + it.id + '" value="' + escHtml(artPlan) + '" placeholder="Артикул..."' + selectDisabled + ' style="width:100%;min-width:75px;max-width:125px;padding:2px 4px;font-size:.76rem;height:24px">';
+
+        var manufCell = it.manufacturer
+          ? '<span style="font-size:.76rem;color:var(--text)">' + escHtml(it.manufacturer) + '</span>'
+          : '<span class="t3" style="font-size:.7rem">—</span>';
 
         var curSupp = it.supplier || '';
-        var suppOptions = '<option value="">(Не выбран)</option>';
-        var foundInStandard = false;
-        STANDARD_SOURCES.forEach(function(s) {
-          var sel = (curSupp && curSupp.toLowerCase() === s.toLowerCase()) ? ' selected' : '';
-          if (sel) foundInStandard = true;
-          suppOptions += '<option value="' + escHtml(s) + '"' + sel + '>' + escHtml(s) + '</option>';
-        });
-        if (curSupp && !foundInStandard) {
-          suppOptions = '<option value="' + escHtml(curSupp) + '" selected>🚚 ' + escHtml(curSupp) + '</option>' + suppOptions;
+        var curSource = it.source || (curSupp.toLowerCase().includes('склад') ? 'warehouse' : (curSupp ? 'supplier' : ''));
+        var sourceBadge = '';
+        if (curSource === 'warehouse') {
+          sourceBadge = '<span class="badge" style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:.68rem;padding:1px 6px;margin-bottom:3px;display:inline-block">Склад' + (curSupp ? ': ' + escHtml(curSupp) : '') + '</span>';
+        } else if (curSupp) {
+          sourceBadge = '<span class="badge" style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;font-size:.68rem;padding:1px 6px;margin-bottom:3px;display:inline-block">Поставщик: ' + escHtml(curSupp) + '</span>';
+        } else {
+          sourceBadge = '<span class="badge" style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-size:.68rem;padding:1px 6px;margin-bottom:3px;display:inline-block">Источник не выбран</span>';
         }
-        suppOptions += '<option value="__custom__">✏️ Вписать другого...</option>';
+
+        var suppOptions = '<option value="">(Не выбран)</option>' +
+          '<optgroup label="Склад">' +
+            '<option value="__wh_company__"' + (curSupp === 'Склад компании' ? ' selected' : '') + '>Склад компании</option>' +
+            '<option value="__wh_central__"' + (curSupp === 'Центральный склад' ? ' selected' : '') + '>Центральный склад</option>' +
+            '<option value="__wh_object__"' + (curSupp === 'Склад объекта' ? ' selected' : '') + '>Склад объекта</option>' +
+          '</optgroup>' +
+          '<optgroup label="Поставщики">';
+
+        var activeSuppliers = (S.contractors || []).filter(function(c) {
+          return c.type === 'supplier' && c.is_own !== true && c.status === 'active';
+        });
+        var foundSuppInActive = false;
+        activeSuppliers.forEach(function(sc) {
+          var isSel = (it.supplier_contractor_id && sc.id && Number(it.supplier_contractor_id) === Number(sc.id));
+          if (isSel) foundSuppInActive = true;
+          suppOptions += '<option value="' + sc.id + '"' + (isSel ? ' selected' : '') + '>' + escHtml(sc.name_short) + '</option>';
+        });
+        suppOptions += '</optgroup>';
+        if (!foundSuppInActive && curSource !== 'warehouse' && (it.supplier_contractor_id || it.supplier)) {
+          var histVal = it.supplier_contractor_id ? String(it.supplier_contractor_id) : (it.supplier || '');
+          var histLabel = it.supplier_contractor_name || it.supplier || ('Поставщик #' + it.supplier_contractor_id);
+          suppOptions = '<option value="' + escHtml(histVal) + '" selected>' + escHtml(histLabel) + ' (текущий / архив)</option>' + suppOptions;
+        }
 
         var unitPrice = Number(it.price_contractor || it.price_customer || 0);
-        var lineSum = Number(it.amount_contractor || it.amount_customer || ((Number(it.quantity) || 1) * unitPrice));
+        var qtyVal = (it.quantity !== null && it.quantity !== undefined && it.quantity !== '') ? it.quantity : '';
+        var lineSum = qtyVal !== '' ? (Number(qtyVal) * unitPrice) : (Number(it.amount_contractor || it.amount_customer || 0));
         var escTaskId = String(taskId).replace(/'/g, "\\'");
 
-        return '<tr style="border-bottom:1px solid var(--border);font-size:.78rem">' +
-          '<td style="padding:4px 6px;font-weight:600;color:var(--text-3);text-align:center">' + (idx + 1) + '</td>' +
-          '<td style="padding:4px 6px;max-width:240px">' +
-            '<div style="font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + escHtml(it.work_type) + '">' + escHtml(it.work_type) + '</div>' +
+        var dispNum = it.pos_label || rowNumbers[idx] || String(idx + 1);
+        var numHtml = String(dispNum).includes('-')
+          ? '<span class="badge b-blue" style="font-size:.72rem;padding:1px 5px;font-weight:700">' + escHtml(dispNum) + '</span>'
+          : escHtml(dispNum);
+        var pAttrName = isWorker ? '' : (' data-prov="task_item:' + it.id + ':work_type"');
+        var pAttrQty = isWorker ? '' : (' data-prov="task_item:' + it.id + ':quantity"');
+        var pAttrPrice = isWorker ? '' : (' data-prov="task_item:' + it.id + ':price_contractor"');
+        var pAttrSupp = isWorker ? '' : (' data-prov="task_item:' + it.id + ':supplier"');
+        var pAttrSumCalc = isWorker ? '' : (' data-prov-calc="' + escHtml('Расчёт строки: ' + (qtyVal || 0) + ' × ' + unitPrice + ' ₽ = ' + fmtMoney(lineSum)) + '"');
+
+        return '<tr data-item-id="' + it.id + '" style="border-bottom:1px solid var(--border);font-size:.78rem">' +
+          '<td style="padding:4px 6px;text-align:center">' +
+            '<input type="checkbox" class="task-item-chk" value="' + it.id + '">' +
           '</td>' +
-          '<td style="padding:4px 6px;white-space:nowrap">' + artBadges + '</td>' +
-          '<td style="padding:4px 6px;white-space:nowrap">' +
+          '<td style="padding:4px 6px;font-weight:600;color:var(--text-3);text-align:center;white-space:nowrap">' + numHtml + '</td>' +
+          '<td style="padding:4px 6px;max-width:240px"' + pAttrName + '>' +
+            '<div style="font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + escHtml(it.work_type) + '">' + escHtml(it.work_type) + '</div>' +
+            (it.demand_name && it.demand_name !== it.work_type ? ('<div style="font-size:.68rem;color:var(--text-3)" title="Исходная потребность">Потребность: ' + escHtml(it.demand_name) + '</div>') : '') +
+            (it.comment ? ('<div style="font-size:.68rem;color:var(--text-2);margin-top:2px" title="Комментарий">💬 ' + escHtml(it.comment) + '</div>') : '') +
+          '</td>' +
+          '<td style="padding:4px 6px;white-space:nowrap">' + artCell + '</td>' +
+          '<td style="padding:4px 6px;white-space:nowrap">' + manufCell + '</td>' +
+          '<td style="padding:4px 6px;white-space:nowrap"' + pAttrQty + '>' +
             '<div style="display:inline-flex;align-items:center;gap:3px">' +
-              '<input type="number" min="0" step="any" class="field-input" value="' + (it.quantity || 1) + '" id="item_qty_' + it.id + '"' + selectDisabled + ' style="width:58px;padding:2px 4px;font-size:.78rem;font-weight:700;text-align:right;height:24px" oninput="window.calcItemRowSum(' + it.id + ')" onchange="window.updateItemInline(\'' + escTaskId + '\', ' + it.id + ', \'quantity\', this.value)">' +
+              '<input type="number" min="0" step="any" class="field-input" value="' + qtyVal + '" id="item_qty_' + it.id + '"' + selectDisabled + ' style="width:58px;padding:2px 4px;font-size:.78rem;font-weight:700;text-align:right;height:24px" oninput="window.calcItemRowSum(' + it.id + ')" onchange="window.updateItemInline(\'' + escTaskId + '\', ' + it.id + ', \'quantity\', this.value)">' +
               '<span style="font-size:.72rem;color:var(--text-3)">' + escHtml(it.unit || 'шт.') + '</span>' +
             '</div>' +
           '</td>' +
-          '<td style="padding:4px 6px;white-space:nowrap">' +
+          '<td style="padding:4px 6px;white-space:nowrap"' + pAttrPrice + '>' +
             '<input type="number" min="0" step="any" class="field-input" value="' + unitPrice + '" id="item_price_' + it.id + '"' + selectDisabled + ' style="width:72px;padding:2px 4px;font-size:.78rem;text-align:right;height:24px" oninput="window.calcItemRowSum(' + it.id + ')" onchange="window.updateItemInline(\'' + escTaskId + '\', ' + it.id + ', \'price\', this.value)">' +
           '</td>' +
           '<td style="padding:4px 6px;white-space:nowrap">' +
-            '<span id="item_sum_' + it.id + '" style="font-weight:700;color:var(--text)">' + fmtMoney(lineSum) + '</span>' +
+            '<span id="item_sum_' + it.id + '"' + pAttrSumCalc + ' style="font-weight:700;color:var(--text)">' + fmtMoney(lineSum) + '</span>' +
           '</td>' +
-          '<td style="padding:4px 6px">' +
-            '<select class="field-input"' + selectDisabled + ' style="width:100%;max-width:175px;padding:2px 4px;font-size:.74rem;height:24px" onchange="window.onItemSupplierChange(\'' + escTaskId + '\', ' + it.id + ', this.value, this)">' +
+          '<td style="padding:4px 6px;min-width:140px"' + pAttrSupp + '>' +
+            '<div>' + sourceBadge + '</div>' +
+            '<select class="select" id="item_supplier_' + it.id + '"' + selectDisabled + ' aria-label="Поставщик / склад">' +
               suppOptions +
             '</select>' +
+            (!isLocked ? ('<button type="button" class="btn btn-xs btn-ghost" data-new-supplier-task="' + escHtml(taskId) + '" data-new-supplier-row="' + it.id + '" style="font-size:.7rem;padding:1px 4px;margin-top:2px;display:inline-block">+ Новый поставщик</button>') : '') +
+          '</td>' +
+          '<td style="padding:4px 6px;white-space:nowrap;font-size:.76rem;color:var(--text-3)">' +
+            (it.shipment_method ? escHtml(it.shipment_method) : '<span class="t3" style="font-size:.7rem">—</span>') +
           '</td>' +
           '<td style="padding:4px 6px;text-align:right;white-space:nowrap">' +
+            (!isLocked ? '<button class="btn btn-xs btn-outline" onclick="window.duplicateTaskItem(\'' + escTaskId + '\', ' + it.id + ')" title="+С Копировать строку (дублировать для быстрого ввода)" style="padding:2px 5px;font-weight:700;color:var(--blue);margin-right:2px">+С</button>' : '') +
             (!isLocked ? '<button class="btn btn-xs btn-ghost" onclick="window.openLinkCatalogModal(\'' + escTaskId + '\', ' + it.id + ', \'' + escHtml(it.work_type).replace(/'/g, "\\'") + '\')" title="📦 Привязать к справочнику ТМЦ (каталогу)" style="padding:2px 5px">📦</button> ' : '') +
-            (!isLocked ? '<button class="btn btn-xs btn-ghost" onclick="window.duplicateTaskItem(\'' + escTaskId + '\', ' + it.id + ')" title="📋 Копировать / разбить строку" style="padding:2px 5px">📋</button> ' : '') +
             (!isLocked ? '<button class="btn btn-xs btn-ghost" onclick="openEditItemModal(\'' + escTaskId + '\',' + it.id + ')" title="✏️ Редактировать детально" style="padding:2px 5px">✏️</button> ' : '') +
             (!isLocked ? '<button class="btn btn-xs btn-ghost" style="color:var(--red);padding:2px 5px" onclick="deleteItemModal(\'' + escTaskId + '\',' + it.id + ')" title="✕ Удалить">✕</button>' : '') +
           '</td>' +
@@ -3695,19 +3931,116 @@ function refreshTaskItemsList(taskId) {
       el.innerHTML = '<div style="overflow-x:auto;max-width:100%">' +
         '<table style="width:100%;border-collapse:collapse;text-align:left;line-height:1.25">' +
           '<thead><tr style="background:var(--bg);font-size:.72rem;color:var(--text-3);border-bottom:1.5px solid var(--border)">' +
+            '<th style="padding:5px 6px;width:28px;text-align:center"><input type="checkbox" id="selectAllTaskItems" title="Выбрать все на текущем экране"></th>' +
             '<th style="padding:5px 6px;width:24px;text-align:center">№</th>' +
             '<th style="padding:5px 6px">Наименование материала</th>' +
-            '<th style="padding:5px 6px;width:120px">Артикул (план/факт)</th>' +
-            '<th style="padding:5px 6px;width:100px">Кол-во</th>' +
-            '<th style="padding:5px 6px;width:95px">Цена (₽)</th>' +
-            '<th style="padding:5px 6px;width:105px">Сумма (₽)</th>' +
-            '<th style="padding:5px 6px;width:180px">Источник (Склад / Поставщик)</th>' +
-            '<th style="padding:5px 6px;width:95px;text-align:right"></th>' +
+            '<th style="padding:5px 6px;width:100px">Артикул</th>' +
+            '<th style="padding:5px 6px;width:100px">Производитель</th>' +
+            '<th style="padding:5px 6px;width:95px">Кол-во</th>' +
+            '<th style="padding:5px 6px;width:85px">Цена (₽)</th>' +
+            '<th style="padding:5px 6px;width:95px">Сумма (₽)</th>' +
+            '<th style="padding:5px 6px;width:160px">Источник / Поставщик</th>' +
+            '<th style="padding:5px 6px;width:110px">Доставка</th>' +
+            '<th style="padding:5px 6px;width:115px;text-align:right">Действия</th>' +
           '</tr></thead>' +
           '<tbody>' + rows + '</tbody>' +
         '</table></div>';
 
+      // Привязка обработчиков событий (без inline-обработчиков)
+      var bSrc = document.getElementById('batchSourceSelect');
+      if (bSrc && !bSrc._hasTmcListener) {
+        bSrc._hasTmcListener = true;
+        bSrc.addEventListener('change', function() { window.onBatchSourceChange(this.value); });
+      }
+      var bApply = document.getElementById('batchApplyBtn');
+      if (bApply && !bApply._hasTmcListener) {
+        bApply._hasTmcListener = true;
+        bApply.addEventListener('click', function() { window.applyMaterialsBatchAction(taskId); });
+      }
+      var bClear = document.getElementById('batchClearBtn');
+      if (bClear && !bClear._hasTmcListener) {
+        bClear._hasTmcListener = true;
+        bClear.addEventListener('click', function() { window.clearMaterialsBatchSource(taskId); });
+      }
+      var bShip = document.getElementById('batchCreateShipmentBtn');
+      if (bShip && !bShip._hasTmcListener) {
+        bShip._hasTmcListener = true;
+        bShip.addEventListener('click', function() { window.openCreateShipmentModal(taskId); });
+      }
+      var bNewShip = document.getElementById('btnNewShipmentFromBlock');
+      if (bNewShip && !bNewShip._hasTmcListener) {
+        bNewShip._hasTmcListener = true;
+        bNewShip.addEventListener('click', function() { window.openCreateShipmentModal(taskId); });
+      }
+
+      var selAll = document.getElementById('selectAllTaskItems');
+      if (selAll) {
+        selAll.addEventListener('change', function() {
+          window.toggleSelectAllTaskItems(this.checked);
+        });
+      }
+
+      el.querySelectorAll('.task-item-chk').forEach(function(chk) {
+        chk.addEventListener('change', window.onTaskItemCheckChange);
+      });
+
+      el.querySelectorAll('.item-article-inp').forEach(function(inp) {
+        inp.addEventListener('change', function() {
+          var itemId = parseInt(this.getAttribute('data-item-id'), 10);
+          window.updateItemInline(taskId, itemId, 'article', this.value);
+        });
+        inp.addEventListener('keydown', function(e) {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            this.blur();
+          }
+        });
+      });
+
+      el.querySelectorAll('select[id^="item_supplier_"]').forEach(function(sel) {
+        sel.addEventListener('change', function() {
+          var itemId = parseInt(this.id.replace('item_supplier_', ''), 10);
+          window.onItemSupplierChange(taskId, itemId, this.value, this);
+        });
+      });
+
+      el.querySelectorAll('[data-new-supplier-task]').forEach(function(button) {
+        button.addEventListener('click', function() {
+          window.openNewSupplierForMaterial(button.getAttribute('data-new-supplier-task'), button.getAttribute('data-new-supplier-row'));
+        });
+      });
+
+      var supplierReturn = window._supplierReturn;
+      if (supplierReturn && String(supplierReturn.taskId) === String(taskId) && supplierReturn.createdSupplierId) {
+        var createdSelect = document.getElementById('item_supplier_' + supplierReturn.rowKey);
+        if (createdSelect) {
+          var optExists = Array.from(createdSelect.options).some(function(o) { return o.value === String(supplierReturn.createdSupplierId); });
+          if (!optExists) {
+            var newOpt = document.createElement('option');
+            newOpt.value = String(supplierReturn.createdSupplierId);
+            newOpt.textContent = supplierReturn.createdSupplierName || ('Поставщик #' + supplierReturn.createdSupplierId);
+            createdSelect.appendChild(newOpt);
+          }
+          createdSelect.value = String(supplierReturn.createdSupplierId);
+          window.onItemSupplierChange(taskId, parseInt(supplierReturn.rowKey, 10), String(supplierReturn.createdSupplierId), createdSelect);
+        }
+        window._supplierReturn = null;
+      }
+
+      // Обновляем селект поставщиков в групповой панели
+      var bSuppSel = document.getElementById('batchSupplierSelect');
+      if (bSuppSel) {
+        var activeSupps = (S.contractors || []).filter(function(c) {
+          return c.type === 'supplier' && c.is_own !== true && c.status === 'active';
+        });
+        bSuppSel.innerHTML = '<option value="">-- Не менять --</option>' +
+          activeSupps.map(function(s) {
+            return '<option value="' + s.id + '">' + escHtml(s.name_short) + '</option>';
+          }).join('');
+      }
+
       updateItemsSummary(taskId, items);
+      if (window.loadCardShipments) window.loadCardShipments(taskId);
     })
     .catch(function(err) {
       el.innerHTML = '<div class="t3" style="color:var(--red);font-size:.8rem">Ошибка загрузки позиций: ' + (err.message || err) + '</div>';
@@ -3719,7 +4052,8 @@ window.calcItemRowSum = function(id) {
   var pInput = document.getElementById('item_price_' + id);
   var sumEl = document.getElementById('item_sum_' + id);
   if (!qInput || !pInput || !sumEl) return;
-  var q = parseFloat(qInput.value) || 0;
+  var rawQ = qInput.value;
+  var q = (rawQ !== '' && !isNaN(Number(rawQ))) ? Number(rawQ) : 0;
   var p = parseFloat(pInput.value) || 0;
   var s = q * p;
   sumEl.textContent = fmtMoney(s);
@@ -3728,9 +4062,10 @@ window.calcItemRowSum = function(id) {
 window.updateItemInline = function(taskId, itemId, field, val) {
   var qInput = document.getElementById('item_qty_' + itemId);
   var pInput = document.getElementById('item_price_' + itemId);
-  var q = qInput ? (parseFloat(qInput.value) || 0) : (field === 'quantity' ? (parseFloat(val) || 0) : 1);
+  var rawQ = qInput ? qInput.value : (field === 'quantity' ? val : '');
+  var q = (rawQ !== '' && !isNaN(Number(rawQ))) ? Number(rawQ) : null;
   var p = pInput ? (parseFloat(pInput.value) || 0) : (field === 'price' ? (parseFloat(val) || 0) : 0);
-  var lineSum = q * p;
+  var lineSum = q !== null ? q * p : 0;
 
   var postBody = {};
   if (field === 'quantity') {
@@ -3742,6 +4077,9 @@ window.updateItemInline = function(taskId, itemId, field, val) {
     postBody.price_contractor = p;
     postBody.amount_customer = lineSum;
     postBody.amount_contractor = lineSum;
+  } else if (field === 'article') {
+    postBody.article = val ? String(val).trim() : null;
+    postBody.article_plan = postBody.article;
   }
 
   api('/tasks/' + encodeURIComponent(taskId) + '/items/' + itemId, {
@@ -3750,7 +4088,7 @@ window.updateItemInline = function(taskId, itemId, field, val) {
     body: JSON.stringify(postBody)
   })
   .then(function(res) {
-    if (res.error) return alert('Ошибка обновления: ' + res.error);
+    if (res && res.error) return alert('Ошибка обновления: ' + res.error);
     if (typeof showToast === 'function') showToast('✓ Сохранено', 'success');
     api('/tasks/' + encodeURIComponent(taskId) + '/items').then(function(items) {
       updateItemsSummary(taskId, items);
@@ -3763,27 +4101,178 @@ window.updateItemInline = function(taskId, itemId, field, val) {
 };
 
 window.onItemSupplierChange = function(taskId, itemId, val, selEl) {
-  if (val === '__custom__') {
-    var customVal = prompt('Укажите название поставщика или склада:');
-    if (!customVal || !customVal.trim()) {
-      if (selEl) selEl.value = '';
-      return;
-    }
-    val = customVal.trim();
+  var payload = {};
+  if (val === '__wh_company__' || val === '__wh_central__' || val === '__wh_object__') {
+    var whNames = {
+      '__wh_company__': 'Склад компании',
+      '__wh_central__': 'Центральный склад',
+      '__wh_object__': 'Склад объекта'
+    };
+    payload.source = 'warehouse';
+    payload.supplier = whNames[val] || 'Склад';
+    payload.supplier_contractor_id = null;
+  } else if (val && !isNaN(parseInt(val, 10))) {
+    var scId = parseInt(val, 10);
+    var found = (S.contractors || []).find(function(c) { return c.id === scId; });
+    payload.source = 'supplier';
+    payload.supplier_contractor_id = scId;
+    payload.supplier = found ? (found.name_short || found.name) : null;
+  } else if (!val) {
+    payload.source = null;
+    payload.supplier = null;
+    payload.supplier_contractor_id = null;
+  } else {
+    // Историческое/архивное сохраненное значение
+    payload.source = val.toLowerCase().includes('склад') ? 'warehouse' : 'supplier';
+    payload.supplier = val;
+    payload.supplier_contractor_id = null;
   }
 
   api('/tasks/' + encodeURIComponent(taskId) + '/items/' + itemId, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ supplier: val || null })
+    body: JSON.stringify(payload)
   })
   .then(function(res) {
-    if (res.error) return alert('Ошибка сохранения поставщика: ' + res.error);
-    if (typeof showToast === 'function') showToast('✓ Источник поставки сохранен: ' + (val || 'Не назначен'), 'success');
+    if (res && res.error) return alert('Ошибка сохранения поставщика: ' + res.error);
+    if (typeof showToast === 'function') showToast('✓ Источник поставки сохранен: ' + (payload.supplier || 'Не назначен'), 'success');
+    refreshTaskItemsList(taskId);
     if (typeof loadCardMaterials === 'function') loadCardMaterials(taskId);
   })
   .catch(function(err) {
     alert('Ошибка обновления поставщика: ' + (err.message || err));
+  });
+};
+
+window.toggleSelectAllTaskItems = function(checked) {
+  var chks = document.querySelectorAll('.task-item-chk');
+  chks.forEach(function(chk) { chk.checked = checked; });
+  window.onTaskItemCheckChange();
+};
+
+window.onTaskItemCheckChange = function() {
+  var chks = document.querySelectorAll('.task-item-chk:checked');
+  var bar = document.getElementById('materialsGroupActionBar');
+  var countEl = document.getElementById('batchSelectedCount');
+  var allChks = document.querySelectorAll('.task-item-chk');
+  var selectAllEl = document.getElementById('selectAllTaskItems');
+
+  if (countEl) countEl.textContent = String(chks.length);
+  if (bar) {
+    bar.style.display = chks.length > 0 ? 'flex' : 'none';
+  }
+  if (selectAllEl) {
+    selectAllEl.checked = (allChks.length > 0 && chks.length === allChks.length);
+  }
+};
+
+window.onBatchSourceChange = function(sourceVal) {
+  var suppSel = document.getElementById('batchSupplierSelect');
+  if (!suppSel) return;
+  if (sourceVal === 'warehouse') {
+    suppSel.value = '';
+    suppSel.disabled = true;
+  } else {
+    suppSel.disabled = false;
+  }
+};
+
+window.applyMaterialsBatchAction = function(taskId) {
+  var chks = document.querySelectorAll('.task-item-chk:checked');
+  if (!chks.length) return alert('Выберите хотя бы одну позицию для групповой операции');
+
+  var ids = Array.from(chks).map(function(c) { return parseInt(c.value, 10); }).filter(Boolean);
+  var srcSel = document.getElementById('batchSourceSelect');
+  var suppSel = document.getElementById('batchSupplierSelect');
+  var shipInput = document.getElementById('batchShipmentMethod');
+
+  var sourceVal = srcSel ? srcSel.value : '';
+  var suppIdVal = suppSel && suppSel.value ? parseInt(suppSel.value, 10) : null;
+  var shipMethodVal = shipInput ? shipInput.value.trim() : '';
+
+  if (!sourceVal && !suppIdVal && !shipMethodVal) {
+    return alert('Укажите источник, поставщика или способ доставки для применения');
+  }
+
+  var payload = {
+    ids: ids,
+    source: sourceVal || (suppIdVal ? 'supplier' : undefined),
+    supplier_contractor_id: suppIdVal || undefined,
+    shipment_method: shipMethodVal || undefined
+  };
+
+  var btnApply = document.getElementById('batchApplyBtn');
+  var btnClear = document.getElementById('batchClearBtn');
+  if (btnApply) { btnApply.disabled = true; btnApply.textContent = '⏳ Применение...'; }
+  if (btnClear) { btnClear.disabled = true; }
+
+  fetch('/api/tasks/' + encodeURIComponent(taskId) + '/materials/batch', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + S.token
+    },
+    body: JSON.stringify(payload)
+  })
+  .then(function(r) { return r.json().then(function(d) { return { status: r.status, data: d }; }); })
+  .then(function(res) {
+    if (res.status >= 400 || (res.data && res.data.error)) {
+      alert('Ошибка групповой операции: ' + (res.data && res.data.error ? res.data.error : 'HTTP ' + res.status));
+      if (btnApply) { btnApply.disabled = false; btnApply.textContent = 'Применить'; }
+      if (btnClear) { btnClear.disabled = false; }
+      return;
+    }
+    if (typeof showToast === 'function') showToast('✓ Групповые изменения применены (' + ids.length + ' поз.)', 'success');
+    var bar = document.getElementById('materialsGroupActionBar');
+    if (bar) bar.style.display = 'none';
+    refreshTaskItemsList(taskId);
+    if (typeof loadCardMaterials === 'function') loadCardMaterials(taskId);
+  })
+  .catch(function(err) {
+    alert('Ошибка сети: ' + (err.message || err));
+    if (btnApply) { btnApply.disabled = false; btnApply.textContent = 'Применить'; }
+    if (btnClear) { btnClear.disabled = false; }
+  });
+};
+
+window.clearMaterialsBatchSource = async function(taskId) {
+  var chks = document.querySelectorAll('.task-item-chk:checked');
+  if (!chks.length) return alert('Выберите хотя бы одну позицию для очистки источника');
+
+  var ids = Array.from(chks).map(function(c) { return parseInt(c.value, 10); }).filter(Boolean);
+  if (!await confirmAction('Очистить источник и поставщика для ' + ids.length + ' позиций?')) return;
+
+  var btnApply = document.getElementById('batchApplyBtn');
+  var btnClear = document.getElementById('batchClearBtn');
+  if (btnApply) { btnApply.disabled = true; }
+  if (btnClear) { btnClear.disabled = true; btnClear.textContent = '⏳ Очистка...'; }
+
+  fetch('/api/tasks/' + encodeURIComponent(taskId) + '/materials/batch', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + S.token
+    },
+    body: JSON.stringify({ ids: ids, clear_source: true })
+  })
+  .then(function(r) { return r.json().then(function(d) { return { status: r.status, data: d }; }); })
+  .then(function(res) {
+    if (res.status >= 400 || (res.data && res.data.error)) {
+      alert('Ошибка очистки источника: ' + (res.data && res.data.error ? res.data.error : 'HTTP ' + res.status));
+      if (btnApply) { btnApply.disabled = false; }
+      if (btnClear) { btnClear.disabled = false; btnClear.textContent = 'Очистить источник'; }
+      return;
+    }
+    if (typeof showToast === 'function') showToast('✓ Источник очищен для ' + ids.length + ' поз.', 'success');
+    var bar = document.getElementById('materialsGroupActionBar');
+    if (bar) bar.style.display = 'none';
+    refreshTaskItemsList(taskId);
+    if (typeof loadCardMaterials === 'function') loadCardMaterials(taskId);
+  })
+  .catch(function(err) {
+    alert('Ошибка сети: ' + (err.message || err));
+    if (btnApply) { btnApply.disabled = false; }
+    if (btnClear) { btnClear.disabled = false; btnClear.textContent = 'Очистить источник'; }
   });
 };
 
@@ -3800,6 +4289,132 @@ window.duplicateTaskItem = function(taskId, itemId) {
   .catch(function(err) {
     alert('Ошибка дублирования: ' + (err.message || err));
   });
+};
+
+window.duplicateLastTaskItem = function(taskId) {
+  var checkedChks = document.querySelectorAll('#taskItemsList .task-item-chk:checked');
+  var targetId = null;
+  if (checkedChks && checkedChks.length > 0) {
+    targetId = checkedChks[0].value;
+  } else {
+    var rows = document.querySelectorAll('#taskItemsList tr[data-item-id]');
+    if (!rows || !rows.length) return alert('Нет строк для копирования');
+    var lastRow = rows[rows.length - 1];
+    targetId = lastRow.getAttribute('data-item-id');
+  }
+  if (!targetId) return alert('Идентификатор строки для копирования не найден');
+  window.duplicateTaskItem(taskId, targetId);
+};
+
+window._cardItemsTotal = 0;
+window._cardDeliveryCost = 0;
+window._activeSourceFilter = null;
+window._activeDeliveryFilter = '';
+
+window.updateTotalWithDelivery = function() {
+  var tmc = window._cardItemsTotal || 0;
+  var del = window._cardDeliveryCost || 0;
+  var tot = tmc + del;
+  var itemsCnt = Array.isArray(window._currentTaskItems) ? window._currentTaskItems.length : 0;
+  var contEl = document.getElementById('cardSummaryCont');
+  if (contEl) {
+    contEl.textContent = fmtMoney(tmc);
+    contEl.setAttribute('data-prov-calc', 'Сумма по ' + itemsCnt + ' поз. спецификации = ' + fmtMoney(tmc));
+  }
+  var delEl = document.getElementById('cardSummaryDelivery');
+  if (delEl) {
+    delEl.textContent = fmtMoney(del);
+    delEl.setAttribute('data-prov-calc', 'Сумма стоимости доставок по отгрузкам и позициям = ' + fmtMoney(del));
+  }
+  var el = document.getElementById('cardSummaryTotalWithDelivery');
+  if (el) {
+    el.textContent = fmtMoney(tot);
+    el.setAttribute('data-prov-calc', 'ИТОГО = ТМЦ (' + fmtMoney(tmc) + ') + Доставка (' + fmtMoney(del) + ')');
+  }
+  var footEl = document.getElementById('cardFooterTotalAmount');
+  if (footEl && !window._activeSourceFilter && !window._activeDeliveryFilter) {
+    footEl.textContent = fmtMoney(tot);
+    footEl.setAttribute('data-prov-calc', 'ИТОГО = ТМЦ (' + fmtMoney(tmc) + ') + Доставка (' + fmtMoney(del) + ')');
+  }
+  if (typeof window.applyProvenanceMarkers === 'function' && typeof S !== 'undefined' && S.cardId) {
+    window.applyProvenanceMarkers(S.cardId);
+  }
+};
+
+window.applyItemsTableFilters = function() {
+  var currentSource = window._activeSourceFilter;
+  var currentDel = window._activeDeliveryFilter || '';
+
+  var ordersBar = document.getElementById('cardContractorOrdersBar');
+  if (ordersBar) {
+    ordersBar.querySelectorAll('.filter-source-badge').forEach(function(b) {
+      var bType = b.getAttribute('data-filter-type');
+      var bVal = b.getAttribute('data-filter-val');
+      var isActive = false;
+      if (!currentSource && bType === 'all') isActive = true;
+      else if (currentSource && currentSource.type === bType && currentSource.val === bVal) isActive = true;
+      if (isActive) {
+        b.style.outline = '2px solid var(--blue, #2563eb)';
+        b.style.outlineOffset = '1px';
+      } else {
+        b.style.outline = 'none';
+      }
+    });
+  }
+
+  var rows = document.querySelectorAll('#taskItemsList tbody tr[data-item-id]');
+  var visibleCount = 0;
+  var visibleSum = 0;
+
+  rows.forEach(function(tr) {
+    var itemId = tr.getAttribute('data-item-id');
+    var it = (window._currentTaskItems || []).find(function(x) { return String(x.id) === String(itemId); });
+    if (!it) {
+      tr.style.display = '';
+      return;
+    }
+
+    var matchSource = true;
+    if (currentSource) {
+      var itSrc = it.source || (it.supplier && it.supplier.toLowerCase().includes('склад') ? 'warehouse' : (it.supplier ? 'supplier' : ''));
+      if (currentSource.type === 'source') {
+        if (currentSource.val === 'unset') {
+          matchSource = (!itSrc || itSrc === 'unset');
+        } else {
+          matchSource = (itSrc === currentSource.val);
+        }
+      } else if (currentSource.type === 'supplier') {
+        var itSupp = it.supplier_contractor_name || it.supplier || '';
+        matchSource = (itSupp === currentSource.val);
+      }
+    }
+
+    var matchDel = true;
+    if (currentDel) {
+      matchDel = (it.shipment_method === currentDel);
+    }
+
+    if (matchSource && matchDel) {
+      tr.style.display = '';
+      visibleCount++;
+      var p = Number(it.price_contractor || it.price_customer || 0);
+      var q = (it.quantity !== null && it.quantity !== undefined && it.quantity !== '') ? Number(it.quantity) : 0;
+      visibleSum += (q * p);
+    } else {
+      tr.style.display = 'none';
+    }
+  });
+
+  var footEl = document.getElementById('cardFooterTotalAmount');
+  if (footEl) {
+    if (currentSource || currentDel) {
+      footEl.textContent = fmtMoney(visibleSum) + ' (отфильтровано ' + visibleCount + ' поз.)';
+    } else {
+      var tmc = window._cardItemsTotal || 0;
+      var del = window._cardDeliveryCost || 0;
+      footEl.textContent = fmtMoney(tmc + del);
+    }
+  }
 };
 
 function updateItemsSummary(taskId, items) {
@@ -3827,11 +4442,17 @@ function updateItemsSummary(taskId, items) {
     }
   });
 
+  window._cardItemsTotal = totalCont;
+  window.updateTotalWithDelivery();
+
   var margin = totalCust - totalCont;
   var marginPct = totalCust > 0 ? Math.round((margin / totalCust) * 100) : 0;
 
   var custEl = document.getElementById('cardSummaryCust');
-  if (custEl) custEl.textContent = fmtMoney(totalCust);
+  if (custEl) {
+    custEl.textContent = fmtMoney(totalCust);
+    custEl.setAttribute('data-prov-calc', 'Сумма для Заказчика по позициям спецификации = ' + fmtMoney(totalCust));
+  }
 
   var contEl = document.getElementById('cardSummaryCont');
   if (contEl) contEl.textContent = fmtMoney(totalCont);
@@ -3840,31 +4461,99 @@ function updateItemsSummary(taskId, items) {
   if (marginEl) {
     marginEl.textContent = fmtMoney(margin) + ' (' + marginPct + '%)';
     marginEl.style.color = margin >= 0 ? 'var(--green)' : 'var(--red)';
+    marginEl.setAttribute('data-prov-calc', 'Маржа ТМЦ = Заказчик (' + fmtMoney(totalCust) + ') − Себестоимость (' + fmtMoney(totalCont) + ')');
+  }
+  if (typeof window.applyProvenanceMarkers === 'function') {
+    window.applyProvenanceMarkers(taskId);
   }
 
-  // Комплектация по источникам поставки (Склады компании, ЭТМ, Линдекс, Анлан и т.д.)
-  var ordersBar = document.getElementById('cardContractorOrdersBar');
-  if (ordersBar) {
-    var suppMap = {};
+  // Обновляем селект способов доставки
+  var delSel = document.getElementById('itemsFilterDelivery');
+  if (delSel) {
+    var curDelVal = window._activeDeliveryFilter || '';
+    var methods = [];
     (items || []).forEach(function(it) {
-      var s = (it.supplier || '').trim() || 'Не назначен';
-      suppMap[s] = (suppMap[s] || 0) + 1;
+      if (it.shipment_method && !methods.includes(it.shipment_method)) {
+        methods.push(it.shipment_method);
+      }
     });
-    var sKeys = Object.keys(suppMap);
-    if (sKeys.length > 0) {
-      ordersBar.innerHTML = '<span style="font-weight:600;color:var(--text-3)">Поставки и комплектация по источникам:</span>' +
-        sKeys.map(function(sk) {
-          var isWh = sk.toLowerCase().includes('склад');
-          var isUnset = sk === 'Не назначен';
-          var badgeIcon = isWh ? '🏬 ' : (isUnset ? '⚠️ ' : '🚚 ');
-          var badgeColor = isWh ? 'background:#f0fdf4;border-color:#bbf7d0;color:#166534' : (isUnset ? 'background:#fffbeb;border-color:#fde68a;color:#92400e' : 'background:#eff6ff;border-color:#bfdbfe;color:#1e40af');
-          return '<span class="badge" style="' + badgeColor + ';border:1px solid;padding:3px 8px;font-size:.74rem;font-weight:600">' +
-            badgeIcon + escHtml(sk) + ' (' + suppMap[sk] + ' поз.)</span>';
-        }).join('');
-    } else {
-      ordersBar.innerHTML = '';
+    delSel.innerHTML = '<option value="">-- Способ доставки: Все --</option>' +
+      methods.map(function(m) {
+        return '<option value="' + escHtml(m) + '"' + (m === curDelVal ? ' selected' : '') + '>' + escHtml(m) + '</option>';
+      }).join('');
+    if (!delSel._hasFilterListener) {
+      delSel._hasFilterListener = true;
+      delSel.addEventListener('change', function() {
+        window._activeDeliveryFilter = this.value;
+        window.applyItemsTableFilters();
+      });
     }
   }
+
+  // Комплектация по источникам поставки (с выводом сумм в рублях)
+  var ordersBar = document.getElementById('cardContractorOrdersBar');
+  if (ordersBar) {
+    var sourceStats = {
+      unset: { count: 0, amount: 0 },
+      warehouse: { count: 0, amount: 0 },
+      suppliers: {}
+    };
+
+    (items || []).forEach(function(it) {
+      var linePrice = Number(it.price_contractor || it.price_customer || 0);
+      var lineQty = (it.quantity !== null && it.quantity !== undefined && it.quantity !== '') ? Number(it.quantity) : 0;
+      var lineAmt = lineQty * linePrice;
+
+      var src = it.source || (it.supplier && it.supplier.toLowerCase().includes('склад') ? 'warehouse' : (it.supplier ? 'supplier' : ''));
+      if (!src || src === 'unset') {
+        sourceStats.unset.count++;
+        sourceStats.unset.amount += lineAmt;
+      } else if (src === 'warehouse') {
+        sourceStats.warehouse.count++;
+        sourceStats.warehouse.amount += lineAmt;
+      } else {
+        var suppName = it.supplier_contractor_name || it.supplier || 'Поставщик';
+        if (!sourceStats.suppliers[suppName]) {
+          sourceStats.suppliers[suppName] = { count: 0, amount: 0 };
+        }
+        sourceStats.suppliers[suppName].count++;
+        sourceStats.suppliers[suppName].amount += lineAmt;
+      }
+    });
+
+    var badges = [];
+    badges.push('<span class="badge filter-source-badge" data-filter-type="all" style="cursor:pointer;background:#f1f5f9;border:1px solid #cbd5e1;color:var(--text);padding:3px 8px;font-size:.74rem;font-weight:700" title="Показать все строки">Все (' + (items ? items.length : 0) + ' поз. • ' + fmtMoney(totalCont) + ')</span>');
+
+    if (sourceStats.warehouse.count > 0) {
+      badges.push('<span class="badge filter-source-badge" data-filter-type="source" data-filter-val="warehouse" style="cursor:pointer;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;padding:3px 8px;font-size:.74rem;font-weight:600" title="Фильтровать по складу">Склад (' + sourceStats.warehouse.count + ' поз. • ' + fmtMoney(sourceStats.warehouse.amount) + ')</span>');
+    }
+    Object.keys(sourceStats.suppliers).forEach(function(sName) {
+      var st = sourceStats.suppliers[sName];
+      badges.push('<span class="badge filter-source-badge" data-filter-type="supplier" data-filter-val="' + escHtml(sName) + '" style="cursor:pointer;background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;padding:3px 8px;font-size:.74rem;font-weight:600" title="Фильтровать по поставщику ' + escHtml(sName) + '">Поставщик: ' + escHtml(sName) + ' (' + st.count + ' поз. • ' + fmtMoney(st.amount) + ')</span>');
+    });
+    if (sourceStats.unset.count > 0) {
+      badges.push('<span class="badge filter-source-badge" data-filter-type="source" data-filter-val="unset" style="cursor:pointer;background:#fffbeb;border:1px solid #fde68a;color:#92400e;padding:3px 8px;font-size:.74rem;font-weight:600" title="Позиции без назначенного источника">Источник не выбран (' + sourceStats.unset.count + ' поз. • ' + fmtMoney(sourceStats.unset.amount) + ')</span>');
+    }
+
+    ordersBar.innerHTML = '<span style="font-weight:600;color:var(--text-3);margin-right:2px">Источники:</span> ' + badges.join(' ');
+
+    ordersBar.querySelectorAll('.filter-source-badge').forEach(function(badge) {
+      badge.addEventListener('click', function() {
+        var fType = this.getAttribute('data-filter-type');
+        var fVal = this.getAttribute('data-filter-val');
+        if (fType === 'all') {
+          window._activeSourceFilter = null;
+        } else if (window._activeSourceFilter && window._activeSourceFilter.type === fType && window._activeSourceFilter.val === fVal) {
+          window._activeSourceFilter = null;
+        } else {
+          window._activeSourceFilter = { type: fType, val: fVal };
+        }
+        window.applyItemsTableFilters();
+      });
+    });
+  }
+
+  window.applyItemsTableFilters();
 }
 
 window.openLinkCatalogModal = function(taskId, itemId, currentName) {
@@ -3874,7 +4563,7 @@ window.openLinkCatalogModal = function(taskId, itemId, currentName) {
   var modal = document.createElement('div');
   modal.id = '_link_catalog_modal';
   modal.className = 'modal-overlay';
-  modal.innerHTML = '<div class="modal-box" style="max-width:580px;width:95%;border-radius:10px;padding:20px">' +
+  modal.innerHTML = '<div class="modal-box" style="max-width:620px;width:95%;border-radius:10px;padding:20px">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">' +
       '<div style="display:flex;align-items:center;gap:8px">' +
         '<span style="font-size:1.3rem">📦</span>' +
@@ -3888,7 +4577,7 @@ window.openLinkCatalogModal = function(taskId, itemId, currentName) {
     '<div style="background:var(--bg);padding:8px 10px;border-radius:6px;border:1px solid var(--border);margin-bottom:12px;font-size:.78rem">' +
       'Текущая строка: <b>' + escHtml(currentName || '—') + '</b>' +
     '</div>' +
-    '<input type="text" id="_link_catalog_search" class="inp" placeholder="🔍 Поиск по названию или артикулу каталога..." style="width:100%;padding:6px 10px;font-size:.82rem;margin-bottom:10px" oninput="window._filterLinkCatalogList()">' +
+    '<input type="text" id="_link_catalog_search" class="inp" placeholder="🔍 Поиск по названию, артикулу или производителю каталога..." style="width:100%;padding:6px 10px;font-size:.82rem;margin-bottom:10px" oninput="window._filterLinkCatalogList()">' +
     '<div id="_link_catalog_list" style="max-height:280px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;background:var(--card,#fff)">' +
       '<div style="padding:16px;text-align:center;color:var(--text-3);font-size:.8rem"><div class="spin" style="margin:0 auto 6px;width:18px;height:18px"></div>Загрузка каталога материалов…</div>' +
     '</div>' +
@@ -3901,7 +4590,7 @@ window.openLinkCatalogModal = function(taskId, itemId, currentName) {
   modal.addEventListener('click', function(e){ if (e.target === modal) modal.remove(); });
 
   api('/materials').then(function(catalog) {
-    window._cachedCatalogMaterials = catalog || [];
+    window._cachedCatalogMaterials = (catalog || []).filter(function(m) { return m.is_active !== false; });
     window._curLinkTaskId = taskId;
     window._curLinkItemId = itemId;
     window._filterLinkCatalogList();
@@ -3922,9 +4611,11 @@ window._filterLinkCatalogList = function() {
   var q = qInp ? qInp.value.toLowerCase().trim() : '';
   var all = window._cachedCatalogMaterials || [];
   var filtered = all.filter(function(m) {
+    if (m.is_active === false) return false;
     if (!q) return true;
     return (m.name && m.name.toLowerCase().includes(q)) ||
            (m.code && m.code.toLowerCase().includes(q)) ||
+           (m.manufacturer && m.manufacturer.toLowerCase().includes(q)) ||
            (m.category && m.category.toLowerCase().includes(q));
   });
 
@@ -3934,10 +4625,16 @@ window._filterLinkCatalogList = function() {
   }
 
   listEl.innerHTML = filtered.slice(0, 50).map(function(m) {
+    var details = [];
+    if (m.code) details.push('Арт: <b>' + escHtml(m.code) + '</b>');
+    if (m.manufacturer) details.push('Производитель: <b>' + escHtml(m.manufacturer) + '</b>');
+    details.push('Ед: ' + escHtml(m.unit || 'шт'));
+    if (m.price_default) details.push('Базовая цена: ' + m.price_default + ' ₽');
+
     return '<div style="padding:8px 10px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;cursor:pointer;gap:8px" onmouseover="this.style.background=\'var(--bg)\'" onmouseout="this.style.background=\'\'" onclick="window._applyCatalogLink(' + m.id + ')">' +
       '<div style="min-width:0">' +
         '<div style="font-weight:600;font-size:.82rem;color:var(--text)">' + escHtml(m.name) + '</div>' +
-        '<div style="font-size:.72rem;color:var(--text-3)">Арт: <b>' + escHtml(m.code || '—') + '</b> · Ед: ' + escHtml(m.unit || 'шт') + (m.price_default ? (' · Цена: ' + m.price_default + ' ₽') : '') + '</div>' +
+        '<div style="font-size:.72rem;color:var(--text-3)">' + details.join(' · ') + '</div>' +
       '</div>' +
       '<button type="button" class="btn btn-xs btn-outline" style="white-space:nowrap;padding:2px 8px;font-size:.72rem">Выбрать ↵</button>' +
     '</div>';
@@ -3951,29 +4648,15 @@ window._applyCatalogLink = function(catalogId) {
   var taskId = window._curLinkTaskId;
   var itemId = window._curLinkItemId;
 
-  var qInput = document.getElementById('item_qty_' + itemId);
-  var curQty = qInput ? (parseFloat(qInput.value) || 1) : 1;
-  var pr = Number(m.price_default || 0);
-  var sum = Math.round(curQty * pr);
-
-  var payload = {
-    work_type: m.name,
-    article: m.code,
-    article_plan: m.code,
-    unit: m.unit || 'шт'
-  };
-  if (pr > 0) {
-    payload.price_customer = pr;
-    payload.price_contractor = pr;
-    payload.amount_customer = sum;
-    payload.amount_contractor = sum;
-  }
-
-  api('/tasks/' + encodeURIComponent(taskId) + '/items/' + itemId, {
-    method: 'PUT',
+  api('/tasks/' + encodeURIComponent(taskId) + '/materials/' + encodeURIComponent(itemId) + '/bind', {
+    method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  }).then(function() {
+    body: JSON.stringify({ material_id: catalogId })
+  }).then(function(res) {
+    if (res && res.error) {
+      alert('Ошибка привязки каталога: ' + res.error);
+      return;
+    }
     var modal = document.getElementById('_link_catalog_modal');
     if (modal) modal.remove();
     if (typeof showToast === 'function') showToast('✓ Позиция привязана к каталогу ТМЦ: ' + m.name, 'success');
@@ -3984,16 +4667,971 @@ window._applyCatalogLink = function(catalogId) {
   });
 };
 
-function openAddItemModal(taskId) {
-  var t = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); });
-  var contractors = S.contractors || [];
-  var defContr = t ? (t.contractor || (t.subcontract && t.subcontract.contractor_name) || '') : '';
-  var defContrObj = defContr ? contractors.find(function(c){ return (c.name_short||'').toLowerCase() === defContr.toLowerCase() || (c.name||'').toLowerCase() === defContr.toLowerCase(); }) : null;
-  var defContrId = defContrObj ? defContrObj.id : '';
+// ─── ФУНКЦИИ УПРАВЛЕНИЯ И ОТОБРАЖЕНИЯ ОТГРУЗОК (Задачи 5.1–5.4) ────────────
 
-  var contrOptions = '<option value="">(Не назначен)</option>' +
-    contractors.map(function(c) {
-      return '<option value="' + c.id + '"' + (String(c.id) === String(defContrId) ? ' selected' : '') + '>' + escHtml(c.name_short) + '</option>';
+window.loadCardShipments = function(taskId) {
+  var container = document.getElementById('shipmentsListContainer');
+  var badge = document.getElementById('cardShipmentsCountBadge');
+  if (!container) return;
+  var isWorker = typeof S !== 'undefined' && S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
+
+  var bNew = document.getElementById('btnNewShipmentFromBlock');
+  if (bNew && !bNew._hasTmcListener) {
+    bNew._hasTmcListener = true;
+    bNew.addEventListener('click', function() { window.openCreateShipmentModal(taskId); });
+  }
+
+  api('/tasks/' + encodeURIComponent(taskId) + '/shipments')
+    .then(function(list) {
+      if (!Array.isArray(list)) list = [];
+      if (badge) badge.textContent = list.length + ' отгрузок';
+
+      var totalDelivery = 0;
+      list.forEach(function(s) {
+        if (s.status !== 'cancelled') {
+          totalDelivery += Number(s.delivery_cost) || 0;
+        }
+      });
+      window._cardDeliveryCost = totalDelivery;
+      if (typeof window.updateTotalWithDelivery === 'function') {
+        window.updateTotalWithDelivery();
+      }
+
+      if (!list.length) {
+        container.innerHTML = isWorker
+          ? '<div class="t3" style="padding:.6rem 0;font-size:.82rem">Отгрузки по заявке пока не формировались.</div>'
+          : '<div class="t3" style="padding:.6rem 0;font-size:.82rem">Отгрузки по заявке пока не формировались. Выберите строки в спецификации комплектации и нажмите «🚚 Сформировать отгрузку».</div>';
+        return;
+      }
+
+      var t = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); }) || {};
+      var isLogistAccepted = Boolean((t.rawData && t.rawData.tmcLogistAccepted) || (t.raw_data && t.raw_data.tmcLogistAccepted) || t.tmcLogistAccepted);
+      var userRole = S.user ? String(S.user.role || '').toLowerCase() : '';
+      var canAcceptShipment = !isLogistAccepted && ['worker', 'foreman', 'contractor', 'subcontractor', 'installer', 'master', 'admin', 'director', 'manager', 'to_engineer'].includes(userRole);
+
+      var rowsHtml = list.map(function(s) {
+        var statusBadge = '';
+        if (s.status === 'shipped') {
+          statusBadge = '<span class="badge b-blue" style="font-size:.72rem">🚚 Отгружено</span>';
+        } else if (s.status === 'accepted') {
+          statusBadge = '<span class="badge b-green" style="font-size:.72rem">✓ Принято</span>';
+        } else if (s.status === 'accepted_discrepancy') {
+          statusBadge = '<span class="badge b-amber" style="font-size:.72rem">⚠️ С расхожд.</span>';
+        } else {
+          statusBadge = '<span class="badge b-amber" style="font-size:.72rem">📝 Черновик</span>';
+        }
+
+        var dateStr = s.shipment_date ? String(s.shipment_date).slice(0, 10) : '—';
+        var carrierStr = s.carrier ? escHtml(s.carrier) : '—';
+        var whoStr = '';
+        if (s.status === 'accepted' || s.status === 'accepted_discrepancy') {
+          whoStr = 'Принял: <b>' + escHtml(s.accepter_name || s.accepted_by_name || 'Подрядчик') + '</b>';
+        } else if (s.status === 'shipped') {
+          whoStr = 'Отправил: <b>' + escHtml(s.shipped_by_name || s.created_by_name || 'Пользователь') + '</b>';
+        } else {
+          whoStr = 'Создал: <b>' + escHtml(s.created_by_name || 'Пользователь') + '</b>';
+        }
+
+        var waybillStr = s.waybill_number ? escHtml(s.waybill_number) : '—';
+        var itemsSumStr = typeof fmtMoney === 'function' ? fmtMoney(s.items_amount || 0) : ((s.items_amount || 0) + ' ₽');
+        var delivSumStr = Number(s.delivery_cost) ? (typeof fmtMoney === 'function' ? fmtMoney(s.delivery_cost) : (s.delivery_cost + ' ₽')) : '0 ₽';
+
+        var actionsHtml = '<button type="button" class="btn btn-xs btn-outline btn-view-shipment" data-shipment-id="' + s.id + '">👁️ Просмотр</button>';
+        actionsHtml += ' <button type="button" class="btn btn-xs btn-outline btn-export-shipment" data-shipment-id="' + s.id + '" style="margin-left:3px" title="Скачать Excel отгрузки">📥 XLSX</button>';
+        if (s.status === 'shipped' && canAcceptShipment) {
+          actionsHtml += ' <button type="button" class="btn btn-xs btn-primary btn-accept-shipment" data-shipment-id="' + s.id + '" style="margin-left:3px">✍️ Принять</button>';
+        } else if (s.status === 'draft' && !isWorker) {
+          actionsHtml += ' <button type="button" class="btn btn-xs btn-outline btn-edit-shipment" data-shipment-id="' + s.id + '" style="margin-left:3px">✏️</button>';
+          actionsHtml += ' <button type="button" class="btn btn-xs btn-ghost btn-del-shipment" data-shipment-id="' + s.id + '" style="color:var(--red);margin-left:3px" title="Удалить черновик">🗑️</button>';
+        }
+        if (['admin', 'director'].includes(userRole) && ['shipped', 'accepted', 'accepted_discrepancy'].includes(s.status)) {
+          actionsHtml += ' <button type="button" class="btn btn-xs btn-ghost btn-rollback-shipment" data-shipment-id="' + s.id + '" style="color:var(--orange);margin-left:3px;font-weight:700" title="↩️ Откатить статус (Администратор)">↩️ Откатить (Админ)</button>';
+        }
+
+        return '<tr style="border-bottom:1px solid var(--border);font-size:.78rem">' +
+          '<td style="padding:5px 6px;font-weight:700;color:var(--text)"' + (isWorker ? '' : ' data-prov="shipment:' + s.id + ':shipment_number"') + '>' + escHtml(s.shipment_number) + '</td>' +
+          '<td style="padding:5px 6px;font-family:monospace;font-size:.75rem"' + (isWorker ? '' : ' data-prov="shipment:' + s.id + ':waybill_number"') + '>' + waybillStr + '</td>' +
+          '<td style="padding:5px 6px;white-space:nowrap"' + (isWorker ? '' : ' data-prov="shipment:' + s.id + ':shipment_date"') + '>' + escHtml(dateStr) + '</td>' +
+          '<td style="padding:5px 6px"' + (isWorker ? '' : ' data-prov="shipment:' + s.id + ':carrier"') + '>' + carrierStr + '</td>' +
+          '<td style="padding:5px 6px;white-space:nowrap"' + (isWorker ? '' : ' data-prov="shipment:' + s.id + ':status"') + '>' + statusBadge + '</td>' +
+          (!isWorker ? '<td style="padding:5px 6px;text-align:right;font-weight:600" data-prov-calc="' + escHtml('Сумма по позициям отгрузки (' + (s.items_count || 0) + ' поз.) = ' + itemsSumStr) + '">' + itemsSumStr + '</td>' : '') +
+          (!isWorker ? '<td style="padding:5px 6px;text-align:right;color:var(--text-2)" data-prov="shipment:' + s.id + ':delivery_cost">' + delivSumStr + '</td>' : '') +
+          '<td style="padding:5px 6px;font-size:.74rem;color:var(--text-2)">' + whoStr + '</td>' +
+          '<td style="padding:5px 6px;text-align:center;font-weight:600">' + (s.items_count || 0) + '</td>' +
+          '<td style="padding:5px 6px;text-align:right;white-space:nowrap">' + actionsHtml + '</td>' +
+        '</tr>';
+      }).join('');
+
+      container.innerHTML = '<div style="overflow-x:auto;max-width:100%">' +
+        '<table style="width:100%;border-collapse:collapse;text-align:left;line-height:1.25">' +
+          '<thead><tr style="background:var(--bg);font-size:.72rem;color:var(--text-3);border-bottom:1.5px solid var(--border)">' +
+            '<th style="padding:5px 6px">№ отгрузки</th>' +
+            '<th style="padding:5px 6px">№ ТТН / накладной</th>' +
+            '<th style="padding:5px 6px;width:90px">Дата</th>' +
+            '<th style="padding:5px 6px">Перевозчик / доставка</th>' +
+            '<th style="padding:5px 6px;width:110px">Статус</th>' +
+            (!isWorker ? '<th style="padding:5px 6px;text-align:right">Сумма ТМЦ</th>' : '') +
+            (!isWorker ? '<th style="padding:5px 6px;text-align:right">Доставка</th>' : '') +
+            '<th style="padding:5px 6px">Автор / Отправитель</th>' +
+            '<th style="padding:5px 6px;width:60px;text-align:center">Поз.</th>' +
+            '<th style="padding:5px 6px;width:130px;text-align:right">Действия</th>' +
+          '</tr></thead>' +
+          '<tbody>' + rowsHtml + '</tbody>' +
+        '</table></div>';
+
+      // Навешивание слушателей событий
+      container.querySelectorAll('.btn-view-shipment').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          var sId = parseInt(this.getAttribute('data-shipment-id'), 10);
+          window.openViewShipmentModal(taskId, sId, false);
+        });
+      });
+      container.querySelectorAll('.btn-export-shipment').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          var sId = parseInt(this.getAttribute('data-shipment-id'), 10);
+          window.exportShipmentExcel(taskId, sId);
+        });
+      });
+      container.querySelectorAll('.btn-accept-shipment').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          var sId = parseInt(this.getAttribute('data-shipment-id'), 10);
+          window.openAcceptShipmentModal(taskId, sId);
+        });
+      });
+      container.querySelectorAll('.btn-edit-shipment').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          var sId = parseInt(this.getAttribute('data-shipment-id'), 10);
+          window.openViewShipmentModal(taskId, sId, true);
+        });
+      });
+      container.querySelectorAll('.btn-del-shipment').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          var sId = parseInt(this.getAttribute('data-shipment-id'), 10);
+          window.deleteShipmentDraft(taskId, sId);
+        });
+      });
+      container.querySelectorAll('.btn-rollback-shipment').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          var sId = parseInt(this.getAttribute('data-shipment-id'), 10);
+          window.adminRollbackShipment(taskId, sId);
+        });
+      });
+      if (typeof window.loadTaskProvenance === 'function') {
+        window.loadTaskProvenance(taskId, true);
+      }
+    })
+    .catch(function(err) {
+      container.innerHTML = '<div style="padding:8px;color:var(--red);font-size:.8rem">Ошибка загрузки отгрузок: ' + (err.message || err) + '</div>';
+    });
+};
+
+window.exportShipmentExcel = function(taskId, shipmentId) {
+  var filename = 'Отгрузка_' + encodeURIComponent(shipmentId) + '.xlsx';
+  if (typeof window.downloadAuthFile === 'function') {
+    window.downloadAuthFile('/api/tasks/' + encodeURIComponent(taskId) + '/shipments/' + encodeURIComponent(shipmentId) + '/export-excel', filename);
+  } else {
+    window.open('/api/tasks/' + encodeURIComponent(taskId) + '/shipments/' + encodeURIComponent(shipmentId) + '/export-excel', '_blank');
+  }
+};
+
+window.deleteShipmentDraft = async function(taskId, shipmentId) {
+  if (!await confirmAction('Удалить черновик отгрузки #' + shipmentId + '?')) return;
+  api('/tasks/' + encodeURIComponent(taskId) + '/shipments/' + shipmentId, {
+    method: 'DELETE'
+  })
+  .then(function(res) {
+    if (res && res.error) return alert('Ошибка удаления отгрузки: ' + res.error);
+    if (typeof showToast === 'function') showToast('✓ Черновик отгрузки удален', 'success');
+    window.loadCardShipments(taskId);
+  })
+  .catch(function(err) {
+    alert('Сетевая ошибка удаления: ' + (err.message || err));
+  });
+};
+
+window.adminRollbackLogist = function(taskId) {
+  var reason = prompt('Укажите причину отката утверждения снабжения (обязательно):');
+  if (reason === null) return;
+  reason = (reason || '').trim();
+  if (!reason) return alert('Причина отката обязательна!');
+  api('/tasks/' + encodeURIComponent(taskId) + '/materials/rollback-logist', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason: reason })
+  }).then(function(res) {
+    if (res && res.error) return alert('Ошибка отката снабжения: ' + res.error);
+    if (typeof showToast === 'function') showToast('↩️ Утверждение снабжения успешно отозвано администратором', 'success');
+    var t = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); });
+    if (t) {
+      if (t.rawData) { t.rawData.tmcLogistAccepted = false; }
+      if (t.raw_data) { t.raw_data.tmcLogistAccepted = false; }
+    }
+    loadCardMaterials(taskId);
+    if (window.loadCardShipments) window.loadCardShipments(taskId);
+  }).catch(function(err) {
+    alert('Ошибка отката: ' + (err.message || err));
+  });
+};
+
+window.adminRollbackShipment = function(taskId, shipmentId) {
+  var reason = prompt('Укажите причину отката отгрузки (обязательно):');
+  if (reason === null) return;
+  reason = (reason || '').trim();
+  if (!reason) return alert('Причина отката обязательна!');
+  api('/tasks/' + encodeURIComponent(taskId) + '/shipments/' + encodeURIComponent(shipmentId) + '/rollback', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ reason: reason })
+  }).then(function(res) {
+    if (res && res.error) return alert('Ошибка отката отгрузки: ' + res.error);
+    if (typeof showToast === 'function') showToast('↩️ Отгрузка успешно откачена администратором', 'success');
+    if (window.loadCardShipments) window.loadCardShipments(taskId);
+    loadCardMaterials(taskId);
+  }).catch(function(err) {
+    alert('Ошибка отката: ' + (err.message || err));
+  });
+};
+
+window.openCreateShipmentModal = function(taskId, preselectedIds) {
+  var oldM = document.getElementById('modal_create_shipment');
+  if (oldM) oldM.remove();
+
+  api('/tasks/' + encodeURIComponent(taskId) + '/items')
+    .then(function(items) {
+      if (!Array.isArray(items) || !items.length) {
+        return alert('В заявке нет позиций спецификации комплектации для отгрузки');
+      }
+
+      var checkedIds = preselectedIds || [];
+      if (!checkedIds.length) {
+        var chks = document.querySelectorAll('.task-item-chk:checked');
+        checkedIds = Array.from(chks).map(function(c) { return parseInt(c.value, 10); }).filter(Boolean);
+      }
+      var hasPreselected = checkedIds.length > 0;
+
+      var now = new Date();
+      var dateStr = now.toISOString().slice(0, 10);
+      var defaultNum = 'ОТГ-' + dateStr.replace(/-/g, '') + '-' + (items.length);
+
+      var firstCarrier = '';
+      for (var k = 0; k < items.length; k++) {
+        if (items[k].shipment_method) { firstCarrier = items[k].shipment_method; break; }
+      }
+
+      var rowsHtml = items.map(function(it, idx) {
+        var isChecked = hasPreselected ? checkedIds.includes(it.id) : true;
+        var artPlan = it.article_plan || it.article || '—';
+        var manuf = it.manufacturer || '—';
+        var supp = it.supplier || (it.source === 'warehouse' ? 'Склад' : '—');
+        var planQty = it.quantity !== null && it.quantity !== undefined ? it.quantity : '—';
+        var defaultShipQty = (it.quantity !== null && Number(it.quantity) > 0) ? it.quantity : 1;
+
+        return '<tr style="border-bottom:1px solid var(--border);font-size:.78rem">' +
+          '<td style="padding:5px 6px;text-align:center">' +
+            '<input type="checkbox" class="c-ship-include" value="' + it.id + '"' + (isChecked ? ' checked' : '') + '>' +
+          '</td>' +
+          '<td style="padding:5px 6px;text-align:center;color:var(--text-3)">' + (idx + 1) + '</td>' +
+          '<td style="padding:5px 6px;font-weight:600">' + escHtml(it.work_type) + '</td>' +
+          '<td style="padding:5px 6px;font-size:.74rem">' + escHtml(artPlan) + '</td>' +
+          '<td style="padding:5px 6px;font-size:.74rem">' + escHtml(manuf) + '</td>' +
+          '<td style="padding:5px 6px;font-size:.74rem">' + escHtml(supp) + '</td>' +
+          '<td style="padding:5px 6px;text-align:right;font-size:.76rem">' + planQty + ' ' + escHtml(it.unit || 'шт.') + '</td>' +
+          '<td style="padding:5px 6px;text-align:center">' +
+            '<input type="number" step="any" min="0.001" class="field-input c-ship-qty" data-item-id="' + it.id + '" value="' + defaultShipQty + '" style="width:68px;padding:2px 4px;font-size:.8rem;text-align:right;font-weight:700">' +
+          '</td>' +
+          '<td style="padding:5px 6px;font-size:.74rem">' + escHtml(it.unit || 'шт.') + '</td>' +
+        '</tr>';
+      }).join('');
+
+      var modal = document.createElement('div');
+      modal.id = 'modal_create_shipment';
+      modal.className = 'modal-overlay';
+      modal.innerHTML = '<div class="modal-box" style="max-width:860px;width:95%;padding:22px;border-radius:12px;max-height:92vh;display:flex;flex-direction:column">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;border-bottom:1px solid var(--border);padding-bottom:10px">' +
+          '<div style="display:flex;align-items:center;gap:8px">' +
+            '<span style="font-size:1.3rem">🚚</span>' +
+            '<div>' +
+              '<h3 style="margin:0;font-size:1.1rem;color:var(--text)">Формирование отгрузки ТМЦ</h3>' +
+              '<div style="font-size:.74rem;color:var(--text-3);margin-top:2px">Выберите строки комплектации и укажите отгружаемое количество</div>' +
+            '</div>' +
+          '</div>' +
+          '<button type="button" class="btn btn-sm btn-ghost" id="btnCloseCreateShipmentModal" style="font-size:1.2rem;line-height:1">✕</button>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:10px;margin-bottom:12px;background:var(--bg);padding:10px;border-radius:8px;border:1px solid var(--border)">' +
+          '<div>' +
+            '<label style="display:block;font-size:.72rem;font-weight:700;margin-bottom:3px">Номер отгрузки *</label>' +
+            '<input type="text" id="c_shipment_number" class="field-input" value="' + escHtml(defaultNum) + '" placeholder="ОТГ-..." style="width:100%;padding:4px 8px;font-size:.82rem">' +
+          '</div>' +
+          '<div>' +
+            '<label style="display:block;font-size:.72rem;font-weight:700;margin-bottom:3px">Дата отгрузки *</label>' +
+            '<input type="date" id="c_shipment_date" class="field-input" value="' + escHtml(dateStr) + '" style="width:100%;padding:4px 8px;font-size:.82rem">' +
+          '</div>' +
+          '<div>' +
+            '<label style="display:block;font-size:.72rem;font-weight:700;margin-bottom:3px">Перевозчик / доставка</label>' +
+            '<input type="text" id="c_shipment_carrier" class="field-input" value="' + escHtml(firstCarrier) + '" placeholder="Деловые Линии / курьер..." style="width:100%;padding:4px 8px;font-size:.82rem">' +
+          '</div>' +
+          '<div>' +
+            '<label style="display:block;font-size:.72rem;font-weight:700;margin-bottom:3px">№ ТТН / накладной</label>' +
+            '<input type="text" id="c_shipment_waybill" class="field-input" placeholder="14101416805..." style="width:100%;padding:4px 8px;font-size:.82rem">' +
+          '</div>' +
+          '<div>' +
+            '<label style="display:block;font-size:.72rem;font-weight:700;margin-bottom:3px">Стоимость доставки (₽)</label>' +
+            '<input type="number" step="any" min="0" id="c_shipment_delivery_cost" class="field-input" value="0" placeholder="0" style="width:100%;padding:4px 8px;font-size:.82rem">' +
+          '</div>' +
+          '<div style="grid-column:1 / -1">' +
+            '<label style="display:block;font-size:.72rem;font-weight:700;margin-bottom:3px">Комментарий</label>' +
+            '<input type="text" id="c_shipment_comment" class="field-input" placeholder="Дополнительная информация к отгрузке..." style="width:100%;padding:4px 8px;font-size:.82rem">' +
+          '</div>' +
+        '</div>' +
+        '<div style="flex:1;overflow-y:auto;border:1px solid var(--border);border-radius:6px;margin-bottom:12px">' +
+          '<table style="width:100%;border-collapse:collapse;text-align:left;line-height:1.25">' +
+            '<thead><tr style="background:var(--bg);font-size:.72rem;color:var(--text-3);border-bottom:1.5px solid var(--border);position:sticky;top:0;z-index:2">' +
+              '<th style="padding:5px 6px;width:30px;text-align:center"><input type="checkbox" id="c_ship_select_all" checked title="Выбрать все"></th>' +
+              '<th style="padding:5px 6px;width:24px;text-align:center">№</th>' +
+              '<th style="padding:5px 6px">Наименование</th>' +
+              '<th style="padding:5px 6px;width:95px">Артикул</th>' +
+              '<th style="padding:5px 6px;width:95px">Производитель</th>' +
+              '<th style="padding:5px 6px;width:110px">Источник / Поставщик</th>' +
+              '<th style="padding:5px 6px;width:80px;text-align:right">План</th>' +
+              '<th style="padding:5px 6px;width:90px;text-align:center">Отгрузка *</th>' +
+              '<th style="padding:5px 6px;width:40px">Ед.</th>' +
+            '</tr></thead>' +
+            '<tbody>' + rowsHtml + '</tbody>' +
+          '</table>' +
+        '</div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto">' +
+          '<button type="button" class="btn btn-sm btn-ghost" id="btnCancelCreateShipment">Отмена</button>' +
+          '<div style="display:flex;gap:8px">' +
+            '<button type="button" class="btn btn-sm btn-outline" id="btnSaveShipmentDraftAction">Сохранить черновик</button>' +
+            '<button type="button" class="btn btn-sm btn-primary" id="btnSubmitShipmentAction">Отгрузить ↵</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+      document.body.appendChild(modal);
+
+      // Привязка обработчиков
+      var btnClose = document.getElementById('btnCloseCreateShipmentModal');
+      if (btnClose) btnClose.addEventListener('click', function() { modal.remove(); });
+      var btnCancel = document.getElementById('btnCancelCreateShipment');
+      if (btnCancel) btnCancel.addEventListener('click', function() { modal.remove(); });
+
+      var selAll = document.getElementById('c_ship_select_all');
+      if (selAll) {
+        selAll.addEventListener('change', function() {
+          var chks = modal.querySelectorAll('.c-ship-include');
+          chks.forEach(function(c) { c.checked = selAll.checked; });
+        });
+      }
+
+      function submitShipmentForm(targetStatus) {
+        var numInp = document.getElementById('c_shipment_number');
+        var dateInp = document.getElementById('c_shipment_date');
+        var carrierInp = document.getElementById('c_shipment_carrier');
+        var waybillInp = document.getElementById('c_shipment_waybill');
+        var delivInp = document.getElementById('c_shipment_delivery_cost');
+        var commInp = document.getElementById('c_shipment_comment');
+
+        var numVal = numInp ? numInp.value.trim() : '';
+        var dateVal = dateInp ? dateInp.value.trim() : '';
+        var carrierVal = carrierInp ? carrierInp.value.trim() : '';
+        var waybillVal = waybillInp ? waybillInp.value.trim() : '';
+        var delivVal = delivInp && delivInp.value !== '' ? parseFloat(delivInp.value) : 0;
+        if (isNaN(delivVal) || delivVal < 0) delivVal = 0;
+        var commVal = commInp ? commInp.value.trim() : '';
+
+        var checkedChks = modal.querySelectorAll('.c-ship-include:checked');
+        if (!checkedChks.length) {
+          return alert('Выберите хотя бы одну позицию для отгрузки');
+        }
+
+        var shipmentItems = [];
+        var hasInvalidQty = false;
+
+        checkedChks.forEach(function(c) {
+          var itemId = parseInt(c.value, 10);
+          var qtyInp = modal.querySelector('.c-ship-qty[data-item-id="' + itemId + '"]');
+          var qVal = qtyInp ? parseFloat(qtyInp.value) : NaN;
+          if (isNaN(qVal) || qVal <= 0) {
+            hasInvalidQty = true;
+          }
+          shipmentItems.push({
+            task_item_id: itemId,
+            shipped_qty: qVal
+          });
+        });
+
+        if (hasInvalidQty) {
+          return alert('Отгружаемое количество для всех выбранных позиций должно быть положительным числом (> 0)');
+        }
+
+        var btnDraft = document.getElementById('btnSaveShipmentDraftAction');
+        var btnShip = document.getElementById('btnSubmitShipmentAction');
+        if (btnDraft) btnDraft.disabled = true;
+        if (btnShip) btnShip.disabled = true;
+
+        api('/tasks/' + encodeURIComponent(taskId) + '/shipments', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            shipment_number: numVal || undefined,
+            shipment_date: dateVal || undefined,
+            carrier: carrierVal || undefined,
+            waybill_number: waybillVal || undefined,
+            delivery_cost: delivVal,
+            comment: commVal || undefined,
+            status: targetStatus,
+            items: shipmentItems
+          })
+        })
+        .then(function(res) {
+          if (res && res.error) {
+            if (btnDraft) btnDraft.disabled = false;
+            if (btnShip) btnShip.disabled = false;
+            return alert('Ошибка формирования отгрузки: ' + res.error);
+          }
+          modal.remove();
+          if (typeof showToast === 'function') {
+            showToast(targetStatus === 'shipped' ? '✓ Отгрузка сформирована и отправлена' : '✓ Черновик отгрузки сохранен', 'success');
+          }
+          window.loadCardShipments(taskId);
+        })
+        .catch(function(err) {
+          if (btnDraft) btnDraft.disabled = false;
+          if (btnShip) btnShip.disabled = false;
+          alert('Сетевая ошибка: ' + (err.message || err));
+        });
+      }
+
+      var btnSaveDraft = document.getElementById('btnSaveShipmentDraftAction');
+      if (btnSaveDraft) btnSaveDraft.addEventListener('click', function() { submitShipmentForm('draft'); });
+      var btnSubmit = document.getElementById('btnSubmitShipmentAction');
+      if (btnSubmit) btnSubmit.addEventListener('click', function() { submitShipmentForm('shipped'); });
+    })
+    .catch(function(err) {
+      alert('Ошибка загрузки позиций спецификации: ' + (err.message || err));
+    });
+};
+
+window.openViewShipmentModal = function(taskId, shipmentId, isEditMode) {
+  var oldM = document.getElementById('modal_view_shipment');
+  if (oldM) oldM.remove();
+
+  api('/tasks/' + encodeURIComponent(taskId) + '/shipments/' + shipmentId)
+    .then(function(s) {
+      if (!s || s.error) return alert('Ошибка загрузки отгрузки: ' + ((s && s.error) || 'Не найдена'));
+
+      var isShipped = s.status === 'shipped';
+      var isDraft = s.status === 'draft';
+      var isAccepted = s.status === 'accepted';
+      var isAcceptedDisc = s.status === 'accepted_discrepancy';
+      var isAcceptedStatus = isAccepted || isAcceptedDisc;
+      var t = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); }) || {};
+      var isLogistAccepted = Boolean((t.rawData && t.rawData.tmcLogistAccepted) || (t.raw_data && t.raw_data.tmcLogistAccepted) || t.tmcLogistAccepted);
+      var userRole = S.user ? String(S.user.role || '').toLowerCase() : '';
+      var isWorker = ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(userRole);
+      var editable = !isWorker && isDraft && isEditMode;
+      var canAcceptShipment = !isLogistAccepted && ['worker', 'foreman', 'contractor', 'subcontractor', 'installer', 'master', 'admin', 'director', 'manager', 'to_engineer'].includes(userRole);
+
+      var items = s.items || [];
+      var bannerHtml = '';
+      if (isAccepted) {
+        bannerHtml = '<div style="background:#f0fdf4;border:1px solid #86efac;color:#166534;border-radius:6px;padding:8px 12px;margin-bottom:12px;font-size:.8rem;font-weight:600;display:flex;align-items:center;gap:6px">' +
+          '<span>✅</span> <span>Отгрузка принята подрядчиком без расхождений. Принял: <b>' + escHtml(s.accepter_name || s.accepted_by_name || 'Подрядчик') + '</b>' + (s.accepted_at ? ' (' + String(s.accepted_at).slice(0, 16).replace('T', ' ') + ')' : '') + '</span>' +
+        '</div>';
+      } else if (isAcceptedDisc) {
+        bannerHtml = '<div style="background:#fff7ed;border:1px solid #fdba74;color:#9a3412;border-radius:6px;padding:8px 12px;margin-bottom:12px;font-size:.8rem;font-weight:600;display:flex;align-items:center;gap:6px">' +
+          '<span>⚠️</span> <span>Отгрузка принята с расхождениями! Принял: <b>' + escHtml(s.accepter_name || s.accepted_by_name || 'Подрядчик') + '</b>' + (s.accepted_at ? ' (' + String(s.accepted_at).slice(0, 16).replace('T', ' ') + ')' : '') + (s.acceptance_comment ? ' · <i>' + escHtml(s.acceptance_comment) + '</i>' : '') + '</span>' +
+        '</div>';
+      } else if (isShipped) {
+        bannerHtml = '<div style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;border-radius:6px;padding:8px 12px;margin-bottom:12px;font-size:.8rem;font-weight:600;display:flex;align-items:center;gap:6px">' +
+          '<span>🔒</span> <span>Отгрузка сформирована и отправлена. Исторический документ защищен от изменений. Ожидает приёмки подрядчиком.</span>' +
+        '</div>';
+      } else {
+        bannerHtml = '<div style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:6px;padding:8px 12px;margin-bottom:12px;font-size:.8rem;font-weight:600;display:flex;align-items:center;gap:6px">' +
+          '<span>📝</span> <span>Черновик отгрузки. Можно редактировать поля и состав позиций перед отправкой.</span>' +
+        '</div>';
+      }
+
+      var rowsHtml = items.map(function(it, idx) {
+        var art = it.article_snapshot || '—';
+        var manuf = it.manufacturer_snapshot || '—';
+        var supp = it.supplier_snapshot || (it.source_snapshot === 'warehouse' ? 'Склад' : (it.source_snapshot || '—'));
+        var unit = it.unit_snapshot || 'шт.';
+
+        var qtyCell = editable
+          ? ('<input type="number" step="any" min="0.001" class="field-input v-ship-qty" data-item-id="' + (it.task_item_id || it.id) + '" value="' + it.shipped_qty + '" style="width:72px;padding:2px 4px;font-size:.8rem;text-align:right;font-weight:700">')
+          : ('<span style="font-weight:700;color:var(--text)">' + it.shipped_qty + '</span>');
+
+        var delBtn = editable
+          ? ('<button type="button" class="btn btn-xs btn-ghost btn-remove-ship-item" data-idx="' + idx + '" style="color:var(--red);padding:1px 5px" title="Удалить из отгрузки">✕</button>')
+          : '';
+
+        var acceptedTd = '';
+        if (isAcceptedStatus) {
+          var accVal = it.accepted_qty !== null && it.accepted_qty !== undefined ? it.accepted_qty : it.shipped_qty;
+          var hasDiff = Number(accVal) !== Number(it.shipped_qty);
+          acceptedTd = '<td style="padding:5px 6px;text-align:center;font-weight:700;' + (hasDiff ? 'color:var(--amber,#d97706)' : 'color:var(--green,#16a34a)') + '">' + accVal + '</td>';
+          if (s.status === 'accepted_discrepancy') {
+            var discReason = it.discrepancy_reason ? escHtml(it.discrepancy_reason) : (hasDiff ? 'Расхождение' : '—');
+            acceptedTd += '<td style="padding:5px 6px;font-size:.74rem;color:var(--text-2)">' + discReason + '</td>';
+          }
+        }
+
+        return '<tr style="border-bottom:1px solid var(--border);font-size:.78rem" data-row-idx="' + idx + '">' +
+          '<td style="padding:5px 6px;text-align:center;color:var(--text-3)">' + (idx + 1) + '</td>' +
+          '<td style="padding:5px 6px;font-weight:600">' + escHtml(it.item_name_snapshot) + '</td>' +
+          '<td style="padding:5px 6px;font-size:.74rem">' + escHtml(art) + '</td>' +
+          '<td style="padding:5px 6px;font-size:.74rem">' + escHtml(manuf) + '</td>' +
+          (!isWorker ? '<td style="padding:5px 6px;font-size:.74rem">' + escHtml(supp) + '</td>' : '') +
+          '<td style="padding:5px 6px;text-align:center">' + qtyCell + '</td>' +
+          acceptedTd +
+          '<td style="padding:5px 6px;font-size:.74rem">' + escHtml(unit) + '</td>' +
+          (editable ? ('<td style="padding:5px 6px;text-align:center">' + delBtn + '</td>') : '') +
+        '</tr>';
+      }).join('');
+
+      var statusBadge = '';
+      if (s.status === 'shipped') {
+        statusBadge = '<span class="badge b-blue" style="font-size:.72rem">🚚 Отгружено</span>';
+      } else if (s.status === 'accepted') {
+        statusBadge = '<span class="badge b-green" style="font-size:.72rem">✓ Принято</span>';
+      } else if (s.status === 'accepted_discrepancy') {
+        statusBadge = '<span class="badge b-amber" style="font-size:.72rem">⚠️ С расхожд.</span>';
+      } else {
+        statusBadge = '<span class="badge b-amber" style="font-size:.72rem">📝 Черновик</span>';
+      }
+
+      var dateStr = s.shipment_date ? String(s.shipment_date).slice(0, 10) : '';
+      var waybillVal = s.waybill_number ? escHtml(s.waybill_number) : '—';
+      var delivCostVal = Number(s.delivery_cost) || 0;
+      var delivCostStr = typeof fmtMoney === 'function' ? fmtMoney(delivCostVal) : (delivCostVal + ' ₽');
+      var itemsAmountVal = Number(s.items_amount) || 0;
+      var itemsAmountStr = typeof fmtMoney === 'function' ? fmtMoney(itemsAmountVal) : (itemsAmountVal + ' ₽');
+
+      var headerHtml = '';
+      if (!editable) {
+        // Режим только для чтения (Задачи 5.3, 5.4)
+        headerHtml = '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:10px;margin-bottom:12px;background:var(--bg);padding:10px 12px;border-radius:8px;border:1px solid var(--border)">' +
+          '<div>' +
+            '<div style="font-size:.72rem;color:var(--text-3)">Номер отгрузки</div>' +
+            '<div style="font-weight:700;font-size:.9rem;color:var(--text)">' + escHtml(s.shipment_number) + ' ' + statusBadge + '</div>' +
+          '</div>' +
+          '<div>' +
+            '<div style="font-size:.72rem;color:var(--text-3)">№ ТТН / накладной</div>' +
+            '<div style="font-weight:600;font-size:.85rem;font-family:monospace">' + waybillVal + '</div>' +
+          '</div>' +
+          '<div>' +
+            '<div style="font-size:.72rem;color:var(--text-3)">Дата отгрузки</div>' +
+            '<div style="font-weight:600;font-size:.85rem">' + escHtml(dateStr || '—') + '</div>' +
+          '</div>' +
+          '<div>' +
+            '<div style="font-size:.72rem;color:var(--text-3)">Перевозчик / доставка</div>' +
+            '<div style="font-size:.85rem">' + escHtml(s.carrier || '—') + '</div>' +
+          '</div>' +
+          (!isWorker ? (
+            '<div>' +
+              '<div style="font-size:.72rem;color:var(--text-3)">Сумма ТМЦ по накладной</div>' +
+              '<div style="font-weight:700;font-size:.9rem;color:var(--text)">' + itemsAmountStr + '</div>' +
+            '</div>' +
+            '<div>' +
+              '<div style="font-size:.72rem;color:var(--text-3)">Стоимость доставки</div>' +
+              '<div style="font-weight:700;font-size:.9rem;color:var(--blue)">' + delivCostStr + '</div>' +
+            '</div>'
+          ) : '') +
+          '<div>' +
+            '<div style="font-size:.72rem;color:var(--text-3)">Создал / Отправил</div>' +
+            '<div style="font-size:.78rem">' + escHtml(s.shipped_by_name || s.created_by_name || 'Пользователь') + (s.shipped_at ? ' (' + String(s.shipped_at).slice(0, 16).replace('T', ' ') + ')' : '') + '</div>' +
+          '</div>' +
+          (s.comment ? ('<div style="grid-column:1 / -1;font-size:.78rem;color:var(--text-2)"><span style="font-weight:700">Комментарий:</span> ' + escHtml(s.comment) + '</div>') : '') +
+        '</div>';
+      } else {
+        // Режим редактирования черновика
+        headerHtml = '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:10px;margin-bottom:12px;background:var(--bg);padding:10px;border-radius:8px;border:1px solid var(--border)">' +
+          '<div>' +
+            '<label style="display:block;font-size:.72rem;font-weight:700;margin-bottom:3px">Номер отгрузки *</label>' +
+            '<input type="text" id="v_shipment_number" class="field-input" value="' + escHtml(s.shipment_number) + '" style="width:100%;padding:4px 8px;font-size:.82rem">' +
+          '</div>' +
+          '<div>' +
+            '<label style="display:block;font-size:.72rem;font-weight:700;margin-bottom:3px">Дата отгрузки *</label>' +
+            '<input type="date" id="v_shipment_date" class="field-input" value="' + escHtml(dateStr) + '" style="width:100%;padding:4px 8px;font-size:.82rem">' +
+          '</div>' +
+          '<div>' +
+            '<label style="display:block;font-size:.72rem;font-weight:700;margin-bottom:3px">Перевозчик / доставка</label>' +
+            '<input type="text" id="v_shipment_carrier" class="field-input" value="' + escHtml(s.carrier || '') + '" placeholder="Деловые Линии / курьер..." style="width:100%;padding:4px 8px;font-size:.82rem">' +
+          '</div>' +
+          '<div>' +
+            '<label style="display:block;font-size:.72rem;font-weight:700;margin-bottom:3px">№ ТТН / накладной</label>' +
+            '<input type="text" id="v_shipment_waybill" class="field-input" value="' + escHtml(s.waybill_number || '') + '" placeholder="14101416805..." style="width:100%;padding:4px 8px;font-size:.82rem">' +
+          '</div>' +
+          '<div>' +
+            '<label style="display:block;font-size:.72rem;font-weight:700;margin-bottom:3px">Стоимость доставки (₽)</label>' +
+            '<input type="number" step="any" min="0" id="v_shipment_delivery_cost" class="field-input" value="' + (s.delivery_cost !== null && s.delivery_cost !== undefined ? s.delivery_cost : 0) + '" style="width:100%;padding:4px 8px;font-size:.82rem">' +
+          '</div>' +
+          '<div style="grid-column:1 / -1">' +
+            '<label style="display:block;font-size:.72rem;font-weight:700;margin-bottom:3px">Комментарий</label>' +
+            '<input type="text" id="v_shipment_comment" class="field-input" value="' + escHtml(s.comment || '') + '" style="width:100%;padding:4px 8px;font-size:.82rem">' +
+          '</div>' +
+        '</div>';
+      }
+
+      var footerHtml = '';
+      if (!editable) {
+        footerHtml = '<div style="display:flex;justify-content:space-between;align-items:center">' +
+          '<button type="button" class="btn btn-sm btn-outline" id="btnExportShipmentExcel" style="display:flex;align-items:center;gap:4px">📥 Скачать Excel</button>' +
+          '<div style="display:flex;gap:8px">' +
+            (isShipped && canAcceptShipment ? '<button type="button" class="btn btn-sm btn-primary" id="btnAcceptShipmentFromView">✍️ Принять отгрузку</button>' : '') +
+            '<button type="button" class="btn btn-sm btn-ghost" id="btnCloseShipmentViewModal">Закрыть</button>' +
+          '</div>' +
+        '</div>';
+      } else {
+        footerHtml = '<div style="display:flex;justify-content:space-between;align-items:center">' +
+          '<button type="button" class="btn btn-sm btn-ghost" id="btnDeleteDraftShipmentAction" style="color:var(--red)">Удалить черновик</button>' +
+          '<div style="display:flex;gap:8px">' +
+            '<button type="button" class="btn btn-sm btn-ghost" id="btnCloseShipmentViewModal">Закрыть</button>' +
+            '<button type="button" class="btn btn-sm btn-outline" id="btnSaveDraftShipmentAction">Сохранить изменения</button>' +
+            '<button type="button" class="btn btn-sm btn-primary" id="btnShipDraftShipmentAction">Отгрузить ↵</button>' +
+          '</div>' +
+        '</div>';
+      }
+
+      var modal = document.createElement('div');
+      modal.id = 'modal_view_shipment';
+      modal.className = 'modal-overlay';
+      modal.innerHTML = '<div class="modal-box" style="max-width:860px;width:95%;padding:22px;border-radius:12px;max-height:92vh;display:flex;flex-direction:column">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:10px">' +
+          '<div style="display:flex;align-items:center;gap:8px">' +
+            '<span style="font-size:1.3rem">🚚</span>' +
+            '<div>' +
+              '<h3 style="margin:0;font-size:1.1rem;color:var(--text)">Отгрузка ' + escHtml(s.shipment_number) + '</h3>' +
+              '<div style="font-size:.74rem;color:var(--text-3);margin-top:2px">Спецификация отгруженных материалов по заявке</div>' +
+            '</div>' +
+          '</div>' +
+          '<button type="button" class="btn btn-sm btn-ghost" id="btnTopCloseShipmentModal" style="font-size:1.2rem;line-height:1">✕</button>' +
+        '</div>' +
+        bannerHtml +
+        headerHtml +
+        '<div style="flex:1;overflow-y:auto;border:1px solid var(--border);border-radius:6px;margin-bottom:12px">' +
+          '<table style="width:100%;border-collapse:collapse;text-align:left;line-height:1.25">' +
+            '<thead><tr style="background:var(--bg);font-size:.72rem;color:var(--text-3);border-bottom:1.5px solid var(--border);position:sticky;top:0;z-index:2">' +
+              '<th style="padding:5px 6px;width:24px;text-align:center">№</th>' +
+              '<th style="padding:5px 6px">Наименование (снимок)</th>' +
+              '<th style="padding:5px 6px;width:95px">Артикул</th>' +
+              '<th style="padding:5px 6px;width:95px">Производитель</th>' +
+              (!isWorker ? '<th style="padding:5px 6px;width:110px">Источник / Поставщик</th>' : '') +
+              '<th style="padding:5px 6px;width:90px;text-align:center">Отгружено</th>' +
+              (isAcceptedStatus ? '<th style="padding:5px 6px;width:80px;text-align:center">Принято</th>' : '') +
+              (s.status === 'accepted_discrepancy' ? '<th style="padding:5px 6px;width:120px">Причина</th>' : '') +
+              '<th style="padding:5px 6px;width:40px">Ед.</th>' +
+              (editable ? '<th style="padding:5px 6px;width:30px;text-align:center">✕</th>' : '') +
+            '</tr></thead>' +
+            '<tbody id="v_shipment_tbody">' + rowsHtml + '</tbody>' +
+          '</table>' +
+        '</div>' +
+        footerHtml +
+      '</div>';
+
+      document.body.appendChild(modal);
+
+      var btnCloseTop = document.getElementById('btnTopCloseShipmentModal');
+      if (btnCloseTop) btnCloseTop.addEventListener('click', function() { modal.remove(); });
+      var btnCloseBottom = document.getElementById('btnCloseShipmentViewModal');
+      if (btnCloseBottom) btnCloseBottom.addEventListener('click', function() { modal.remove(); });
+
+      var btnExport = document.getElementById('btnExportShipmentExcel');
+      if (btnExport) {
+        btnExport.addEventListener('click', function() {
+          window.exportShipmentExcel(taskId, shipmentId);
+        });
+      }
+      var btnAcceptFromView = document.getElementById('btnAcceptShipmentFromView');
+      if (btnAcceptFromView) {
+        btnAcceptFromView.addEventListener('click', function() {
+          modal.remove();
+          window.openAcceptShipmentModal(taskId, shipmentId);
+        });
+      }
+
+      if (editable) {
+        // Удаление строки из черновика
+        modal.querySelectorAll('.btn-remove-ship-item').forEach(function(btn) {
+          btn.addEventListener('click', function() {
+            var tr = this.closest('tr');
+            if (tr) tr.remove();
+          });
+        });
+
+        // Удаление черновика
+        var btnDel = document.getElementById('btnDeleteDraftShipmentAction');
+        if (btnDel) {
+          btnDel.addEventListener('click', function() {
+            modal.remove();
+            window.deleteShipmentDraft(taskId, shipmentId);
+          });
+        }
+
+        function submitDraftUpdate(targetStatus) {
+          var numInp = document.getElementById('v_shipment_number');
+          var dateInp = document.getElementById('v_shipment_date');
+          var carrierInp = document.getElementById('v_shipment_carrier');
+          var waybillInp = document.getElementById('v_shipment_waybill');
+          var delivInp = document.getElementById('v_shipment_delivery_cost');
+          var commInp = document.getElementById('v_shipment_comment');
+
+          var waybillVal = waybillInp ? waybillInp.value.trim() : '';
+          var delivVal = delivInp && delivInp.value !== '' ? parseFloat(delivInp.value) : 0;
+          if (isNaN(delivVal) || delivVal < 0) delivVal = 0;
+
+          var rows = modal.querySelectorAll('#v_shipment_tbody tr');
+          if (!rows.length) {
+            return alert('В отгрузке должна оставаться хотя бы одна позиция');
+          }
+
+          var updatedItems = [];
+          var hasInvalidQty = false;
+
+          rows.forEach(function(tr) {
+            var idx = parseInt(tr.getAttribute('data-row-idx'), 10);
+            var origItem = items[idx];
+            if (!origItem) return;
+
+            var qtyInp = tr.querySelector('.v-ship-qty');
+            var qVal = qtyInp ? parseFloat(qtyInp.value) : NaN;
+            if (isNaN(qVal) || qVal <= 0) hasInvalidQty = true;
+
+            updatedItems.push({
+              task_item_id: origItem.task_item_id,
+              task_material_id: origItem.task_material_id,
+              shipped_qty: qVal
+            });
+          });
+
+          if (hasInvalidQty) {
+            return alert('Отгружаемое количество для всех позиций должно быть положительным числом (> 0)');
+          }
+
+          var btnSave = document.getElementById('btnSaveDraftShipmentAction');
+          var btnShip = document.getElementById('btnShipDraftShipmentAction');
+          if (btnSave) btnSave.disabled = true;
+          if (btnShip) btnShip.disabled = true;
+
+          api('/tasks/' + encodeURIComponent(taskId) + '/shipments/' + shipmentId, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              shipment_number: numInp ? numInp.value.trim() : undefined,
+              shipment_date: dateInp ? dateInp.value.trim() : undefined,
+              carrier: carrierInp ? carrierInp.value.trim() : undefined,
+              waybill_number: waybillVal || undefined,
+              delivery_cost: delivVal,
+              comment: commInp ? commInp.value.trim() : undefined,
+              status: targetStatus,
+              items: updatedItems
+            })
+          })
+          .then(function(res) {
+            if (res && res.error) {
+              if (btnSave) btnSave.disabled = false;
+              if (btnShip) btnShip.disabled = false;
+              return alert('Ошибка обновления отгрузки: ' + res.error);
+            }
+            modal.remove();
+            if (typeof showToast === 'function') {
+              showToast(targetStatus === 'shipped' ? '✓ Отгрузка успешно отправлена' : '✓ Изменения черновика сохранены', 'success');
+            }
+            window.loadCardShipments(taskId);
+          })
+          .catch(function(err) {
+            if (btnSave) btnSave.disabled = false;
+            if (btnShip) btnShip.disabled = false;
+            alert('Сетевая ошибка: ' + (err.message || err));
+          });
+        }
+
+        var btnSave = document.getElementById('btnSaveDraftShipmentAction');
+        if (btnSave) btnSave.addEventListener('click', function() { submitDraftUpdate('draft'); });
+        var btnShip = document.getElementById('btnShipDraftShipmentAction');
+        if (btnShip) btnShip.addEventListener('click', function() { submitDraftUpdate('shipped'); });
+      }
+    })
+    .catch(function(err) {
+      alert('Ошибка открытия отгрузки: ' + (err.message || err));
+    });
+};
+
+window.openAcceptShipmentModal = function(taskId, shipmentId) {
+  var oldM = document.getElementById('modal_accept_shipment');
+  if (oldM) oldM.remove();
+
+  api('/tasks/' + encodeURIComponent(taskId) + '/shipments/' + shipmentId)
+    .then(function(s) {
+      if (!s || s.error) return alert('Ошибка загрузки отгрузки: ' + ((s && s.error) || 'Не найдена'));
+      if (s.status !== 'shipped') {
+        return alert('Принять можно только отгрузку в статусе "shipped" (отгружено). Текущий статус: ' + s.status);
+      }
+
+      var userRole = S.user ? String(S.user.role || '').toLowerCase() : '';
+      var isWorker = ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(userRole);
+      var items = s.items || [];
+      var rowsHtml = items.map(function(it, idx) {
+        var art = it.article_snapshot || '—';
+        var manuf = it.manufacturer_snapshot || '—';
+        var supp = it.supplier_snapshot || (it.source_snapshot === 'warehouse' ? 'Склад' : (it.source_snapshot || '—'));
+        var unit = it.unit_snapshot || 'шт.';
+        var shippedQty = Number(it.shipped_qty) || 0;
+
+        return '<tr style="border-bottom:1px solid var(--border);font-size:.78rem" data-item-id="' + it.id + '">' +
+          '<td style="padding:6px 6px;text-align:center;color:var(--text-3)">' + (idx + 1) + '</td>' +
+          '<td style="padding:6px 6px;font-weight:600">' + escHtml(it.item_name_snapshot) + '</td>' +
+          '<td style="padding:6px 6px;font-size:.74rem">' + escHtml(art) + '</td>' +
+          '<td style="padding:6px 6px;font-size:.74rem">' + escHtml(manuf) + '</td>' +
+          (!isWorker ? '<td style="padding:6px 6px;font-size:.74rem">' + escHtml(supp) + '</td>' : '') +
+          '<td style="padding:6px 6px;text-align:center;font-weight:700">' + shippedQty + ' ' + escHtml(unit) + '</td>' +
+          '<td style="padding:6px 6px;text-align:center">' +
+            '<input type="number" step="any" min="0" class="field-input acc-qty-input" data-item-id="' + it.id + '" data-shipped-qty="' + shippedQty + '" value="' + shippedQty + '" style="width:72px;padding:3px 6px;text-align:right;font-weight:700">' +
+          '</td>' +
+          '<td style="padding:6px 6px">' +
+            '<input type="text" class="field-input acc-disc-input" data-item-id="' + it.id + '" placeholder="Причина (бой, недовоз...)" style="width:100%;padding:3px 6px;font-size:.74rem">' +
+          '</td>' +
+        '</tr>';
+      }).join('');
+
+      var modal = document.createElement('div');
+      modal.id = 'modal_accept_shipment';
+      modal.className = 'modal-overlay';
+      modal.innerHTML = '<div class="modal-box" style="max-width:860px;width:95%;padding:22px;border-radius:12px;max-height:92vh;display:flex;flex-direction:column">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:10px">' +
+          '<div style="display:flex;align-items:center;gap:8px">' +
+            '<span style="font-size:1.3rem">✍️</span>' +
+            '<div>' +
+              '<h3 style="margin:0;font-size:1.1rem;color:var(--text)">Приёмка отгрузки ' + escHtml(s.shipment_number) + '</h3>' +
+              '<div style="font-size:.74rem;color:var(--text-3);margin-top:2px">Подтвердите фактическое получение ТМЦ на объекте</div>' +
+            '</div>' +
+          '</div>' +
+          '<button type="button" class="btn btn-sm btn-ghost" id="btnCloseAcceptShipmentTop" style="font-size:1.2rem;line-height:1">✕</button>' +
+        '</div>' +
+        '<div style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;border-radius:6px;padding:8px 12px;margin-bottom:12px;font-size:.8rem">' +
+          'Проверьте количество поступивших позиций. Если фактическое количество отличается от отгруженного, укажите причину расхождения в строке и обязательный комментарий к приёмке.' +
+        '</div>' +
+        '<div style="flex:1;overflow-y:auto;border:1px solid var(--border);border-radius:6px;margin-bottom:12px">' +
+          '<table style="width:100%;border-collapse:collapse;text-align:left;line-height:1.25">' +
+            '<thead><tr style="background:var(--bg);font-size:.72rem;color:var(--text-3);border-bottom:1.5px solid var(--border);position:sticky;top:0;z-index:2">' +
+              '<th style="padding:5px 6px;width:24px;text-align:center">№</th>' +
+              '<th style="padding:5px 6px">Наименование</th>' +
+              '<th style="padding:5px 6px;width:95px">Артикул</th>' +
+              '<th style="padding:5px 6px;width:95px">Производитель</th>' +
+              (!isWorker ? '<th style="padding:5px 6px;width:105px">Источник</th>' : '') +
+              '<th style="padding:5px 6px;width:80px;text-align:center">Отгружено</th>' +
+              '<th style="padding:5px 6px;width:90px;text-align:center">Принято *</th>' +
+              '<th style="padding:5px 6px;width:160px">Причина расхождения</th>' +
+            '</tr></thead>' +
+            '<tbody>' + rowsHtml + '</tbody>' +
+          '</table>' +
+        '</div>' +
+        '<div style="margin-bottom:12px">' +
+          '<label style="display:block;font-size:.74rem;font-weight:700;margin-bottom:3px">Комментарий к приёмке (обязателен при расхождениях)</label>' +
+          '<input type="text" id="acc_general_comment" class="field-input" placeholder="Например: приняты все позиции, упаковка цела / недовоз 2 шт..." style="width:100%;padding:5px 8px;font-size:.82rem">' +
+        '</div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center">' +
+          '<button type="button" class="btn btn-sm btn-ghost" id="btnCancelAcceptShipment">Отмена</button>' +
+          '<button type="button" class="btn btn-sm btn-primary" id="btnConfirmAcceptShipmentAction">Подтвердить приёмку ТМЦ ↵</button>' +
+        '</div>' +
+      '</div>';
+
+      document.body.appendChild(modal);
+
+      var btnCloseTop = document.getElementById('btnCloseAcceptShipmentTop');
+      if (btnCloseTop) btnCloseTop.addEventListener('click', function() { modal.remove(); });
+      var btnCancel = document.getElementById('btnCancelAcceptShipment');
+      if (btnCancel) btnCancel.addEventListener('click', function() { modal.remove(); });
+
+      var btnConfirm = document.getElementById('btnConfirmAcceptShipmentAction');
+      if (btnConfirm) {
+        btnConfirm.addEventListener('click', function() {
+          var commInp = document.getElementById('acc_general_comment');
+          var commentVal = commInp ? commInp.value.trim() : '';
+
+          var payloadItems = [];
+          var hasDiscrepancy = false;
+          var hasInvalid = false;
+
+          var qtyInputs = modal.querySelectorAll('.acc-qty-input');
+          qtyInputs.forEach(function(inp) {
+            var itemId = parseInt(inp.getAttribute('data-item-id'), 10);
+            var shippedQty = parseFloat(inp.getAttribute('data-shipped-qty')) || 0;
+            var accVal = parseFloat(inp.value);
+
+            if (isNaN(accVal) || accVal < 0) {
+              hasInvalid = true;
+            }
+
+            var discInp = modal.querySelector('.acc-disc-input[data-item-id="' + itemId + '"]');
+            var discVal = discInp ? discInp.value.trim() : '';
+
+            if (Math.abs(accVal - shippedQty) > 0.0001) {
+              hasDiscrepancy = true;
+            }
+
+            payloadItems.push({
+              id: itemId,
+              accepted_qty: accVal,
+              discrepancy_reason: discVal || undefined
+            });
+          });
+
+          if (hasInvalid) {
+            return alert('Принятое количество должно быть неотрицательным числом (>= 0)');
+          }
+
+          if (hasDiscrepancy && !commentVal) {
+            return alert('При наличии расхождений комментарий к приёмке обязателен!');
+          }
+
+          btnConfirm.disabled = true;
+
+          api('/tasks/' + encodeURIComponent(taskId) + '/shipments/' + shipmentId + '/accept', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              acceptance_comment: commentVal || undefined,
+              items: payloadItems
+            })
+          })
+          .then(function(res) {
+            if (res && res.error) {
+              btnConfirm.disabled = false;
+              return alert('Ошибка приёмки отгрузки: ' + res.error);
+            }
+            modal.remove();
+            if (typeof showToast === 'function') {
+              showToast('✓ Отгрузка успешно принята' + (res.status === 'accepted_discrepancy' || (res.shipment && res.shipment.status === 'accepted_discrepancy') ? ' (с расхождениями)' : ''), 'success');
+            }
+            window.loadCardShipments(taskId);
+            if (typeof window.loadCardMaterials === 'function') {
+              window.loadCardMaterials(taskId);
+            }
+          })
+          .catch(function(err) {
+            btnConfirm.disabled = false;
+            alert('Сетевая ошибка при приёмке: ' + (err.message || err));
+          });
+        });
+      }
+    })
+    .catch(function(err) {
+      alert('Ошибка открытия приёмки: ' + (err.message || err));
+    });
+};
+
+
+function openAddItemModal(taskId) {
+  var activeSuppliers = (S.contractors || []).filter(function(c) {
+    return c.type === 'supplier' && !c.is_own && c.status === 'active';
+  });
+
+  var suppOptions = '<option value="">(Не назначен)</option>' +
+    activeSuppliers.map(function(c) {
+      return '<option value="' + c.id + '">' + escHtml(c.name_short || c.name) + '</option>';
     }).join('');
 
   var modalId = 'modal_item_add';
@@ -4003,32 +5641,55 @@ function openAddItemModal(taskId) {
   var html = '<div class="modal-overlay" id="' + modalId + '" onclick="if(event.target===this)this.remove()">' +
     '<div class="modal-box" style="max-width:580px;width:95%;padding:22px;border-radius:12px">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">' +
-        '<div style="font-weight:700;font-size:1.1rem">📦 Добавить материал / оборудование</div>' +
+        '<div style="font-weight:700;font-size:1.1rem">📦 Добавить позицию комплектации</div>' +
         '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'' + modalId + '\').remove()">✕</button>' +
       '</div>' +
       '<form id="form_add_task_item" onsubmit="submitTaskItemForm(event, \'' + escHtml(taskId) + '\')">' +
         '<div style="margin-bottom:10px">' +
-          '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Наименование материала или оборудования *</label>' +
+          '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Наименование позиции *</label>' +
           '<input type="text" id="m_item_name" required placeholder="Например: Кабель витая пара UTP cat.6 LSZH" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
         '</div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
           '<div>' +
-            '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Артикул (план)</label>' +
+            '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Артикул</label>' +
             '<input type="text" id="m_item_article_plan" placeholder="CS1-1C6AU-11..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
           '</div>' +
           '<div>' +
-            '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Артикул (факт)</label>' +
-            '<input type="text" id="m_item_article_fact" placeholder="Фактически смонтированный..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
+            '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Производитель</label>' +
+            '<input type="text" id="m_item_manufacturer" placeholder="Hyperline, Legrand, DKC..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
           '</div>' +
         '</div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
           '<div>' +
-            '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Дата отгрузки</label>' +
-            '<input type="date" id="m_item_shipment_date" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
+            '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Плановое количество *</label>' +
+            '<input type="number" id="m_item_qty" step="any" min="0" value="0" required style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
           '</div>' +
           '<div>' +
-            '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Способ отгрузки / логистика</label>' +
-            '<input list="shipmentMethodsDL" id="m_item_shipment_method" placeholder="СДЭК, Деловые линии, Склад..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
+            '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Единица изм.</label>' +
+            '<input type="text" id="m_item_unit" value="шт." list="unitsListDL" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
+            '<datalist id="unitsListDL"><option value="шт."><option value="м"><option value="компл."><option value="уп."><option value="порт"></datalist>' +
+          '</div>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
+          '<div>' +
+            '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Источник</label>' +
+            '<select class="select" id="m_item_source">' +
+              '<option value="">(Источник не выбран)</option>' +
+              '<option value="warehouse">Склад</option>' +
+              '<option value="supplier">Поставщик</option>' +
+            '</select>' +
+          '</div>' +
+          '<div>' +
+            '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Поставщик</label>' +
+            '<select class="select" id="m_item_supplier_contractor_id">' +
+              suppOptions +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
+          '<div>' +
+            '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Способ доставки</label>' +
+            '<input list="shipmentMethodsDL" id="m_item_shipment_method" placeholder="СДЭК, Деловые Линии, Самовывоз..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
             '<datalist id="shipmentMethodsDL">' +
               '<option value="СДЭК">' +
               '<option value="Деловые Линии">' +
@@ -4038,28 +5699,9 @@ function openAddItemModal(taskId) {
               '<option value="Курьер">' +
             '</datalist>' +
           '</div>' +
-        '</div>' +
-        '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px">' +
           '<div>' +
-            '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Количество *</label>' +
-            '<input type="number" id="m_item_qty" step="any" min="0" value="1" required style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
-          '</div>' +
-          '<div>' +
-            '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Ед. изм.</label>' +
-            '<input type="text" id="m_item_unit" value="шт." list="unitsListDL" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
-            '<datalist id="unitsListDL"><option value="шт."><option value="м"><option value="компл."><option value="уп."><option value="порт"></datalist>' +
-          '</div>' +
-          '<div>' +
-            '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Поставщик</label>' +
-            '<input list="suppliersListDL" id="m_item_supplier" placeholder="Инсистем, Склад..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
-            '<datalist id="suppliersListDL">' +
-              '<option value="Инсистем">' +
-              '<option value="Склад">' +
-              '<option value="Анлан">' +
-              '<option value="Линдекс">' +
-              '<option value="ЭТМ">' +
-              '<option value="Заказчик">' +
-            '</datalist>' +
+            '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Комментарий</label>' +
+            '<input type="text" id="m_item_comment" placeholder="Примечание по комплектации..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
           '</div>' +
         '</div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
@@ -4068,28 +5710,11 @@ function openAddItemModal(taskId) {
             '<input type="number" id="m_item_price_cust" step="any" min="0" value="0" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
           '</div>' +
           '<div>' +
-            '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Ставка Подрядчику (₽)</label>' +
+            '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Себестоимость / Закупка (₽)</label>' +
             '<input type="number" id="m_item_price_cont" step="any" min="0" value="0" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
           '</div>' +
         '</div>' +
-        '<div style="margin-bottom:14px">' +
-          '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Быстрый выбор склада / поставщика</label>' +
-          '<select onchange="if(this.value){ document.getElementById(\'m_item_supplier\').value = this.value; }" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
-            '<option value="">-- Выбрать склад или типового поставщика --</option>' +
-            '<option value="🏬 Склад компании">🏬 Склад компании</option>' +
-            '<option value="🏬 Центральный склад">🏬 Центральный склад</option>' +
-            '<option value="🏬 Склад объекта">🏬 Склад объекта</option>' +
-            '<option value="🚚 ЭТМ">🚚 ЭТМ</option>' +
-            '<option value="🚚 Линдекс">🚚 Линдекс</option>' +
-            '<option value="🚚 Анлан">🚚 Анлан</option>' +
-            '<option value="🚚 Инсистем">🚚 Инсистем</option>' +
-            '<option value="🚚 Русский Свет">🚚 Русский Свет</option>' +
-            '<option value="🚚 ДНС / Ситилинк">🚚 ДНС / Ситилинк</option>' +
-            '<option value="🛒 Закупка в розницу">🛒 Закупка в розницу</option>' +
-            '<option value="📦 Давальческий материал Заказчика">📦 Давальческий материал Заказчика</option>' +
-          '</select>' +
-        '</div>' +
-        '<div style="display:flex;justify-content:flex-end;gap:8px">' +
+        '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">' +
           '<button type="button" class="btn btn-ghost" onclick="document.getElementById(\'' + modalId + '\').remove()">Отмена</button>' +
           '<button type="submit" class="btn btn-primary">✓ Добавить в спецификацию</button>' +
         '</div>' +
@@ -4107,36 +5732,63 @@ function submitTaskItemForm(e, taskId, itemId) {
   if (!name) return alert('Наименование позиции обязательно');
 
   var artPlan = (document.getElementById('m_item_article_plan') ? document.getElementById('m_item_article_plan').value : '').trim();
-  var artFact = (document.getElementById('m_item_article_fact') ? document.getElementById('m_item_article_fact').value : '').trim();
-  var shipDate = document.getElementById('m_item_shipment_date') ? (document.getElementById('m_item_shipment_date').value || null) : null;
-  var shipMethod = (document.getElementById('m_item_shipment_method') ? document.getElementById('m_item_shipment_method').value : '').trim() || null;
+  var manufacturer = (document.getElementById('m_item_manufacturer') ? document.getElementById('m_item_manufacturer').value : '').trim() || null;
+  var source = (document.getElementById('m_item_source') ? document.getElementById('m_item_source').value : '').trim() || null;
+  var suppSelect = document.getElementById('m_item_supplier_contractor_id');
+  var rawSuppVal = suppSelect ? suppSelect.value : '';
+  var isKeepSupplier = (rawSuppVal === '__keep__');
+  var suppId = null;
+  var suppName = null;
 
-  var supplier = (document.getElementById('m_item_supplier').value || '').trim();
-  var qty = parseFloat(document.getElementById('m_item_qty').value) || 1;
-  var unit = (document.getElementById('m_item_unit').value || 'шт.').trim();
-  var priceCust = parseFloat(document.getElementById('m_item_price_cust').value) || 0;
-  var priceCont = parseFloat(document.getElementById('m_item_price_cont').value) || 0;
-  var cSelect = document.getElementById('m_item_contractor');
-  var contrId = cSelect && cSelect.value ? parseInt(cSelect.value, 10) : null;
-  var contrName = cSelect && cSelect.selectedIndex > 0 ? cSelect.options[cSelect.selectedIndex].text : null;
+  if (isKeepSupplier) {
+    // Сохраняем текущего поставщика без перезаписи
+  } else if (rawSuppVal && !isNaN(parseInt(rawSuppVal, 10))) {
+    suppId = parseInt(rawSuppVal, 10);
+    var foundSc = (S.contractors || []).find(function(c) { return c.id === suppId; });
+    suppName = foundSc ? (foundSc.name_short || foundSc.name) : ((suppSelect && suppSelect.selectedIndex > 0) ? suppSelect.options[suppSelect.selectedIndex].text : null);
+  }
+
+  var shipMethod = (document.getElementById('m_item_shipment_method') ? document.getElementById('m_item_shipment_method').value : '').trim() || null;
+  var comment = (document.getElementById('m_item_comment') ? document.getElementById('m_item_comment').value : '').trim() || null;
+
+  var qtyInput = document.getElementById('m_item_qty');
+  var rawQty = qtyInput ? qtyInput.value.trim() : '';
+  var qty = (rawQty !== '' && !isNaN(Number(rawQty))) ? Number(rawQty) : null;
+
+  var unit = (document.getElementById('m_item_unit') ? document.getElementById('m_item_unit').value : 'шт.').trim() || 'шт.';
+  var priceCust = parseFloat(document.getElementById('m_item_price_cust') ? document.getElementById('m_item_price_cust').value : 0) || 0;
+  var priceCont = parseFloat(document.getElementById('m_item_price_cont') ? document.getElementById('m_item_price_cont').value : 0) || 0;
+
+  var finalSupplier = null;
+  if (source === 'warehouse') {
+    finalSupplier = 'Склад';
+    suppId = null;
+    isKeepSupplier = false;
+  } else if (source === 'supplier') {
+    finalSupplier = suppName || null;
+  }
 
   var payload = {
     work_type: name,
-    article: artPlan || artFact || null,
+    article: artPlan || null,
     article_plan: artPlan || null,
-    article_fact: artFact || null,
-    shipment_date: shipDate,
+    manufacturer: manufacturer,
+    source: source,
+    supplier_contractor_id: isKeepSupplier ? undefined : suppId,
+    supplier: isKeepSupplier ? undefined : finalSupplier,
     shipment_method: shipMethod,
-    supplier: supplier || null,
+    comment: comment,
     quantity: qty,
     unit: unit,
     price_customer: priceCust,
-    amount_customer: qty * priceCust,
+    amount_customer: (qty !== null && qty !== undefined) ? qty * priceCust : 0,
     price_contractor: priceCont,
-    amount_contractor: qty * priceCont,
-    contractor_id: contrId,
-    contractor_name: contrName
+    amount_contractor: (qty !== null && qty !== undefined) ? qty * priceCont : 0
   };
+  if (isKeepSupplier) {
+    delete payload.supplier_contractor_id;
+    delete payload.supplier;
+  }
 
   var url = itemId
     ? ('/tasks/' + encodeURIComponent(taskId) + '/items/' + itemId)
@@ -4167,63 +5819,87 @@ function openEditItemModal(taskId, itemId) {
       var it = (list || []).find(function(x) { return x.id === itemId; });
       if (!it) return alert('Позиция не найдена');
 
-      var contractors = S.contractors || [];
-      var curContrId = it.contractor_id || '';
+      var activeSuppliers = (S.contractors || []).filter(function(c) {
+        return c.type === 'supplier' && !c.is_own && c.status === 'active';
+      });
 
-      var contrOptions = '<option value="">(Не назначен)</option>' +
-        contractors.map(function(c) {
-          return '<option value="' + c.id + '"' + (String(c.id) === String(curContrId) ? ' selected' : '') + '>' + escHtml(c.name_short) + '</option>';
-        }).join('');
+      var foundSuppInActive = false;
+      var suppOptions = '<option value="">(Не назначен)</option>';
+      activeSuppliers.forEach(function(c) {
+        var sel = (it.supplier_contractor_id && Number(it.supplier_contractor_id) === Number(c.id));
+        if (sel) foundSuppInActive = true;
+        suppOptions += '<option value="' + c.id + '"' + (sel ? ' selected' : '') + '>' + escHtml(c.name_short || c.name) + '</option>';
+      });
+
+      // Если у строки был неактивный supplier_contractor_id или исторический текстовый поставщик,
+      // добавляем опцию сохранения текущего поставщика (keep/legacy)
+      if (!foundSuppInActive && (it.supplier_contractor_id || it.supplier)) {
+        var histLabel = it.supplier_contractor_name || it.supplier || ('Поставщик #' + it.supplier_contractor_id);
+        suppOptions = '<option value="__keep__" selected>Текущий: ' + escHtml(histLabel) + ' (сохранить)</option>' + suppOptions;
+      }
 
       var modalId = 'modal_item_edit';
       var oldM = document.getElementById(modalId);
       if (oldM) oldM.remove();
 
-      var sDateVal = it.shipment_date ? String(it.shipment_date).slice(0, 10) : '';
+      var qtyVal = (it.quantity !== null && it.quantity !== undefined) ? it.quantity : '';
+      var curSource = it.source || (it.supplier && it.supplier.toLowerCase().includes('склад') ? 'warehouse' : (it.supplier ? 'supplier' : ''));
 
       var html = '<div class="modal-overlay" id="' + modalId + '" onclick="if(event.target===this)this.remove()">' +
         '<div class="modal-box" style="max-width:580px;width:95%;padding:22px;border-radius:12px">' +
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">' +
-            '<div style="font-weight:700;font-size:1.1rem">✏️ Редактировать материал / оборудование</div>' +
+            '<div style="font-weight:700;font-size:1.1rem">✏️ Редактировать позицию комплектации</div>' +
             '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'' + modalId + '\').remove()">✕</button>' +
           '</div>' +
           '<form id="form_edit_task_item" onsubmit="submitTaskItemForm(event, \'' + escHtml(taskId) + '\', ' + itemId + ')">' +
             '<div style="margin-bottom:10px">' +
-              '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Наименование материала или оборудования *</label>' +
+              '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Наименование позиции *</label>' +
               '<input type="text" id="m_item_name" required value="' + escHtml(it.work_type || '') + '" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
             '</div>' +
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
               '<div>' +
-                '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Артикул (план)</label>' +
+                '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Артикул</label>' +
                 '<input type="text" id="m_item_article_plan" value="' + escHtml(it.article_plan || it.article || '') + '" placeholder="CS1-1C6AU-11..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
               '</div>' +
               '<div>' +
-                '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Артикул (факт)</label>' +
-                '<input type="text" id="m_item_article_fact" value="' + escHtml(it.article_fact || '') + '" placeholder="Фактически смонтированный..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
+                '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Производитель</label>' +
+                '<input type="text" id="m_item_manufacturer" value="' + escHtml(it.manufacturer || '') + '" placeholder="Hyperline, Legrand, DKC..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
               '</div>' +
             '</div>' +
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
               '<div>' +
-                '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Дата отгрузки</label>' +
-                '<input type="date" id="m_item_shipment_date" value="' + sDateVal + '" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
-              '</div>' +
-              '<div>' +
-                '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Способ отгрузки / логистика</label>' +
-                '<input list="shipmentMethodsDL" id="m_item_shipment_method" value="' + escHtml(it.shipment_method || '') + '" placeholder="СДЭК, Деловые линии, Склад..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
-              '</div>' +
-            '</div>' +
-            '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px">' +
-              '<div>' +
-                '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Количество *</label>' +
-                '<input type="number" id="m_item_qty" step="any" min="0" value="' + (it.quantity || 1) + '" required style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
+                '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Плановое количество</label>' +
+                '<input type="number" id="m_item_qty" step="any" min="0" value="' + qtyVal + '" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
               '</div>' +
               '<div>' +
                 '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Единица изм.</label>' +
                 '<input type="text" id="m_item_unit" value="' + escHtml(it.unit || 'шт.') + '" list="unitsListDL" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
               '</div>' +
+            '</div>' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
+              '<div>' +
+                '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Источник</label>' +
+                '<select class="select" id="m_item_source">' +
+                  '<option value="">(Источник не выбран)</option>' +
+                  '<option value="warehouse"' + (curSource === 'warehouse' ? ' selected' : '') + '>Склад</option>' +
+                  '<option value="supplier"' + (curSource === 'supplier' ? ' selected' : '') + '>Поставщик</option>' +
+                '</select>' +
+              '</div>' +
               '<div>' +
                 '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Поставщик</label>' +
-                '<input list="suppliersListDL" id="m_item_supplier" value="' + escHtml(it.supplier || '') + '" placeholder="Инсистем, Склад..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
+                '<select class="select" id="m_item_supplier_contractor_id">' +
+                  suppOptions +
+                '</select>' +
+              '</div>' +
+            '</div>' +
+            '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
+              '<div>' +
+                '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Способ доставки</label>' +
+                '<input list="shipmentMethodsDL" id="m_item_shipment_method" value="' + escHtml(it.shipment_method || '') + '" placeholder="СДЭК, Деловые Линии, Самовывоз..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
+              '</div>' +
+              '<div>' +
+                '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Комментарий</label>' +
+                '<input type="text" id="m_item_comment" value="' + escHtml(it.comment || '') + '" placeholder="Примечание по комплектации..." style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
               '</div>' +
             '</div>' +
             '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">' +
@@ -4232,28 +5908,11 @@ function openEditItemModal(taskId, itemId) {
                 '<input type="number" id="m_item_price_cust" step="any" min="0" value="' + (it.price_customer || 0) + '" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
               '</div>' +
               '<div>' +
-                '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Ставка Подрядчику (₽)</label>' +
+                '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Себестоимость / Закупка (₽)</label>' +
                 '<input type="number" id="m_item_price_cont" step="any" min="0" value="' + (it.price_contractor || 0) + '" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
               '</div>' +
             '</div>' +
-            '<div style="margin-bottom:14px">' +
-              '<label style="display:block;font-size:.78rem;font-weight:700;margin-bottom:4px">Быстрый выбор склада / поставщика</label>' +
-              '<select onchange="if(this.value){ document.getElementById(\'m_item_supplier\').value = this.value; }" style="width:100%;padding:6px 10px;border:1.5px solid var(--border);border-radius:6px;font-size:.85rem">' +
-                '<option value="">-- Выбрать склад или типового поставщика --</option>' +
-                '<option value="🏬 Склад компании">🏬 Склад компании</option>' +
-                '<option value="🏬 Центральный склад">🏬 Центральный склад</option>' +
-                '<option value="🏬 Склад объекта">🏬 Склад объекта</option>' +
-                '<option value="🚚 ЭТМ">🚚 ЭТМ</option>' +
-                '<option value="🚚 Линдекс">🚚 Линдекс</option>' +
-                '<option value="🚚 Анлан">🚚 Анлан</option>' +
-                '<option value="🚚 Инсистем">🚚 Инсистем</option>' +
-                '<option value="🚚 Русский Свет">🚚 Русский Свет</option>' +
-                '<option value="🚚 ДНС / Ситилинк">🚚 ДНС / Ситилинк</option>' +
-                '<option value="🛒 Закупка в розницу">🛒 Закупка в розницу</option>' +
-                '<option value="📦 Давальческий материал Заказчика">📦 Давальческий материал Заказчика</option>' +
-              '</select>' +
-            '</div>' +
-            '<div style="display:flex;justify-content:flex-end;gap:8px">' +
+            '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">' +
               '<button type="button" class="btn btn-ghost" onclick="document.getElementById(\'' + modalId + '\').remove()">Отмена</button>' +
               '<button type="submit" class="btn btn-primary">✓ Сохранить изменения</button>' +
             '</div>' +
@@ -4612,8 +6271,8 @@ window.openFilePreviewModal = function(source, id, filePath, fileName) {
   modal.addEventListener('click', function(e){ if (e.target === modal) modal.remove(); });
 
   var query = '';
-  if (filePath) query = 'file_path=' + encodeURIComponent(filePath);
-  else if (source && id) query = 'source=' + encodeURIComponent(source) + '&id=' + encodeURIComponent(id);
+  if (source && id) query = 'source=' + encodeURIComponent(source) + '&id=' + encodeURIComponent(id);
+  else if (filePath) query = 'file_path=' + encodeURIComponent(filePath);
 
   api('/preview/attachment?' + query)
     .then(function(res) {
@@ -4716,7 +6375,8 @@ function handleAttachmentUpload(taskId, type, files) {
   var el = document.getElementById('attachmentsList');
   if (el) el.innerHTML = '<span class="t3" style="color:var(--orange-dark);font-weight:600">⏳ Загрузка файлов на сервер...</span>';
   uploadAttachments(taskId, type, files).then(function() {
-    showToast('✓ Файл успешно прикреплен к заявке', 'success');
+    var msg = files.length > 1 ? ('✓ Успешно прикреплено файлов: ' + files.length) : '✓ Файл успешно прикреплен к заявке';
+    showToast(msg, 'success');
     refreshAttachmentsList(taskId);
   }).catch(function(err) {
     showToast('Ошибка загрузки файла: ' + (err.message || err), 'error');
@@ -4738,7 +6398,6 @@ window.handleAttachmentDelete = handleAttachmentDelete;
 
 function refreshAttachmentsList(taskId) {
   var el = document.getElementById('attachmentsList');
-  if (!el) return;
   loadAttachments(taskId).then(function(list) {
     list = Array.isArray(list) ? list : [];
     var photoList = list.filter(function(a){ return a.type === 'photo_report' || a.type === 'scheme' || (a.mime_type && a.mime_type.startsWith('image/')); });
@@ -4746,9 +6405,13 @@ function refreshAttachmentsList(taskId) {
 
     var photoCount = photoList.length;
     if (!window._curTaskPhotos) window._curTaskPhotos = {};
+    if (!window._curTaskPhotoAttachments) window._curTaskPhotoAttachments = {};
     window._curTaskPhotos[taskId] = photoCount;
+    window._curTaskPhotoAttachments[taskId] = list.filter(function(a){ return a.type === 'photo_report'; });
     window._curPhotoReportsCount = photoCount;
     if (window.renderSmrChecklist) window.renderSmrChecklist(taskId);
+
+    if (!el) return;
 
     if (!list.length) {
       el.innerHTML = '<span class="t3">Пока ничего не загружено</span>';
@@ -4822,7 +6485,7 @@ window.refreshAttachmentsList = refreshAttachmentsList;
 
 function refreshPortsList(taskId) {
   var el = document.getElementById('portsList');
-  if (!el) return;
+  if (!el) return Promise.resolve();
 
   var t = (S.tasks || []).find(function(x) { return String(x.id) === String(taskId); }) || {};
   var planPorts = Number(t.inOrder || t.ports || 0);
@@ -4836,27 +6499,51 @@ function refreshPortsList(taskId) {
     window._curPortsCount = 0;
   }
 
-  api('/tasks/' + taskId + '/ports').then(function(rows) {
-    var pCount = Array.isArray(rows) ? rows.length : 0;
+  return api('/tasks/' + encodeURIComponent(taskId) + '/ports').then(function(rows) {
+    var allRows = Array.isArray(rows) ? rows : [];
+    var pCount = allRows.length;
     if (!window._curTaskPorts) window._curTaskPorts = {};
     window._curTaskPorts[taskId] = pCount;
     window._curPortsCount = pCount;
+
+    var isWorkerRole = typeof S !== 'undefined' && S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
+    var rootTaskId = t.parentTaskId || t.parent_task_id || taskId;
+    var splitParts = (typeof S !== 'undefined' && Array.isArray(S.tasks)) ? S.tasks.filter(function(x) {
+      return String(x.parentTaskId || x.parent_task_id || x.id) === String(rootTaskId);
+    }) : [];
+    var isSplitObj = splitParts.length > 1 || allRows.some(function(r) {
+      return r.source_task_id && String(r.source_task_id) !== String(taskId);
+    });
+
+    if (!window._kjContrFilter) window._kjContrFilter = {};
+    var activeFilterVal = (!isWorkerRole && window._kjContrFilter[taskId]) ? window._kjContrFilter[taskId] : '';
+    var filteredRows = activeFilterVal
+      ? allRows.filter(function(r) { return String(r.source_task_id || r.task_id || '') === String(activeFilterVal); })
+      : allRows;
 
     var totalLen = 0;
     var passCount = 0;
     var failCount = 0;
     var measuredCount = 0;
+    var mountedCount = 0;
 
-    (rows || []).forEach(function(r) {
+    allRows.forEach(function(r) {
       var l = Number(r.cable_length) || 0;
       if (l > 0) {
         totalLen += l;
         measuredCount++;
       }
+      if (r.notes && r.notes.includes('confirmed')) mountedCount++;
       var st = String(r.testing_status || '').toLowerCase();
       if (st === 'pass' || st === 'ok' || st === 'годен' || st === '+') passCount++;
       else if (st === 'fail' || st === 'ошибка' || st === 'брак' || st === '-') failCount++;
     });
+
+    factPorts = mountedCount;
+    if (!window._curTaskMountedPorts) window._curTaskMountedPorts = {};
+    window._curTaskMountedPorts[taskId] = mountedCount;
+    var factInput = document.getElementById('cardSmrFact');
+    if (factInput) factInput.value = mountedCount;
 
     var unmeasuredCount = pCount - measuredCount;
     if (!window._curTaskTotalCableLen) window._curTaskTotalCableLen = {};
@@ -4873,20 +6560,54 @@ function refreshPortsList(taskId) {
     // Сводная шапка КЖ
     var avgLenStr = measuredCount > 0 ? (totalLen / measuredCount).toFixed(1) + ' м' : '—';
     var planProgressStr = planPorts > 0 ? (Math.round((pCount / planPorts) * 100) + '% от плана') : (pCount + ' линий');
-    var isFullSync = (factPorts !== null && factPorts === pCount && pCount > 0);
 
-    var summaryHeaderHtml = '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));gap:8px;margin-bottom:12px">' +
+    var sharedToolbarHtml = '';
+    if (isSplitObj) {
+      var filterSelectHtml = '';
+      if (!isWorkerRole) {
+        var uniqSources = [];
+        var seenSrc = {};
+        allRows.forEach(function(r) {
+          var sid = String(r.source_task_id || r.task_id || '');
+          if (sid && !seenSrc[sid]) {
+            seenSrc[sid] = true;
+            uniqSources.push({ id: sid, label: (r.contractor_name ? (r.contractor_name + ' (' + sid + ')') : sid) });
+          }
+        });
+        splitParts.forEach(function(sp) {
+          var sid = String(sp.id);
+          if (!seenSrc[sid]) {
+            seenSrc[sid] = true;
+            uniqSources.push({ id: sid, label: (sp.contractor ? (sp.contractor + ' (' + sid + ')') : sid) });
+          }
+        });
+        filterSelectHtml = '<label style="display:inline-flex;align-items:center;gap:6px;margin:0">' +
+          '<span>Исполнитель в КЖ:</span>' +
+          '<select class="select" id="kjContractorFilter">' +
+            '<option value="">Все исполнители (' + allRows.length + ')</option>' +
+            uniqSources.map(function(src) {
+              return '<option value="' + escHtml(src.id) + '"' + (String(activeFilterVal) === src.id ? ' selected' : '') + '>' + escHtml(src.label) + '</option>';
+            }).join('') +
+          '</select>' +
+        '</label>';
+      }
+      sharedToolbarHtml = '<div class="kj-toolbar-split">' +
+        '<span>🔗 <b>Общий Кабельный журнал объекта ' + escHtml(rootTaskId) + '</b>' + (isWorkerRole ? ' (чужие строки доступны только для просмотра)' : '') + '</span>' +
+        filterSelectHtml +
+      '</div>';
+    }
+
+    var summaryHeaderHtml = sharedToolbarHtml +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));gap:8px;margin-bottom:12px">' +
       '<div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px 10px">' +
         '<div style="font-size:.68rem;color:var(--text-3);text-transform:uppercase;font-weight:700">По плану / РД</div>' +
         '<div style="font-size:1.15rem;font-weight:700;color:var(--text)">' + (planPorts ? (planPorts + ' шт.') : '—') + '</div>' +
-        '<div style="font-size:.72rem;color:var(--text-3);margin-top:2px">Факт в заявке: <b>' + (factPorts !== null ? (factPorts + ' шт.') : '0 шт.') + '</b></div>' +
+        '<div style="font-size:.72rem;color:var(--text-3);margin-top:2px">Смонтировано (Монт.✓): <b id="portsMountedFactCount">' + factPorts + ' шт.</b></div>' +
       '</div>' +
       '<div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px 10px">' +
         '<div style="font-size:.68rem;color:var(--text-3);text-transform:uppercase;font-weight:700">Внесено в КЖ</div>' +
         '<div style="font-size:1.15rem;font-weight:700;color:var(--text)" id="portsTotalCount">' + pCount + ' шт.</div>' +
-        '<div style="font-size:.72rem;color:' + (isFullSync ? 'var(--green)' : 'var(--text-3)') + ';margin-top:2px">' +
-          (isFullSync ? '✓ Синхронизировано с фактом' : planProgressStr) +
-        '</div>' +
+        '<div style="font-size:.72rem;color:var(--text-3);margin-top:2px">' + planProgressStr + '</div>' +
       '</div>' +
       '<div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px 10px">' +
         '<div style="font-size:.68rem;color:var(--text-3);text-transform:uppercase;font-weight:700">Проложено кабеля</div>' +
@@ -4903,11 +6624,11 @@ function refreshPortsList(taskId) {
       '</div>' +
     '</div>';
 
-    if (!Array.isArray(rows) || !rows.length) {
+    if (!filteredRows.length) {
       el.innerHTML = summaryHeaderHtml +
         '<div style="padding:24px 16px;text-align:center;border:1.5px dashed var(--border);border-radius:6px;background:var(--bg)">' +
           '<div style="font-size:1.6rem;margin-bottom:6px">📊</div>' +
-          '<div style="font-weight:700;font-size:.9rem;color:var(--text)">Кабельный журнал пока пуст</div>' +
+          '<div style="font-weight:700;font-size:.9rem;color:var(--text)">' + (allRows.length ? 'По выбранному исполнителю строк нет' : 'Кабельный журнал пока пуст') + '</div>' +
           '<div style="font-size:.78rem;color:var(--text-3);margin-top:4px;max-width:440px;margin-left:auto;margin-right:auto">' +
             'Воспользуйтесь «⚡ Мастером генерации КЖ» для автоматического создания шкафов и патч-панелей, загрузите готовую таблицу Excel или добавляйте линии вручную.' +
           '</div>' +
@@ -4920,81 +6641,177 @@ function refreshPortsList(taskId) {
             '<button type="button" class="btn btn-sm btn-ghost" onclick="addPortRow(\'' + taskId + '\')">+ Добавить строку</button>' +
           '</div>' +
         '</div>';
+      var emptyFltEl = document.getElementById('kjContractorFilter');
+      if (emptyFltEl) {
+        emptyFltEl.addEventListener('change', function() {
+          window._kjContrFilter[taskId] = this.value;
+          refreshPortsList(taskId);
+        });
+      }
       return;
     }
 
-    var rowsHtml = rows.map(function(r, idx) {
+    var rowsHtml = filteredRows.map(function(r, idx) {
       var st = String(r.testing_status || '').toLowerCase();
-      var isPass = (st === 'pass' || st === 'ok' || st === 'годен' || st === '+');
-      var isFail = (st === 'fail' || st === 'ошибка' || st === 'брак' || st === '-');
+      var isReserve = (st === 'reserve') || (r.marking && r.marking.toUpperCase().includes('РЕЗЕРВ'));
+      var isPass = (st === 'pass' || st === 'ok' || st === 'годен' || st === '+') && !isReserve;
+      var isFail = (st === 'fail' || st === 'ошибка' || st === 'брак' || st === '-') && !isReserve;
       var cLenVal = (r.cable_length != null && r.cable_length !== '') ? r.cable_length : '';
+      var isConfirmed = (r.notes && r.notes.includes('confirmed'));
+      var canEditRow = (r.can_edit !== false);
+      var rowDisabledAttr = canEditRow ? '' : 'disabled ';
+      var contrLabel = r.contractor_name || (r.source_task_id ? r.source_task_id : '—');
 
-      return '<tr style="border-bottom:1px solid var(--border);font-size:.78rem" data-port-id="' + r.id + '">' +
+      var testSelectHtml = '';
+      if (isReserve) {
+        testSelectHtml = '<span class="badge b-gray" style="font-size:.7rem;padding:2px 6px">⚪ Резерв</span>';
+      } else {
+        testSelectHtml = '<select class="input input-sm port-status-select" ' + rowDisabledAttr + 'style="width:100%;padding:2px 3px;font-size:.73rem;font-weight:600;color:' + (isPass ? 'var(--green)' : (isFail ? 'var(--red)' : 'var(--text-3)')) + '" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'testingStatus\',this.value); this.style.color = (this.value===\'pass\'?\'var(--green)\':(this.value===\'fail\'?\'var(--red)\':\'var(--text-3)\'))">' +
+          '<option value="untested"' + (!isPass && !isFail ? ' selected' : '') + ' style="color:var(--text-3)">○ Не измер.</option>' +
+          '<option value="pass"' + (isPass ? ' selected' : '') + ' style="color:var(--green)">✓ PASS</option>' +
+          '<option value="fail"' + (isFail ? ' selected' : '') + ' style="color:var(--red)">✗ FAIL</option>' +
+          '<option value="reserve"' + (isReserve ? ' selected' : '') + ' style="color:var(--text-3)">⚪ Резерв</option>' +
+        '</select>';
+      }
+
+      var confirmCheckbox = '<label style="display:flex;align-items:center;justify-content:center;cursor:' + (canEditRow ? 'pointer' : 'not-allowed') + '" title="Подтверждение фактической длины монтажником">' +
+        '<input type="checkbox" class="port-mounted-checkbox" ' + rowDisabledAttr + (isConfirmed ? 'checked ' : '') + 'onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'notes\',this.checked?\'confirmed\':\'\')">' +
+      '</label>';
+
+      return '<tr class="' + (canEditRow ? '' : 'kj-row-readonly') + '" style="border-bottom:1px solid var(--border);font-size:.78rem;' + (isReserve ? 'background:#f8fafc;opacity:.85' : '') + '" data-port-id="' + r.id + '"' + (!canEditRow ? ' title="Строка другого исполнителя (только просмотр)"' : '') + '>' +
         '<td style="padding:3px 4px;text-align:center;color:var(--text-3);font-size:.72rem">' + (idx + 1) + '</td>' +
+        '<td style="padding:3px 4px"><span class="kj-contr-badge" title="' + escHtml(contrLabel + (r.source_task_id ? (' · ' + r.source_task_id) : '')) + '">' + escHtml(contrLabel) + '</span></td>' +
+        '<!-- ШКАФ (слева) -->' +
         '<td style="padding:3px 4px">' +
-          '<input type="text" class="input input-sm" style="width:100%;padding:2px 4px;font-size:.76rem" value="' + (r.building || '').replace(/"/g, '&quot;') + '" placeholder="Корпус" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'building\',this.value)">' +
-        '</td>' +
-        '<td style="padding:3px 4px">' +
-          '<input type="text" class="input input-sm" style="width:100%;padding:2px 4px;font-size:.76rem;text-align:center" value="' + (r.floor || '').replace(/"/g, '&quot;') + '" placeholder="1" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'floor\',this.value)">' +
-        '</td>' +
-        '<td style="padding:3px 4px">' +
-          '<input type="text" class="input input-sm" style="width:100%;padding:2px 4px;font-size:.76rem" value="' + (r.cabinet || '').replace(/"/g, '&quot;') + '" placeholder="ТКШ-1" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'cabinet\',this.value)">' +
-        '</td>' +
-        '<td style="padding:3px 4px">' +
-          '<input type="text" class="input input-sm" style="width:100%;padding:2px 4px;font-size:.76rem;text-align:center" value="' + (r.patch_panel || '').replace(/"/g, '&quot;') + '" placeholder="ПП-1" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'patchPanel\',this.value)">' +
-        '</td>' +
-        '<td style="padding:3px 4px">' +
-          '<input type="text" class="input input-sm" style="width:100%;padding:2px 4px;font-size:.76rem;text-align:center;font-weight:600" value="' + (r.port_number || '').replace(/"/g, '&quot;') + '" placeholder="1" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'portNumber\',this.value)">' +
-        '</td>' +
-        '<td style="padding:3px 4px">' +
-          '<input type="text" class="input input-sm" style="width:100%;padding:2px 4px;font-size:.76rem;font-weight:700;color:var(--text)" value="' + (r.marking || '').replace(/"/g, '&quot;') + '" placeholder="1.01" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'marking\',this.value)">' +
-        '</td>' +
-        '<td style="padding:3px 4px">' +
-          '<input type="text" class="input input-sm" style="width:100%;padding:2px 4px;font-size:.76rem" value="' + (r.room || '').replace(/"/g, '&quot;') + '" placeholder="Каб. 101" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'room\',this.value)">' +
-        '</td>' +
-        '<td style="padding:3px 4px">' +
-          '<input type="text" class="input input-sm" style="width:100%;padding:2px 4px;font-size:.76rem" value="' + (r.outlet_marking || '').replace(/"/g, '&quot;') + '" placeholder="РМ-1" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'outletMarking\',this.value)">' +
-        '</td>' +
-        '<td style="padding:3px 4px">' +
-          '<input type="text" class="input input-sm" style="width:100%;padding:2px 4px;font-size:.76rem" value="' + (r.cable_mark || '').replace(/"/g, '&quot;') + '" placeholder="UTP Cat.5e" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'cableMark\',this.value)">' +
-        '</td>' +
-        '<td style="padding:3px 4px">' +
-          '<input type="text" class="input input-sm port-len-input" data-field="cableLength" style="width:100%;padding:2px 4px;font-size:.76rem;text-align:right;font-weight:600" value="' + cLenVal + '" placeholder="0" oninput="_updatePortsTotalsUI(\'' + taskId + '\')" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'cableLength\',this.value)">' +
-        '</td>' +
-        '<td style="padding:3px 4px">' +
-          '<select class="input input-sm port-status-select" style="width:100%;padding:2px 3px;font-size:.73rem;font-weight:600;color:' + (isPass ? 'var(--green)' : (isFail ? 'var(--red)' : 'var(--text-3)')) + '" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'testingStatus\',this.value); this.style.color = (this.value===\'pass\'?\'var(--green)\':(this.value===\'fail\'?\'var(--red)\':\'var(--text-3)\'))">' +
-            '<option value="pass"' + (isPass ? ' selected' : '') + ' style="color:var(--green)">✓ PASS</option>' +
-            '<option value="fail"' + (isFail ? ' selected' : '') + ' style="color:var(--red)">✗ FAIL</option>' +
-            '<option value="untested"' + (!isPass && !isFail ? ' selected' : '') + ' style="color:var(--text-3)">○ Не измер.</option>' +
-          '</select>' +
+          '<input type="text" class="input input-sm" ' + rowDisabledAttr + 'style="width:100%;padding:2px 4px;font-size:.76rem" value="' + (r.cabinet || '').replace(/"/g, '&quot;') + '" placeholder="ТКШ-1" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'cabinet\',this.value)">' +
         '</td>' +
         '<td style="padding:3px 4px;text-align:center">' +
-          '<button type="button" class="btn btn-sm btn-ghost" style="padding:2px 5px;color:var(--red);opacity:.7;font-size:.74rem" title="Удалить строку" onclick="deletePortRow(' + r.id + ',\'' + taskId + '\')">✖</button>' +
+          '<input type="text" class="input input-sm" ' + rowDisabledAttr + 'style="width:100%;padding:2px 4px;font-size:.76rem;text-align:center" value="' + (r.unit || '').replace(/"/g, '&quot;') + '" placeholder="24U" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'unit\',this.value)">' +
+        '</td>' +
+        '<td style="padding:3px 4px">' +
+          '<input type="text" class="input input-sm" ' + rowDisabledAttr + 'style="width:100%;padding:2px 4px;font-size:.76rem;text-align:center" value="' + (r.patch_panel || '').replace(/"/g, '&quot;') + '" placeholder="ПП-1" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'patchPanel\',this.value)">' +
+        '</td>' +
+        '<td style="padding:3px 4px">' +
+          '<input type="text" class="input input-sm" ' + rowDisabledAttr + 'style="width:100%;padding:2px 4px;font-size:.76rem;text-align:center;font-weight:600" value="' + (r.port_number || '').replace(/"/g, '&quot;') + '" placeholder="1" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'portNumber\',this.value)">' +
+        '</td>' +
+        '<!-- ТРАССА (центр) -->' +
+        '<td style="padding:3px 4px">' +
+          '<input type="text" class="input input-sm" ' + rowDisabledAttr + 'style="width:100%;padding:2px 4px;font-size:.76rem;font-weight:700;color:' + (isReserve ? 'var(--text-3)' : 'var(--blue)') + '" value="' + (r.marking || '').replace(/"/g, '&quot;') + '" placeholder="2.1К" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'marking\',this.value)">' +
+        '</td>' +
+        '<td style="padding:3px 4px">' +
+          '<input type="text" class="input input-sm" ' + rowDisabledAttr + 'style="width:100%;padding:2px 4px;font-size:.76rem" value="' + (r.cable_mark || '').replace(/"/g, '&quot;') + '" placeholder="UTP Cat.5e" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'cableMark\',this.value)">' +
+        '</td>' +
+        '<td style="padding:3px 4px">' +
+          '<input type="text" class="input input-sm port-len-input" ' + rowDisabledAttr + 'data-field="cableLength" style="width:100%;padding:2px 4px;font-size:.76rem;text-align:right;font-weight:600" value="' + cLenVal + '" placeholder="0" oninput="_updatePortsTotalsUI(\'' + taskId + '\')" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'cableLength\',this.value)">' +
+        '</td>' +
+        '<td style="padding:3px 4px;text-align:center">' + confirmCheckbox + '</td>' +
+        '<td style="padding:3px 4px">' + testSelectHtml + '</td>' +
+        '<!-- РАБОЧЕЕ МЕСТО (справа) -->' +
+        '<td style="padding:3px 4px">' +
+          '<input type="text" class="input input-sm" ' + rowDisabledAttr + 'style="width:100%;padding:2px 4px;font-size:.76rem;text-align:center" value="' + (r.floor || '').replace(/"/g, '&quot;') + '" placeholder="2" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'floor\',this.value)">' +
+        '</td>' +
+        '<td style="padding:3px 4px">' +
+          '<input type="text" class="input input-sm" ' + rowDisabledAttr + 'style="width:100%;padding:2px 4px;font-size:.76rem" value="' + (r.room || '').replace(/"/g, '&quot;') + '" placeholder="Рабочее место" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'room\',this.value)">' +
+        '</td>' +
+        '<td style="padding:3px 4px">' +
+          '<input type="text" class="input input-sm" ' + rowDisabledAttr + 'style="width:100%;padding:2px 4px;font-size:.76rem;font-weight:600" value="' + (r.outlet_marking || r.marking || '').replace(/"/g, '&quot;') + '" placeholder="2.1К" onchange="savePortField(' + r.id + ',\'' + taskId + '\',\'outletMarking\',this.value)">' +
+        '</td>' +
+        '<td style="padding:3px 4px;text-align:center">' +
+          (canEditRow
+            ? '<button type="button" class="btn btn-sm btn-ghost" style="padding:2px 5px;color:var(--red);opacity:.7;font-size:.74rem" title="Удалить строку" onclick="deletePortRow(' + r.id + ',\'' + taskId + '\')">✖</button>'
+            : '<span class="t3" title="Строка другого исполнителя (только просмотр)">🔒</span>') +
         '</td>' +
       '</tr>';
     }).join('');
 
     el.innerHTML = summaryHeaderHtml +
       '<div style="overflow-x:auto;border:1.5px solid var(--border);border-radius:6px;margin-bottom:10px;background:var(--card)">' +
-        '<table style="width:100%;border-collapse:collapse;text-align:left;font-size:.78rem;min-width:920px">' +
+        '<table style="width:100%;border-collapse:collapse;text-align:left;font-size:.78rem;min-width:1120px">' +
           '<thead><tr style="background:var(--bg);font-size:.72rem;color:var(--text-3);border-bottom:1.5px solid var(--border)">' +
-            '<th style="padding:6px 4px;width:28px;text-align:center">№</th>' +
-            '<th style="padding:6px 4px;width:85px">Корпус</th>' +
-            '<th style="padding:6px 4px;width:50px;text-align:center">Этаж</th>' +
-            '<th style="padding:6px 4px;width:75px">Шкаф</th>' +
+            '<th style="padding:6px 4px;width:26px;text-align:center">№</th>' +
+            '<th style="padding:6px 4px;width:130px">Исполнитель</th>' +
+            '<th style="padding:6px 4px;width:85px">Шкаф</th>' +
+            '<th style="padding:6px 4px;width:45px;text-align:center">Юнит</th>' +
             '<th style="padding:6px 4px;width:60px;text-align:center">ПП №</th>' +
-            '<th style="padding:6px 4px;width:60px;text-align:center">Порт ПП</th>' +
-            '<th style="padding:6px 4px;width:85px">Маркировка</th>' +
-            '<th style="padding:6px 4px;min-width:100px">Кабинет / РМ</th>' +
-            '<th style="padding:6px 4px;width:80px">Розетка</th>' +
-            '<th style="padding:6px 4px;width:105px">Кабель</th>' +
-            '<th style="padding:6px 4px;width:70px;text-align:right">Длина, м</th>' +
-            '<th style="padding:6px 4px;width:95px">Тест</th>' +
-            '<th style="padding:6px 4px;width:30px;text-align:center"></th>' +
+            '<th style="padding:6px 4px;width:55px;text-align:center">Порт ПП</th>' +
+            '<th style="padding:6px 4px;width:80px">Маркировка</th>' +
+            '<th style="padding:6px 4px;width:125px">Марка кабеля</th>' +
+            '<th style="padding:6px 4px;width:70px;text-align:right">Длина (м)</th>' +
+            '<th style="padding:6px 4px;width:50px;text-align:center" title="Подтверждение длины монтажником">Монт.✓</th>' +
+            '<th style="padding:6px 4px;width:95px">Тест Fluke</th>' +
+            '<th style="padding:6px 4px;width:50px;text-align:center">Этаж</th>' +
+            '<th style="padding:6px 4px;min-width:110px">Помещение / РМ</th>' +
+            '<th style="padding:6px 4px;width:80px">Розетка РМ</th>' +
+            '<th style="padding:6px 4px;width:28px;text-align:center"></th>' +
           '</tr></thead>' +
           '<tbody id="portsTableBody">' + rowsHtml + '</tbody>' +
         '</table>' +
       '</div>';
+
+    var fltEl = document.getElementById('kjContractorFilter');
+    if (fltEl) {
+      fltEl.addEventListener('change', function() {
+        window._kjContrFilter[taskId] = this.value;
+        refreshPortsList(taskId);
+      });
+    }
+
+    var portsBody = document.getElementById('portsTableBody');
+    if (portsBody) {
+      portsBody.addEventListener('keydown', async function(event) {
+        if (event.key !== 'Enter' && event.key !== 'Tab') return;
+        var target = event.target;
+        if (!target || !target.matches('input, select, textarea') || target.disabled || target.readOnly) return;
+        var fields = Array.prototype.slice.call(portsBody.querySelectorAll('input, select, textarea')).filter(function(field) {
+          return !field.disabled && !field.readOnly && field.type !== 'hidden';
+        });
+        var currentIndex = fields.indexOf(target);
+        if (currentIndex < 0) return;
+
+        var nextField = null;
+        if (event.key === 'Enter') {
+          var row = target.closest('tr');
+          var columnIndex = target.closest('td') ? target.closest('td').cellIndex : -1;
+          var nextRow = row && row.nextElementSibling;
+          if (nextRow && columnIndex >= 0) {
+            nextField = nextRow.children[columnIndex] ? nextRow.children[columnIndex].querySelector('input, select, textarea') : null;
+          } else if (!nextRow && columnIndex >= 0) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (typeof target.onchange === 'function') target.onchange();
+            if (await confirmAction('Добавить новую строку?')) {
+              addPortRow(taskId).then(function() {
+                var newBody = document.getElementById('portsTableBody');
+                if (newBody) {
+                  var newRows = newBody.querySelectorAll('tr');
+                  var lastR = newRows[newRows.length - 1];
+                  if (lastR && lastR.children[columnIndex]) {
+                    var nf = lastR.children[columnIndex].querySelector('input, select, textarea');
+                    if (nf && !nf.disabled && !nf.readOnly) {
+                      nf.focus();
+                      if (typeof nf.select === 'function' && nf.type !== 'checkbox') nf.select();
+                    }
+                  }
+                }
+              });
+            } else {
+              target.focus();
+            }
+            return;
+          }
+        } else {
+          nextField = fields[currentIndex + (event.shiftKey ? -1 : 1)] || null;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+        target.blur();
+        if (nextField && !nextField.disabled && !nextField.readOnly) {
+          nextField.focus();
+          if (typeof nextField.select === 'function' && nextField.type !== 'checkbox') nextField.select();
+        }
+      });
+    }
   }).catch(function(err) {
     console.error('Ошибка загрузки портов КЖ:', err);
     if (!window._curTaskPorts) window._curTaskPorts = {};
@@ -5030,7 +6847,8 @@ function savePortField(rowId, taskId, field, value) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data)
   }).then(function() {
-    _updatePortsTotalsUI(taskId);
+    var mountedCount = _updatePortsTotalsUI(taskId);
+    if (field === 'notes') updateField(taskId, 'fact', mountedCount);
   }).catch(function(err) {
     console.error('Ошибка сохранения ячейки порта:', err);
   });
@@ -5043,6 +6861,7 @@ function _updatePortsTotalsUI(taskId) {
   var passCount = 0;
   var failCount = 0;
   var measuredCount = 0;
+  var mountedCount = 0;
 
   rows.forEach(function(r) {
     var lenInp = r.querySelector('.port-len-input');
@@ -5053,6 +6872,7 @@ function _updatePortsTotalsUI(taskId) {
         measuredCount++;
       }
     }
+    if (r.querySelector('.port-mounted-checkbox:checked')) mountedCount++;
     var sel = r.querySelector('.port-status-select');
     if (sel) {
       if (sel.value === 'pass') passCount++;
@@ -5063,6 +6883,12 @@ function _updatePortsTotalsUI(taskId) {
   if (!window._curTaskPorts) window._curTaskPorts = {};
   window._curTaskPorts[taskId] = pCount;
   window._curPortsCount = pCount;
+  if (!window._curTaskMountedPorts) window._curTaskMountedPorts = {};
+  window._curTaskMountedPorts[taskId] = mountedCount;
+  var factInput = document.getElementById('cardSmrFact');
+  if (factInput) factInput.value = mountedCount;
+  var mountedFactEl = document.getElementById('portsMountedFactCount');
+  if (mountedFactEl) mountedFactEl.textContent = mountedCount + ' шт.';
 
   if (!window._curTaskTotalCableLen) window._curTaskTotalCableLen = {};
   window._curTaskTotalCableLen[taskId] = totalLen;
@@ -5086,6 +6912,7 @@ function _updatePortsTotalsUI(taskId) {
   }
 
   if (window.renderSmrChecklist) window.renderSmrChecklist(taskId);
+  return mountedCount;
 }
 
 function addPortRow(taskId) {
@@ -5123,7 +6950,7 @@ function addPortRow(taskId) {
 
   var nextMark = defaultFloor + '.' + (nextNum < 10 ? '0' + nextNum : nextNum);
 
-  api('/tasks/' + taskId + '/ports', {
+  return api('/tasks/' + taskId + '/ports', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -5142,7 +6969,7 @@ function addPortRow(taskId) {
       testingStatus: 'untested'
     })
   }).then(function() {
-    refreshPortsList(taskId);
+    return refreshPortsList(taskId);
   });
 }
 
@@ -5268,22 +7095,8 @@ function uploadCableJournalExcel(file, taskId) {
       }
 
       if (!parsedPorts.length) {
-        var errHtml = '<div style="font-size:.85rem;line-height:1.5">' +
-          '<p style="color:var(--red);font-weight:700">❌ Не удалось распознать структуру кабельного журнала в Excel-файле.</p>' +
-          '<p>Таблица должна содержать обязательные столбцы для корректного импорта:</p>' +
-          '<ul style="margin:8px 0 12px 18px;color:var(--text-2)">' +
-            '<li><b>ПП порт / Номер розетки</b> (например, <i>1, 2, 3</i>)</li>' +
-            '<li><b>Маркировка</b> (например, <i>1.01, 1.02</i> или <i>6.1</i>)</li>' +
-            '<li><b>ПП № / Панель</b> (например, <i>1, 2</i> или <i>ПП-1</i>)</li>' +
-            '<li><b>Длина трассы, м</b> (например, <i>30.7</i>)</li>' +
-          '</ul>' +
-          '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">' +
-            '<button class="btn btn-sm btn-primary" onclick="window.downloadCableJournalTemplate()">📥 Скачать типовой шаблон (.xlsx)</button>' +
-            '<button class="btn btn-sm btn-ghost" onclick="closeModal()">Закрыть</button>' +
-          '</div>' +
-        '</div>';
-        if (typeof openModal === 'function') {
-          openModal('Неверный формат файла КЖ', errHtml);
+        if (typeof showToast === 'function') {
+          showToast('Не удалось распознать строки кабельного журнала в файле. Скачайте типовой шаблон по кнопке «Шаблон Excel» в шапке КЖ.', 'error');
         } else {
           alert('Не удалось распознать строки кабельного журнала в файле. Скачайте типовой шаблон по кнопке «Шаблон Excel» в шапке КЖ.');
         }
@@ -5467,10 +7280,10 @@ function saveCard(silent) {
   delete data._tmcTaskId;
 
   var hasFieldDraft = Object.keys(data).length > 0;
-  if (!hasFieldDraft && !isSmrDirty && !isTmcDirty) { 
-    S.cardConfirmOpen = false; 
-    if (!silent) renderApp(); 
-    return Promise.resolve(); 
+  if (!hasFieldDraft && !isSmrDirty && !isTmcDirty) {
+    S.cardConfirmOpen = false;
+    if (!silent) renderApp();
+    return Promise.resolve();
   }
 
   var now = new Date().toLocaleString('ru');
@@ -5497,8 +7310,9 @@ function saveCard(silent) {
     var taxCfg = window._getTaskSmrTaxConfig ? window._getTaskSmrTaxConfig(taskId) : { mode: 'usn', included: true };
     var taxCalc = window._calculateSmrTaxes ? window._calculateSmrTaxes(totalBase, taxCfg.mode, taxCfg.included, taskId) : { totalWithTax: totalBase, taxTitle: 'Без налога' };
 
+    var orderTotalAmount = (typeof window._getSubOrderTotalAmount === 'function') ? window._getSubOrderTotalAmount(taskId) : taxCalc.totalWithTax;
     var oldAgreedStr = t.price_agreed ? fmtMoney(t.price_agreed) : '—';
-    var newAgreedStr = fmtMoney(taxCalc.totalWithTax) + ' (позиций: ' + spec.length + ', режим: ' + taxCalc.taxTitle + (taxCalc.isRounded ? ', округлено до целых рублей' : '') + ')';
+    var newAgreedStr = fmtMoney(orderTotalAmount) + ' (позиций: ' + spec.length + ', режим: ' + taxCalc.taxTitle + (taxCalc.isRounded ? ', округлено до целых рублей' : '') + ')';
     hist.push({
       date: now,
       author: author,
@@ -5506,7 +7320,7 @@ function saveCard(silent) {
       old: oldAgreedStr,
       new: newAgreedStr
     });
-    data.price_agreed = taxCalc.totalWithTax;
+    data.price_agreed = orderTotalAmount;
   }
 
   data.history = hist;
@@ -5566,19 +7380,25 @@ function saveCard(silent) {
       }
       if (!silent) {
         renderApp();
+        if (typeof window.hydrateCardAsyncBlocks === 'function') {
+          window.hydrateCardAsyncBlocks(t.id);
+        }
         if (typeof showToast === 'function') showToast('✓ Все изменения успешно сохранены в базу данных', 'success');
       }
       if (S.cardTab === 'history' && window.refreshCardHistory) {
         window.refreshCardHistory(t.id);
       }
+      if (typeof window.loadTaskProvenance === 'function') {
+        window.loadTaskProvenance(t.id, true);
+      }
     })
-    .catch(function(e){ 
+    .catch(function(e){
       console.error('Ошибка сохранения карточки:', e);
       if (saveInd) {
         saveInd.textContent = '⚠️ Ошибка сохранения';
         saveInd.style.color = '#dc2626';
       }
-      if (!silent) alert('Ошибка сохранения: ' + e.message); 
+      if (!silent) alert('Ошибка сохранения: ' + e.message);
     });
 }
 window.saveCard = saveCard;
@@ -5633,16 +7453,16 @@ window.deleteTaskPrompt = deleteTaskPrompt;
 
 function openAccessLetterModal(taskId) {
   var t = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); }) || { id: taskId };
-  
+
   var p = S.specialists ? Promise.resolve(S.specialists) : api('/specialists').then(function(specs){ S.specialists = specs; return specs; });
-  
+
   p.then(function(specialists) {
     var existing = document.getElementById('_access_letter_modal');
     if (existing) existing.remove();
 
     var defaultContractor = t.contractor || 'ООО "К10"';
     var defaultResponsible = '8(923) 102-40-42, ПМ – Чайка Алексей Николаевич';
-    
+
     var parts = [];
     if (t.customer) parts.push('Заказчик: ' + t.customer);
     if (t.address) parts.push(t.address);
@@ -5657,7 +7477,7 @@ function openAccessLetterModal(taskId) {
     var modal = document.createElement('div');
     modal.id = '_access_letter_modal';
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:1rem;backdrop-filter:blur(2px)';
-    
+
     modal.innerHTML = `
       <div style="background:#fff;border-radius:14px;padding:1.5rem;width:100%;max-width:640px;box-shadow:0 12px 48px rgba(0,0,0,.25);max-height:92vh;display:flex;flex-direction:column">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem">
@@ -5904,8 +7724,8 @@ function uploadChecklistPdf(file, optTaskId) {
   formData.append('file', file);
   if (optTaskId) formData.append('task_id', optTaskId);
 
-  var cardCont = document.getElementById('cardMaterialsContainer');
-  if (cardCont) cardCont.innerHTML = '<div style="color:var(--blue);font-weight:600">⏳ Идет распознавание чек-листа Заказчика…</div>';
+  var checklistCont = document.getElementById('cardChecklistDocsBlock');
+  if (checklistCont) checklistCont.innerHTML = '<div class="card p" style="color:var(--blue);font-weight:600">⏳ Идет распознавание чек-листа Заказчика…</div>';
 
   fetch('/api/checklists/upload', {
     method: 'POST',
@@ -5925,14 +7745,56 @@ function uploadChecklistPdf(file, optTaskId) {
   })
   .catch(function(err) {
     alert('❌ Ошибка загрузки чек-листа: ' + err.message);
-    if (optTaskId) loadCardMaterials(optTaskId);
+    if (optTaskId && typeof loadCardChecklistForDocs === 'function') loadCardChecklistForDocs(optTaskId);
   });
 }
+
+window.openNewSupplierForMaterial = function(taskId, rowKey) {
+  var rows = {};
+  document.querySelectorAll('#cardMaterialsContainer [id^="fact_mat_"]').forEach(function(input) {
+    var key = input.id.replace('fact_mat_', '');
+    var price = document.getElementById('price_mat_' + key);
+    var supplier = document.getElementById('supp_mat_' + key);
+    rows[key] = {
+      fact: input.value,
+      price: price ? price.value : '',
+      supplier: supplier ? supplier.value : ''
+    };
+  });
+  window._supplierReturn = {
+    taskId: taskId,
+    rowKey: String(rowKey),
+    rows: rows,
+    cardDraft: Object.assign({}, S.cardDraft || {}),
+    cardTab: S.cardTab || 'items',
+    createdSupplierId: null
+  };
+  S.contractorActiveTab = 'supplier';
+  S.contractorFormOpen = true;
+  S.page = 'contractors';
+  renderApp();
+};
+
+window.returnToMaterialSupplier = function(createdSupplier) {
+  var context = window._supplierReturn;
+  if (!context || !createdSupplier || !createdSupplier.id) return false;
+  context.createdSupplierId = Number(createdSupplier.id);
+  context.createdSupplierName = createdSupplier.name_short || createdSupplier.name || ('Поставщик #' + createdSupplier.id);
+  if (!createdSupplier.type) createdSupplier.type = 'supplier';
+  if (!createdSupplier.status) createdSupplier.status = 'active';
+  if (Array.isArray(S.contractors) && !S.contractors.some(function(c) { return Number(c.id) === Number(createdSupplier.id); })) {
+    S.contractors.push(createdSupplier);
+  }
+  S.cardTab = context.cardTab || 'items';
+  openCard(context.taskId);
+  return true;
+};
 
 function loadCardMaterials(taskId) {
   var cont = document.getElementById('cardMaterialsContainer');
   if (!cont) return;
   cont.innerHTML = '<div class="t3">Загрузка спецификации…</div>';
+  var isWorker = typeof S !== 'undefined' && S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
 
   if (!window._curTaskTotalCableLen) window._curTaskTotalCableLen = {};
   api('/tasks/' + taskId + '/ports').then(function(ports) {
@@ -5943,24 +7805,57 @@ function loadCardMaterials(taskId) {
     }
   }).catch(function(){});
 
-  Promise.all([
-    fetch('/api/tasks/' + encodeURIComponent(taskId) + '/materials', { headers: { 'Authorization': 'Bearer ' + S.token } }).then(function(r){ return r.json(); }),
-    fetch('/api/tasks/' + encodeURIComponent(taskId) + '/checklist', { headers: { 'Authorization': 'Bearer ' + S.token } }).then(function(r){ return r.json(); })
-  ])
-  .then(function(res) {
-    var materials = res[0] || [];
-    var checklist = res[1] || null;
+  fetch('/api/tasks/' + encodeURIComponent(taskId) + '/materials', { headers: { 'Authorization': 'Bearer ' + S.token } })
+    .then(function(r){ return r.json(); })
+  .then(function(materials) {
+    materials = Array.isArray(materials) ? materials : [];
 
-    if (Array.isArray(materials)) {
-      window._curMaterialsWrittenOff = materials.some(function(m){ return m.is_written_off; });
-    }
+    window._curMaterialsWrittenOff = materials.some(function(m){ return m.is_written_off; });
     if (window.renderSmrChecklist) window.renderSmrChecklist(taskId);
+
+    var hasSpec = materials.length > 0;
+    var hasEquipment = materials.some(function(m){ return Boolean(m.is_equipment); });
+    var btnSpecTop = document.getElementById('btnWorkerDownloadSpec');
+    if (btnSpecTop) {
+      btnSpecTop.disabled = !hasSpec;
+      btnSpecTop.title = hasSpec ? 'Получить / скачать спецификацию ТМЦ от логиста (.xlsx)' : 'Спецификация ТМЦ ещё не загружена логистом';
+    }
+    ['btnWorkerEquipmentAct', 'btnOfficeEquipmentAct'].forEach(function(btnId) {
+      var eqBtn = document.getElementById(btnId);
+      if (eqBtn) {
+        eqBtn.disabled = !hasEquipment;
+        eqBtn.title = hasEquipment
+          ? 'Сформировать или просмотреть Акт смонтированного оборудования'
+          : 'В спецификации нет позиций с отметкой «Оборудование»';
+      }
+    });
 
     var html = '';
 
-    // Электронный акцепт ТМЦ в подотчет (без бумажной М-15)
+    // Электронный акцепт ТМЦ в подотчет (без бумажной М-15) и блокировка логистом
     var t = (S.tasks || []).find(function(x) { return String(x.id) === String(taskId); }) || {};
     var isCustodyAccepted = Boolean((t.rawData && t.rawData.tmcAccepted) || (t.raw_data && t.raw_data.tmcAccepted) || t.tmcAccepted);
+    var isLogistAccepted = Boolean((t.rawData && t.rawData.tmcLogistAccepted) || (t.raw_data && t.raw_data.tmcLogistAccepted) || t.tmcLogistAccepted);
+
+    if (isLogistAccepted) {
+      var logistByStr = (t.rawData && t.rawData.tmcLogistAcceptedBy) || (t.raw_data && t.raw_data.tmcLogistAcceptedBy) || 'Логист';
+      var logistAtStr = (t.rawData && t.rawData.tmcLogistAcceptedAt) || (t.raw_data && t.raw_data.tmcLogistAcceptedAt) || '';
+      html += '<div style="background:#f1f5f9;border:1.5px solid #94a3b8;border-radius:6px;padding:8px 12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">' +
+        '<div style="display:flex;align-items:center;gap:8px">' +
+          '<span style="font-size:1.25rem">🔒</span>' +
+          '<div>' +
+            '<div style="font-weight:700;font-size:.82rem;color:#334155">Отчёт по ТМЦ утверждён логистом (редактирование заблокировано)</div>' +
+            '<div style="font-size:.73rem;color:#64748b">Утвердил: <b>' + escHtml(logistByStr) + '</b>' + (logistAtStr ? ' · ' + escHtml(logistAtStr) : '') + ' · Спецификация и фактический расход закрыты от изменений</div>' +
+          '</div>' +
+        '</div>' +
+        '<div style="display:flex;align-items:center;gap:6px">' +
+          '<span class="badge b-gray" style="font-size:.72rem;font-weight:700">🔒 Закрыто логистом</span>' +
+          (['admin', 'director'].includes(String(S.user && S.user.role || '').toLowerCase())
+            ? '<button type="button" class="btn btn-sm btn-ghost" id="btnAdminRollbackLogist" style="color:var(--orange);border:1px solid var(--orange);font-size:.74rem;padding:2px 8px;font-weight:700">↩️ Откатить (Админ)</button>'
+            : '') +
+        '</div>' +
+      '</div>';
+    }
 
     if (isCustodyAccepted) {
       var acceptedByStr = (t.rawData && t.rawData.tmcAcceptedBy) || (t.raw_data && t.raw_data.tmcAcceptedBy) || t.contractor || 'Исполнитель';
@@ -5988,96 +7883,119 @@ function loadCardMaterials(taskId) {
       '</div>';
     }
 
-    // Блок краткой информации по чек-листу
-    if (checklist) {
-      html += '<div style="background:var(--bg);padding:8px 12px;border-radius:6px;margin-bottom:10px;font-size:.8rem;border:1px solid var(--border)">' +
-        '<div style="display:flex;justify-content:space-between;margin-bottom:4px">' +
-          '<strong>📋 Чек-лист обследования (СБС)</strong>' +
-          '<span class="badge b-blue">' + (checklist.zno_number || taskId) + '</span>' +
-        '</div>' +
-        '<div style="color:var(--text-2);line-height:1.4">' +
-          '<div>🔹 Портов: <strong>' + (checklist.ports_install || 1) + '</strong> | Потолок: <strong>' + (checklist.surface_type || '—') + '</strong> (H=' + (checklist.ceiling_height || '2') + 'м)</div>' +
-          '<div>🔹 Розетка: <strong>' + (checklist.socket_surface || '—') + '</strong> | Маркировка: <strong>' + (checklist.port_marking || 'ССМ 1') + '</strong></div>' +
-          (checklist.sbs_contact ? '<div>🔹 Контакт СБС: ' + escHtml(checklist.sbs_contact) + '</div>' : '') +
-        '</div>' +
-      '</div>';
+    function bindRollbackLogistBtn() {
+      var btn = cont.querySelector('#btnAdminRollbackLogist');
+      if (btn) {
+        btn.addEventListener('click', function() {
+          if (typeof window.adminRollbackLogist === 'function') {
+            window.adminRollbackLogist(taskId);
+          }
+        });
+      }
+    }
+
+    function bindTmcWorkerAddBtns() {
+      ['btnAddOwnMaterialEmpty', 'btnAddOwnMaterialList'].forEach(function(id) {
+        var btn = cont.querySelector('#' + id);
+        if (btn && !btn._bound) {
+          btn._bound = true;
+          btn.addEventListener('click', function() {
+            window.addManualMaterialPrompt(taskId);
+          });
+        }
+      });
     }
 
     if (!materials || !materials.length) {
-      html += '<div class="t3" style="margin-bottom:12px">Спецификация материалов ещё не рассчитана и не загружена.</div>' +
-        '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
-          '<label class="btn btn-sm btn-primary" style="cursor:pointer;font-weight:700">' +
-            '📥 Загрузить спецификацию (.xlsx)' +
-            '<input type="file" accept=".xlsx,.xls" style="display:none" onchange="window.uploadMaterialSpecExcel(this.files[0], \'' + encodeURIComponent(taskId) + '\')">' +
-          '</label>' +
-          '<button class="btn btn-sm btn-outline" onclick="window.addManualMaterialPrompt(\'' + encodeURIComponent(taskId) + '\')">+ Позиция вручную</button>' +
-          '<button class="btn btn-sm btn-ghost" onclick="recalculateTaskMaterials(\'' + encodeURIComponent(taskId) + '\')">⚡ Рассчитать по типовику</button>' +
-        '</div>';
+      if (isWorker) {
+        html += '<div class="t3" style="margin-bottom:12px">Спецификация материалов ещё не подготовлена логистом.</div>' +
+          (!isLogistAccepted
+            ? ('<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+                '<button type="button" class="btn btn-sm btn-ghost" id="btnAddOwnMaterialEmpty" title="Нажмите, если вы докупили расходные материалы самостоятельно на месте и хотите добавить их в отчёт по ТМЦ">+ Докупил сам (ТМЦ)</button>' +
+                '<span class="t3" title="Используйте кнопку «+ Докупил сам (ТМЦ)», только если вы самостоятельно приобрели материалы на месте для закрытия в отчёте">ⓘ</span>' +
+              '</div>')
+            : '');
+      } else {
+        html += '<div class="t3" style="margin-bottom:12px">Спецификация материалов ещё не рассчитана и не загружена.</div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+            (!isLogistAccepted ? (
+              '<label class="btn btn-sm btn-primary" style="cursor:pointer;font-weight:700">' +
+                '📥 Загрузить спецификацию (.xlsx)' +
+                '<input type="file" accept=".xlsx,.xls" style="display:none" onchange="window.uploadMaterialSpecExcel(this.files[0], \'' + encodeURIComponent(taskId) + '\')">' +
+              '</label>' +
+              '<button class="btn btn-sm btn-outline" onclick="window.addManualMaterialPrompt(\'' + encodeURIComponent(taskId) + '\')">+ Позиция вручную</button>' +
+              '<button class="btn btn-sm btn-ghost" onclick="recalculateTaskMaterials(\'' + encodeURIComponent(taskId) + '\')">⚡ Рассчитать по типовику</button>'
+            ) : '') +
+          '</div>';
+      }
       cont.innerHTML = html;
+      bindRollbackLogistBtn();
+      bindTmcWorkerAddBtns();
       return;
     }
 
     // Таблица материалов (план vs факт с ценами и суммами списания для накладной)
     var allWrittenOff = materials.every(function(m){ return m.is_written_off; });
-    var totalTmcSum = 0;
-    var SUPPLIER_LIST = [
-      'Склад компании',
-      'ЭТМ',
-      'Русский Свет',
-      'Анлан',
-      'Линдекс',
-      'Инсистем',
-      'ДНС / Ситилинк',
-      'Леруа Мерлен',
-      'Прочий поставщик'
-    ];
+    var totalTmcSum = null;
 
     html += '<table style="width:100%;border-collapse:collapse;font-size:.82rem;margin-bottom:10px">' +
       '<thead><tr style="border-bottom:1px solid var(--border);color:var(--text-3);text-align:left">' +
         '<th style="padding:6px 4px;width:35px">Поз.</th>' +
         '<th style="padding:6px 4px">Наименование / Модель / Артикул</th>' +
-        '<th style="padding:6px 4px">Поставщик / Склад</th>' +
-        '<th style="padding:6px 4px;text-align:right">План (норма)</th>' +
+        '<th style="padding:6px 4px;text-align:right">Принято / План</th>' +
         '<th style="padding:6px 4px;text-align:right">Факт расход</th>' +
         '<th style="padding:6px 4px;text-align:right">Остаток</th>' +
         '<th style="padding:6px 4px;text-align:right">Цена за ед.</th>' +
         '<th style="padding:6px 4px;text-align:right">Сумма (₽)</th>' +
-        (!allWrittenOff ? '<th style="padding:6px 4px;text-align:center;width:25px"></th>' : '') +
+        '<th style="padding:6px 4px;width:130px">Примечание</th>' +
+        (!allWrittenOff && !isLogistAccepted ? '<th style="padding:6px 4px;text-align:center;width:25px"></th>' : '') +
       '</tr></thead><tbody>';
 
     materials.forEach(function(m, idx) {
       var isDone = m.is_written_off;
-      var curQty = (m.fact_qty != null ? parseFloat(m.fact_qty) : parseFloat(m.plan_qty)) || 0;
-      var price = parseFloat(m.price_default) || (m.code && m.code.includes('CABLE') ? 45 : (m.code && m.code.includes('KEYSTONE') ? 120 : (m.code && m.code.includes('PATCH') ? 150 : 80)));
-      var itemSum = Math.round(curQty * price);
-      totalTmcSum += itemSum;
+      var isOwnPurchased = (m.source === 'installer_purchased');
+      var isEquipment = Boolean(m.is_equipment);
+      var hasFactQty = m.fact_qty !== null && m.fact_qty !== undefined && m.fact_qty !== '';
+      var parsedFactQty = hasFactQty ? Number(m.fact_qty) : null;
+      var curQty = parsedFactQty !== null && Number.isFinite(parsedFactQty) ? parsedFactQty : null;
+      var price = (m.price != null && !isNaN(parseFloat(m.price))) ? parseFloat(m.price) : (parseFloat(m.price_default) || (m.code && m.code.includes('CABLE') ? 45 : (m.code && m.code.includes('KEYSTONE') ? 120 : (m.code && m.code.includes('PATCH') ? 150 : 80))));
+      var itemSum = curQty === null ? null : Math.round(curQty * price);
+      if (itemSum !== null) totalTmcSum = (totalTmcSum === null ? 0 : totalTmcSum) + itemSum;
 
       var rowKey = m.id || m.material_id || ('row_' + idx);
-      var curSupplier = (m.supplier || '').trim();
-      var suppOptionsHtml = '<option value="">(Не выбран)</option>';
-      var matchedSupp = false;
-      SUPPLIER_LIST.forEach(function(sp) {
-        var isSel = (curSupplier.toLowerCase() === sp.toLowerCase());
-        if (isSel) matchedSupp = true;
-        suppOptionsHtml += '<option value="' + escHtml(sp) + '"' + (isSel ? ' selected' : '') + '>' + escHtml(sp) + '</option>';
-      });
-      if (curSupplier && !matchedSupp) {
-        suppOptionsHtml += '<option value="' + escHtml(curSupplier) + '" selected>' + escHtml(curSupplier) + '</option>';
-      }
 
-      var supplierCell = isDone
-        ? '<span class="badge b-blue" style="font-size:.74rem;white-space:nowrap">' + escHtml(curSupplier || 'Склад компании') + '</span>'
-        : '<select id="supp_mat_' + rowKey + '" onchange="window._onTmcFactChange(\'' + encodeURIComponent(taskId) + '\')" style="padding:3px 6px;font-size:.78rem;border:1px solid var(--border);border-radius:4px;background:#fff;max-width:145px;cursor:pointer">' + suppOptionsHtml + '</select>';
-
+      var factValue = curQty === null ? '' : String(curQty);
+      var factDisabled = (!isCustodyAccepted || isLogistAccepted) ? ' disabled title="' + (isLogistAccepted ? 'Заблокировано логистом' : 'Доступно после акцепта ТМЦ подрядчиком') + '"' : '';
       var factInput = isDone
-        ? '<span style="font-weight:700;color:var(--green)">' + curQty + ' ' + (m.unit || 'шт') + '</span>'
-        : '<input type="number" step="any" min="0" value="' + curQty + '" id="fact_mat_' + rowKey + '" oninput="window._onTmcFactChange(\'' + encodeURIComponent(taskId) + '\')" onchange="window._onTmcFactChange(\'' + encodeURIComponent(taskId) + '\')" style="width:65px;padding:3px 6px;text-align:right;font-size:.82rem">';
+        ? '<span style="font-weight:700;color:var(--green)">' + (curQty === null ? 'Не заполнено' : curQty + ' ' + (m.unit || 'шт')) + '</span>'
+        : '<input type="number" step="any" min="0" value="' + factValue + '" id="fact_mat_' + rowKey + '" oninput="window._onTmcFactRowChange(\'' + encodeURIComponent(taskId) + '\',\'' + rowKey + '\')" onchange="window._onTmcFactRowChange(\'' + encodeURIComponent(taskId) + '\',\'' + rowKey + '\')" style="width:70px;padding:3px 6px;text-align:right;font-size:.82rem;font-weight:600"' + factDisabled + '>';
+
+      var canEditPrice = !isDone && !isLogistAccepted && (!isWorker || isOwnPurchased);
+      var priceInput = !canEditPrice
+        ? '<span style="color:var(--text-2);font-size:.8rem">' + price.toLocaleString('ru-RU') + ' ₽</span>'
+        : '<div style="display:flex;align-items:center;justify-content:flex-end;gap:3px">' +
+            '<input type="number" step="any" min="0" value="' + price + '" id="price_mat_' + rowKey + '" oninput="window._onTmcFactRowChange(\'' + encodeURIComponent(taskId) + '\',\'' + rowKey + '\')" onchange="window._onTmcFactRowChange(\'' + encodeURIComponent(taskId) + '\',\'' + rowKey + '\')" style="width:70px;padding:3px 6px;text-align:right;font-size:.82rem" title="Цена за единицу ТМЦ"' + factDisabled + '>' +
+            '<span style="font-size:.74rem;color:var(--text-3)">₽</span>' +
+          '</div>';
+
+      var noteInput = (isDone || isLogistAccepted)
+        ? '<span style="font-size:.74rem;color:var(--text-3)">' + escHtml(m.note || '—') + '</span>'
+        : '<input type="text" id="note_mat_' + rowKey + '" value="' + escHtml(m.note || '') + '" placeholder="Примечание..." style="width:100%;min-width:90px;padding:2px 4px;font-size:.76rem" class="inp" oninput="window._onTmcFactChange(\'' + encodeURIComponent(taskId) + '\')"' + factDisabled + '>';
 
       var planQty = parseFloat(m.plan_qty) || 0;
-      var remainder = planQty - curQty;
-      var remainderHtml = remainder >= 0
-        ? '<span style="color:var(--green);font-weight:600">' + (remainder % 1 === 0 ? remainder : remainder.toFixed(1)) + ' ' + (m.unit || 'шт') + '</span>'
-        : '<span style="color:var(--red);font-weight:600">Перерасход (+' + Math.abs(remainder % 1 === 0 ? remainder : remainder.toFixed(1)) + ' ' + (m.unit || 'шт') + ')</span>';
+      var planDisplay = '';
+      if (m.accepted_qty !== null && m.accepted_qty !== undefined) {
+        planDisplay = '<b style="color:var(--text)">' + m.accepted_qty + '</b> / ' + m.plan_qty + ' ' + (m.unit || 'шт');
+      } else {
+        planDisplay = m.plan_qty + ' ' + (m.unit || 'шт');
+      }
+
+      var remainder = curQty === null ? null : planQty - curQty;
+      var remainderHtml = remainder === null
+        ? '<span style="color:var(--text-3)">Не заполнено</span>'
+        : (remainder >= 0
+          ? '<span style="color:var(--green);font-weight:600">' + (remainder % 1 === 0 ? remainder : remainder.toFixed(1)) + ' ' + (m.unit || 'шт') + '</span>'
+          : '<span style="color:var(--red);font-weight:600">Перерасход (+' + Math.abs(remainder % 1 === 0 ? remainder : remainder.toFixed(1)) + ' ' + (m.unit || 'шт') + ')</span>');
 
       var isCable = (m.name && m.name.toLowerCase().includes('кабель')) || (m.code && m.code.includes('CABLE')) || (m.unit === 'м' && m.name && m.name.toLowerCase().includes('витая'));
       var kjTotalCableLen = (window._curTaskTotalCableLen && window._curTaskTotalCableLen[taskId] !== undefined)
@@ -6085,63 +8003,177 @@ function loadCardMaterials(taskId) {
         : (window._curTotalCableLen || 0);
 
       var cableMatchHtml = '';
-      if (isCable && kjTotalCableLen > 0) {
-        if (Math.abs(curQty - kjTotalCableLen) < 0.1) {
-          cableMatchHtml = '<div style="font-size:.69rem;color:var(--green);font-weight:600;margin-top:2px">✓ Метраж совпадает с КЖ (' + kjTotalCableLen + ' м)</div>';
+      if (isCable && curQty !== null) {
+        if (kjTotalCableLen > 0) {
+          var diffPct = Math.round(((curQty - kjTotalCableLen) / kjTotalCableLen) * 100);
+          var badgeText = (diffPct > 0 ? ('+' + diffPct + '%') : (diffPct === 0 ? '0% чистый' : (diffPct + '%')));
+          var isStandard = diffPct >= 0 && diffPct <= 15;
+          cableMatchHtml = '<div style="margin-top:4px;background:#f8fafc;border:1px solid #e2e8f0;padding:4px 6px;border-radius:4px;font-size:.7rem;text-align:left">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">' +
+              '<span style="font-weight:600;color:#2563eb">📏 По КЖ: ' + kjTotalCableLen.toFixed(1) + ' м</span>' +
+              '<span class="badge ' + (isStandard ? 'b-green' : 'b-amber') + '" style="font-size:.65rem;padding:1px 4px">' + badgeText + '</span>' +
+            '</div>' +
+            (!isDone && !isLogistAccepted ? (
+              '<div style="display:flex;align-items:center;gap:3px">' +
+                '<select class="inp" id="reserve_sel_' + rowKey + '" style="font-size:.7rem;padding:1px 3px;height:22px" onchange="window._applyCableReserve(\'' + encodeURIComponent(taskId) + '\', \'' + rowKey + '\', this.value, ' + kjTotalCableLen + ')">' +
+                  '<option value="">Запас...</option>' +
+                  '<option value="0">0% (' + Math.round(kjTotalCableLen) + ' м)</option>' +
+                  '<option value="5">+5% (' + Math.round(kjTotalCableLen * 1.05) + ' м)</option>' +
+                  '<option value="7"' + (diffPct === 7 ? ' selected' : '') + '>+7% (' + Math.round(kjTotalCableLen * 1.07) + ' м, стандарт)</option>' +
+                  '<option value="10">+10% (' + Math.round(kjTotalCableLen * 1.10) + ' м)</option>' +
+                '</select>' +
+                '<button type="button" class="btn btn-xs btn-outline" style="font-size:.66rem;padding:1px 4px;height:22px;white-space:nowrap" onclick="window._applyCableReserve(\'' + encodeURIComponent(taskId) + '\', \'' + rowKey + '\', \'7\', ' + kjTotalCableLen + ')" title="Подставить стандартный запас +7%">⚡ +7%</button>' +
+              '</div>'
+            ) : '') +
+          '</div>';
         } else {
-          cableMatchHtml = '<div style="font-size:.69rem;color:var(--amber);font-weight:600;margin-top:2px">' +
-            '⚠️ По КЖ: ' + kjTotalCableLen + ' м ' +
-            (!isDone ? '<a href="javascript:void(0)" onclick="var inp=document.getElementById(\'fact_mat_' + rowKey + '\');if(inp){inp.value=' + kjTotalCableLen + ';window._onTmcFactChange(\'' + encodeURIComponent(taskId) + '\');}" style="text-decoration:underline;color:var(--blue);margin-left:4px">[вставить]</a>' : '') +
+          cableMatchHtml = '<div style="font-size:.68rem;color:var(--text-3);margin-top:2px">📏 Длины в КЖ пока не заполнены</div>';
+        }
+      }
+
+      var equipmentMetaHtml = '';
+      if (isEquipment) {
+        if (isDone || isLogistAccepted) {
+          if (m.serial_number || m.installation_location) {
+            equipmentMetaHtml = '<div class="t3">' +
+              (m.serial_number ? 'S/N: <b>' + escHtml(m.serial_number) + '</b> ' : '') +
+              (m.installation_location ? 'Место: ' + escHtml(m.installation_location) : '') +
+            '</div>';
+          }
+        } else {
+          equipmentMetaHtml = '<div style="display:flex;gap:4px;margin-top:4px;flex-wrap:wrap">' +
+            '<input type="text" class="inp tmc-equip-input" id="serial_mat_' + rowKey + '" value="' + escHtml(m.serial_number || '') + '" placeholder="Заводской / серийный №" style="width:140px;padding:2px 6px;font-size:.74rem"' + factDisabled + '>' +
+            '<input type="text" class="inp tmc-equip-input" id="loc_mat_' + rowKey + '" value="' + escHtml(m.installation_location || '') + '" placeholder="Место установки" style="width:140px;padding:2px 6px;font-size:.74rem"' + factDisabled + '>' +
           '</div>';
         }
       }
 
+      var officeEquipToggleHtml = (!isWorker && !isDone && !isLogistAccepted && m.id)
+        ? ' <label class="t3" title="Отметить позицию как смонтированное оборудование (попадёт в Акт приемки оборудования)"><input type="checkbox" class="tmc-equip-toggle" data-item-id="' + Number(m.id) + '"' + (isEquipment ? ' checked' : '') + '> Оборудование</label>'
+        : '';
+
       var detailsStr = '';
+      if (isEquipment) detailsStr += '<span class="badge b-blue" style="font-size:.68rem;margin-right:4px">Оборудование</span>';
+      if (isOwnPurchased) detailsStr += '<span class="badge b-yellow" style="font-size:.68rem;margin-right:4px">Докуплено</span>';
       if (m.model) detailsStr += '<span class="badge b-gray" style="font-size:.68rem;margin-right:4px">' + escHtml(m.model) + '</span>';
       if (m.code) detailsStr += '<span style="font-size:.7rem;color:var(--text-3)">Арт: ' + escHtml(m.code) + '</span>';
       if (m.calc_details) detailsStr += '<div style="font-size:.68rem;color:var(--text-3)">' + escHtml(m.calc_details) + '</div>';
 
+      var canDeleteRow = !allWrittenOff && !isLogistAccepted && (!isWorker || isOwnPurchased);
+      var deleteColHtml = !allWrittenOff && !isLogistAccepted
+        ? ('<td style="padding:6px 4px;text-align:center">' +
+            (canDeleteRow
+              ? '<button type="button" class="btn btn-xs btn-ghost" style="color:var(--red);padding:1px 5px" onclick="window.deleteTaskMaterial(\'' + encodeURIComponent(taskId) + '\', ' + m.id + ')" title="Удалить позицию">✕</button>'
+              : '') +
+          '</td>')
+        : '';
+
       html += '<tr style="border-bottom:1px solid var(--border)">' +
         '<td style="padding:6px 4px;color:var(--text-3);font-size:.74rem;text-align:center">' + (m.pos_num || (idx + 1)) + '</td>' +
         '<td style="padding:6px 4px">' +
-          '<div style="font-weight:600">' + escHtml(m.name) + '</div>' +
+          '<div style="font-weight:600">' + escHtml(m.name) + officeEquipToggleHtml + '</div>' +
           (detailsStr ? '<div style="margin-top:2px">' + detailsStr + '</div>' : '') +
+          equipmentMetaHtml +
         '</td>' +
-        '<td style="padding:6px 4px">' + supplierCell + '</td>' +
-        '<td style="padding:6px 4px;text-align:right;white-space:nowrap;color:var(--text-2)">' + m.plan_qty + ' ' + (m.unit || 'шт') + '</td>' +
+        '<td style="padding:6px 4px;text-align:right;white-space:nowrap;color:var(--text-2)">' + planDisplay + '</td>' +
         '<td style="padding:6px 4px;text-align:right;white-space:nowrap">' + factInput + cableMatchHtml + '</td>' +
         '<td style="padding:6px 4px;text-align:right;white-space:nowrap">' + remainderHtml + '</td>' +
-        '<td style="padding:6px 4px;text-align:right;white-space:nowrap;color:var(--text-3);font-size:.76rem">' + price.toLocaleString('ru-RU') + ' ₽</td>' +
-        '<td style="padding:6px 4px;text-align:right;white-space:nowrap;font-weight:700;color:var(--text)">' + itemSum.toLocaleString('ru-RU') + ' ₽</td>' +
-        (!allWrittenOff ? ('<td style="padding:6px 4px;text-align:center"><button type="button" class="btn btn-xs btn-ghost" style="color:var(--red);padding:1px 5px" onclick="window.deleteTaskMaterial(\'' + encodeURIComponent(taskId) + '\', ' + m.id + ')" title="Удалить позицию">✕</button></td>') : '') +
+        '<td style="padding:6px 4px;text-align:right;white-space:nowrap">' + priceInput + '</td>' +
+        '<td style="padding:6px 4px;text-align:right;white-space:nowrap;font-weight:700;color:var(--text)" id="sum_mat_' + rowKey + '">' + (itemSum === null ? 'Не заполнено' : itemSum.toLocaleString('ru-RU') + ' ₽') + '</td>' +
+        '<td style="padding:6px 4px">' + noteInput + '</td>' +
+        deleteColHtml +
       '</tr>';
     });
 
     html += '<tr style="background:var(--bg);font-weight:700;border-top:2px solid var(--border)">' +
-      '<td colspan="' + (!allWrittenOff ? 7 : 7) + '" style="padding:8px 6px;text-align:right">ИТОГО себестоимость ТМЦ по объекту:</td>' +
-      '<td style="padding:8px 6px;text-align:right;font-size:.92rem;color:var(--blue)">' + totalTmcSum.toLocaleString('ru-RU') + ' ₽</td>' +
-      (!allWrittenOff ? '<td></td>' : '') +
+      '<td colspan="7" style="padding:8px 6px;text-align:right">ИТОГО себестоимость ТМЦ по объекту:</td>' +
+      '<td style="padding:8px 6px;text-align:right;font-size:.92rem;color:var(--blue)" id="tmcTotalSummarySum">' + (totalTmcSum === null ? 'Не заполнено' : totalTmcSum.toLocaleString('ru-RU') + ' ₽') + '</td>' +
+      (!allWrittenOff && !isLogistAccepted ? '<td></td>' : '') +
     '</tr>';
 
     html += '</tbody></table>';
 
     if (allWrittenOff) {
       html += '<div style="background:#ecfdf5;color:#065f46;padding:10px 14px;border-radius:6px;font-size:.8rem;font-weight:600;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border:1px solid #86efac">' +
-        '<div style="display:flex;align-items:center;gap:6px"><span>✅</span> ТМЦ списаны со склада в подотчет объекта на сумму <b>' + totalTmcSum.toLocaleString('ru-RU') + ' ₽</b></div>' +
+        '<div style="display:flex;align-items:center;gap:6px"><span>✅</span> ТМЦ списаны со склада в подотчет объекта на сумму <b>' + (totalTmcSum === null ? 'Не заполнено' : totalTmcSum.toLocaleString('ru-RU') + ' ₽') + '</b></div>' +
       '</div>';
     } else {
+      var canLogistAccept = ['logistics', 'admin', 'director', 'manager', 'to_engineer'].includes(S.user && S.user.role);
+      var logistBtnHtml = (!isLogistAccepted && canLogistAccept)
+        ? '<button type="button" class="btn btn-sm btn-outline" id="btnAcceptLogistReport" style="color:var(--blue);font-weight:700">🔒 Утвердить отчёт логистом</button>'
+        : '';
+
       html += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
         '<div style="display:flex;gap:6px">' +
-          '<button class="btn btn-sm btn-primary" onclick="writeOffTaskMaterials(\'' + encodeURIComponent(taskId) + '\')" title="Списать фактически израсходованные ТМЦ с фиксацией в себестоимости">✅ Списать ТМЦ по факту</button>' +
-          '<button class="btn btn-sm" onclick="saveTaskMaterialsFact(\'' + encodeURIComponent(taskId) + '\')" title="Сохранить введенные количества факта без списания со склада">💾 Сохранить факт</button>' +
+          (!isWorker ? '<button class="btn btn-sm btn-primary" onclick="writeOffTaskMaterials(\'' + encodeURIComponent(taskId) + '\')" title="Списать фактически израсходованные ТМЦ с фиксацией в себестоимости"' + (isLogistAccepted ? ' disabled' : '') + '>✅ Списать ТМЦ по факту</button>' : '') +
+          '<button class="btn btn-sm" onclick="saveTaskMaterialsFact(\'' + encodeURIComponent(taskId) + '\')" title="Сохранить введенные количества факта"' + (!isCustodyAccepted || isLogistAccepted ? ' disabled' : '') + '>💾 Сохранить факт</button>' +
         '</div>' +
-        '<div style="display:flex;gap:6px">' +
-          '<button class="btn btn-sm btn-outline" onclick="window.addManualMaterialPrompt(\'' + encodeURIComponent(taskId) + '\')">+ Позиция вручную</button>' +
+        '<div style="display:flex;gap:6px;align-items:center">' +
+          logistBtnHtml +
+          (!isLogistAccepted
+            ? (isWorker
+                ? '<button type="button" class="btn btn-sm btn-ghost" id="btnAddOwnMaterialList" title="Если вы докупили материал самостоятельно на месте, добавьте его сюда с указанием количества и цены по чеку">+ Докупил сам (ТМЦ)</button>'
+                : '<button class="btn btn-sm btn-outline" onclick="window.addManualMaterialPrompt(\'' + encodeURIComponent(taskId) + '\')">+ Позиция вручную</button>')
+            : '') +
         '</div>' +
       '</div>';
     }
 
     cont.innerHTML = html;
+    bindRollbackLogistBtn();
+    bindTmcWorkerAddBtns();
+
+    cont.querySelectorAll('.tmc-equip-input').forEach(function(inp) {
+      inp.addEventListener('input', function() {
+        window._onTmcFactChange(taskId);
+      });
+    });
+
+    cont.querySelectorAll('.tmc-equip-toggle').forEach(function(cb) {
+      cb.addEventListener('change', function() {
+        var itemId = cb.getAttribute('data-item-id');
+        var checked = cb.checked;
+        cb.disabled = true;
+        api('/tasks/' + encodeURIComponent(taskId) + '/materials/' + encodeURIComponent(itemId) + '/equipment', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ is_equipment: checked })
+        }).then(function(res) {
+          if (res && res.error) throw new Error(res.error);
+          if (typeof showToast === 'function') {
+            showToast(checked ? 'Отмечено как оборудование' : 'Снята отметка «Оборудование»', 'success');
+          }
+          loadCardMaterials(taskId);
+        }).catch(function(err) {
+          cb.checked = !checked;
+          cb.disabled = false;
+          alert('Ошибка обновления признака оборудования: ' + (err.message || err));
+        });
+      });
+    });
+
+    var btnAcceptLogist = cont.querySelector('#btnAcceptLogistReport');
+    if (btnAcceptLogist) {
+      btnAcceptLogist.addEventListener('click', async function() {
+        if (!await confirmAction('Утвердить отчёт по ТМЦ логистом? После подтверждения дальнейшее редактирование фактического расхода и состава материалов будет заблокировано.')) return;
+        btnAcceptLogist.disabled = true;
+        api('/tasks/' + encodeURIComponent(taskId) + '/materials/accept-logist', { method: 'POST' })
+          .then(function(res) {
+            if (res && res.error) {
+              btnAcceptLogist.disabled = false;
+              return alert('Ошибка утверждения логистом: ' + res.error);
+            }
+            if (typeof showToast === 'function') showToast('✓ Отчёт по ТМЦ утверждён логистом. Редактирование заблокировано', 'success');
+            if (t.rawData) { t.rawData.tmcLogistAccepted = true; }
+            if (t.raw_data) { t.raw_data.tmcLogistAccepted = true; }
+            loadCardMaterials(taskId);
+          })
+          .catch(function(err) {
+            btnAcceptLogist.disabled = false;
+            alert('Сетевая ошибка: ' + (err.message || err));
+          });
+      });
+    }
   })
   .catch(function(err) {
     cont.innerHTML = '<div style="color:var(--red)">Ошибка загрузки материалов: ' + err.message + '</div>';
@@ -6175,33 +8207,209 @@ window._onTmcFactChange = function(taskId) {
   }
 };
 
+window._onTmcFactRowChange = function(taskId, rowKey) {
+  var factInp = document.getElementById('fact_mat_' + rowKey);
+  var priceInp = document.getElementById('price_mat_' + rowKey);
+  var sumEl = document.getElementById('sum_mat_' + rowKey);
+
+  var qty = factInp && factInp.value.trim() !== '' ? Number(factInp.value) : null;
+  if (qty !== null && (!Number.isFinite(qty) || qty < 0)) qty = null;
+  var pr = priceInp && priceInp.value.trim() !== '' ? Number(priceInp.value) : null;
+  if (pr !== null && (!Number.isFinite(pr) || pr < 0)) pr = null;
+
+  var rowSum = qty === null || pr === null ? null : Math.round(qty * pr);
+  if (sumEl) sumEl.textContent = rowSum === null ? 'Не заполнено' : rowSum.toLocaleString('ru-RU') + ' ₽';
+
+  var totalAll = null;
+  var allFactInputs = document.querySelectorAll('[id^="fact_mat_"]');
+  allFactInputs.forEach(function(fInp) {
+    if (fInp.value.trim() === '') return;
+    var k = fInp.id.replace('fact_mat_', '');
+    var pInp = document.getElementById('price_mat_' + k);
+    var q = Number(fInp.value);
+    var p = pInp && pInp.value.trim() !== '' ? Number(pInp.value) : null;
+    if (!Number.isFinite(q) || q < 0 || p === null || !Number.isFinite(p) || p < 0) return;
+    totalAll = (totalAll === null ? 0 : totalAll) + Math.round(q * p);
+  });
+
+  var totalEl = document.getElementById('tmcTotalSummarySum');
+  if (totalEl) totalEl.textContent = totalAll === null ? 'Не заполнено' : totalAll.toLocaleString('ru-RU') + ' ₽';
+
+  window._onTmcFactChange(taskId);
+};
+
+window._applyCableReserve = function(taskId, rowKey, pctVal, baseLen) {
+  if (pctVal === '' || pctVal === undefined || pctVal === null) return;
+  var pct = parseFloat(pctVal);
+  if (isNaN(pct)) return;
+  var calcMeters = Math.round(baseLen * (1 + pct / 100));
+  var inp = document.getElementById('fact_mat_' + rowKey);
+  if (inp) {
+    inp.value = calcMeters;
+    window._onTmcFactRowChange(taskId, rowKey);
+  }
+};
+
+window._openQuickCatalogPicker = function(taskId, tmId, rowKey) {
+  var oldM = document.getElementById('_quick_catalog_picker_modal');
+  if (oldM) oldM.remove();
+
+  var modal = document.createElement('div');
+  modal.id = '_quick_catalog_picker_modal';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.65);z-index:999999;display:flex;align-items:center;justify-content:center;padding:1rem;backdrop-filter:blur(3px)';
+
+  modal.innerHTML = '<div style="background:#fff;border-radius:10px;box-shadow:0 20px 40px rgba(0,0,0,0.25);width:100%;max-width:640px;max-height:85vh;overflow:hidden;border:1px solid #cbd5e1;display:flex;flex-direction:column">' +
+    '<div style="padding:14px 18px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;background:#f8fafc">' +
+      '<div style="font-weight:700;font-size:1rem;color:#0f172a">🔗 Привязать позицию к каталогу номенклатуры</div>' +
+      '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_quick_catalog_picker_modal\').remove()" style="font-size:1.1rem;padding:2px 8px;color:#64748b">✕</button>' +
+    '</div>' +
+    '<div style="padding:12px 18px;border-bottom:1px solid #e2e8f0;background:#fff">' +
+      '<input type="text" id="_quick_cat_search" placeholder="🔍 Поиск по названию, категории или артикулу..." class="inp" style="width:100%;font-size:.85rem;padding:6px 10px" oninput="window._filterQuickCatalogList(\'' + encodeURIComponent(taskId) + '\', ' + tmId + ', \'' + rowKey + '\')">' +
+    '</div>' +
+    '<div id="_quick_cat_list" style="padding:8px 18px;overflow-y:auto;flex:1;max-height:50vh;display:flex;flex-direction:column;gap:6px">' +
+      '<div style="text-align:center;padding:20px;color:#64748b">⏳ Загрузка каталога...</div>' +
+    '</div>' +
+    '<div style="padding:10px 18px;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end;background:#f8fafc">' +
+      '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_quick_catalog_picker_modal\').remove()">Закрыть</button>' +
+    '</div>' +
+  '</div>';
+
+  document.body.appendChild(modal);
+
+  fetch('/api/materials', { headers: { 'Authorization': 'Bearer ' + S.token } })
+    .then(function(r) { return r.json(); })
+    .then(function(materials) {
+      window._cachedMaterialsCatalog = materials || [];
+      window._filterQuickCatalogList(taskId, tmId, rowKey);
+    })
+    .catch(function(err) {
+      var list = document.getElementById('_quick_cat_list');
+      if (list) list.innerHTML = '<div style="color:var(--red);padding:10px">Ошибка загрузки: ' + (err.message || err) + '</div>';
+    });
+};
+
+window._filterQuickCatalogList = function(taskId, tmId, rowKey) {
+  var list = document.getElementById('_quick_cat_list');
+  if (!list) return;
+  var q = (document.getElementById('_quick_cat_search')?.value || '').toLowerCase().trim();
+  var all = window._cachedMaterialsCatalog || [];
+  var filtered = all.filter(function(m) {
+    if (!q) return true;
+    return (m.name && m.name.toLowerCase().includes(q)) ||
+           (m.code && m.code.toLowerCase().includes(q)) ||
+           (m.category && m.category.toLowerCase().includes(q));
+  });
+
+  if (!filtered.length) {
+    list.innerHTML = '<div style="text-align:center;padding:16px;color:#94a3b8;font-size:.84rem">Ничего не найдено</div>';
+    return;
+  }
+
+  list.innerHTML = filtered.slice(0, 40).map(function(m) {
+    return '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid #e2e8f0;border-radius:6px;gap:8px;background:#fff">' +
+      '<div style="flex:1">' +
+        '<div style="font-weight:600;font-size:.84rem;color:#0f172a">' + escHtml(m.name) + '</div>' +
+        '<div style="font-size:.74rem;color:#64748b;display:flex;gap:8px;margin-top:2px">' +
+          (m.category ? '<span class="badge b-gray" style="font-size:.68rem">' + escHtml(m.category) + '</span>' : '') +
+          (m.code ? '<span>Арт: ' + escHtml(m.code) + '</span>' : '') +
+          '<span>Ед: ' + escHtml(m.unit || 'шт') + '</span>' +
+          '<span>Базовая цена: ' + (m.price_default || 0) + ' ₽</span>' +
+        '</div>' +
+      '</div>' +
+      '<button type="button" class="btn btn-xs btn-primary" onclick="window._bindCatalogItemToRow(\'' + encodeURIComponent(taskId || '') + '\', ' + (tmId || 0) + ', \'' + (rowKey || '') + '\', ' + m.id + ')" style="font-size:.76rem;font-weight:700">Выбрать</button>' +
+    '</div>';
+  }).join('');
+};
+
+window._bindCatalogItemToRow = function(taskId, tmId, rowKey, matId) {
+  var mat = (window._cachedMaterialsCatalog || []).find(function(x) { return x.id === matId; });
+  if (!mat) return;
+
+  if (tmId && taskId) {
+    fetch('/api/tasks/' + encodeURIComponent(taskId) + '/materials/' + tmId + '/bind', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + S.token },
+      body: JSON.stringify({ material_id: matId })
+    }).then(function(r) { return r.json(); })
+      .then(function(res) {
+        var m = document.getElementById('_quick_catalog_picker_modal');
+        if (m) m.remove();
+        if (typeof showToast === 'function') showToast('Номенклатура привязана: ' + mat.name, 'success');
+        loadCardMaterials(taskId);
+      }).catch(function(err) {
+        alert('Ошибка привязки: ' + (err.message || err));
+      });
+  } else {
+    var prInp = document.getElementById('price_mat_' + rowKey);
+    if (prInp && mat.price_default) prInp.value = mat.price_default;
+    var m = document.getElementById('_quick_catalog_picker_modal');
+    if (m) m.remove();
+    window._onTmcFactRowChange(taskId, rowKey);
+  }
+};
+
 function saveTaskMaterialsFact(taskId, options) {
   options = options || {};
-  return fetch('/api/tasks/' + encodeURIComponent(taskId) + '/materials', { headers: { 'Authorization': 'Bearer ' + S.token } })
-    .then(function(r){ return r.json(); })
+  return api('/tasks/' + encodeURIComponent(taskId) + '/materials')
     .then(function(materials) {
+      if (materials && materials.error) throw new Error(materials.error);
       if (!materials || !materials.length) return Promise.resolve({ success: true });
       var items = [];
       materials.forEach(function(m, idx) {
         var rowKey = m.id || m.material_id || ('row_' + idx);
         var inp = document.getElementById('fact_mat_' + rowKey);
+        var priceInp = document.getElementById('price_mat_' + rowKey);
         var suppInp = document.getElementById('supp_mat_' + rowKey);
-        var qty = inp ? parseFloat(inp.value) : (m.fact_qty != null ? m.fact_qty : m.plan_qty);
-        var supp = suppInp ? suppInp.value : (m.supplier || null);
-        items.push({ id: m.id, material_id: m.material_id, fact_qty: isNaN(qty) ? 0 : qty, supplier: supp });
+        var noteInp = document.getElementById('note_mat_' + rowKey);
+        var serialInp = document.getElementById('serial_mat_' + rowKey);
+        var locInp = document.getElementById('loc_mat_' + rowKey);
+
+        var qty = inp
+          ? (inp.value.trim() !== '' ? Number(inp.value) : null)
+          : (m.fact_qty !== null && m.fact_qty !== undefined && m.fact_qty !== '' ? Number(m.fact_qty) : null);
+        if (qty !== null && !Number.isFinite(qty)) qty = null;
+        var price = priceInp
+          ? (priceInp.value.trim() !== '' ? Number(priceInp.value) : null)
+          : (m.price !== null && m.price !== undefined && m.price !== '' ? Number(m.price) : null);
+        if (price !== null && !Number.isFinite(price)) price = null;
+        var total = qty !== null && price !== null ? Math.round(qty * price) : null;
+        var noteVal = noteInp ? noteInp.value.trim() : (m.note || null);
+
+        var item = {
+          id: m.id,
+          material_id: m.material_id,
+          fact_qty: qty,
+          price: price,
+          total_price: total,
+          note: noteVal,
+          supplier: m.supplier || null,
+          supplier_contractor_id: m.supplier_contractor_id || null
+        };
+        if (serialInp) item.serial_number = serialInp.value.trim();
+        if (locInp) item.installation_location = locInp.value.trim();
+        if (suppInp && suppInp.value !== 'keep') {
+          var selection = suppInp.value;
+          var selectedOrg = selection.startsWith('org:')
+            ? (S.contractors || []).find(function(org) {
+                return selection === 'org:' + Number(org.id) && org.type === 'supplier' &&
+                  org.is_own !== true && org.status === 'active';
+              })
+            : null;
+          item.supplier = selectedOrg ? selectedOrg.name_short : (selection === 'legacy' ? (m.supplier || null) : null);
+          item.supplier_contractor_id = selectedOrg ? Number(selectedOrg.id) : null;
+        }
+        items.push(item);
       });
 
-      return fetch('/api/tasks/' + encodeURIComponent(taskId) + '/materials/save-fact', {
+      return api('/tasks/' + encodeURIComponent(taskId) + '/materials/save-fact', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + S.token },
         body: JSON.stringify({ items: items })
       })
-      .then(function(r){ return r.json(); })
       .then(function(res) {
         if (res && res.success) {
           if (!options.silent) {
-            if (typeof showToast === 'function') showToast('✅ Фактический расход и поставщики ТМЦ сохранены', 'success');
-            else alert('✅ Фактический расход и поставщики ТМЦ сохранены!');
+            if (typeof showToast === 'function') showToast('✅ Фактический расход, цены и поставщики ТМЦ сохранены', 'success');
+            else alert('✅ Фактический расход, цены и поставщики ТМЦ сохранены!');
           }
           if (S.cardDraft) {
             delete S.cardDraft._tmcDirty;
@@ -6249,29 +8457,40 @@ window.uploadMaterialSpecExcel = function(file, taskId) {
 };
 
 window.addManualMaterialPrompt = function(taskId) {
-  var name = prompt('Введите наименование материала / оборудования:');
+  var isWorker = typeof S !== 'undefined' && S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
+  var name = prompt(isWorker
+    ? 'Введите наименование материала, докупленного самостоятельно:'
+    : 'Введите наименование материала / оборудования:');
   if (!name || !name.trim()) return;
-  var qtyStr = prompt('Количество (план):', '1');
-  var qty = parseFloat(qtyStr) || 1;
+  var qtyStr = prompt(isWorker ? 'Количество (по чеку):' : 'Количество (план):', '1');
+  var qty = parseFloat(qtyStr);
+  if (!Number.isFinite(qty) || qty < 0) return alert('Укажите корректное количество');
   var unit = prompt('Единица измерения (шт, м, компл):', 'шт') || 'шт';
   var model = prompt('Тип / марка (модель):', '') || '';
   var article = prompt('Артикул / код продукции:', '') || '';
-  var supplier = prompt('Поставщик (Склад компании, ЭТМ, Русский Свет и т.д.):', 'Склад компании') || '';
-  var priceStr = prompt('Цена за единицу (₽, опционально):', '0');
+  var supplier = isWorker
+    ? 'Докуплено монтажником'
+    : (prompt('Поставщик (Склад компании, ЭТМ, Русский Свет и т.д.):', 'Склад компании') || '');
+  var priceStr = prompt(isWorker ? 'Цена за единицу по чеку (₽):' : 'Цена за единицу (₽, опционально):', '0');
   var price = parseFloat(priceStr) || 0;
+  var payload = {
+    name: name.trim(),
+    model: model.trim(),
+    article: article.trim(),
+    supplier: supplier.trim(),
+    unit: unit.trim(),
+    plan_qty: isWorker ? 0 : qty,
+    price: price
+  };
+  if (isWorker) {
+    payload.fact_qty = qty;
+    payload.source = 'installer_purchased';
+  }
 
   fetch('/api/tasks/' + encodeURIComponent(taskId) + '/materials/add-item', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + S.token },
-    body: JSON.stringify({
-      name: name.trim(),
-      model: model.trim(),
-      article: article.trim(),
-      supplier: supplier.trim(),
-      unit: unit.trim(),
-      plan_qty: qty,
-      price: price
-    })
+    body: JSON.stringify(payload)
   })
   .then(function(r) { return r.json(); })
   .then(function(res) {
@@ -6324,17 +8543,37 @@ function writeOffTaskMaterials(taskId) {
   fetch('/api/tasks/' + encodeURIComponent(taskId) + '/materials', { headers: { 'Authorization': 'Bearer ' + S.token } })
     .then(function(r){ return r.json(); })
     .then(async function(materials) {
-      if (!materials || !materials.length) return;
+      if (!materials || !materials.length) return alert('Спецификация материалов пуста');
       var items = [];
-      materials.forEach(function(m) {
-        var inp = document.getElementById('fact_mat_' + m.material_id);
-        var suppInp = document.getElementById('supp_mat_' + m.material_id);
-        var qty = inp ? parseFloat(inp.value) : parseFloat(m.plan_qty);
+      var missingFactNames = [];
+      materials.forEach(function(m, idx) {
+        var rowKey = m.id || m.material_id || ('row_' + idx);
+        var inp = document.getElementById('fact_mat_' + rowKey);
+        var suppInp = document.getElementById('supp_mat_' + rowKey);
+        var priceInp = document.getElementById('price_mat_' + rowKey);
+        var rawQty = inp ? inp.value.trim() : (m.fact_qty !== null && m.fact_qty !== undefined && m.fact_qty !== '' ? String(m.fact_qty) : '');
+        var qty = rawQty === '' ? null : Number(rawQty);
+        if (qty === null || !Number.isFinite(qty) || qty < 0) missingFactNames.push(m.name || m.item_name || ('Позиция ' + (idx + 1)));
         var supp = suppInp ? suppInp.value : (m.supplier || null);
-        items.push({ material_id: m.material_id, quantity: isNaN(qty) ? m.plan_qty : qty, supplier: supp });
-      });
+        var price = priceInp ? parseFloat(priceInp.value) : (m.price != null ? parseFloat(m.price) : (parseFloat(m.price_default) || 0));
+        var total = (qty !== null && Number.isFinite(qty) && !isNaN(price)) ? Math.round(qty * price) : null;
 
-      if (!await confirmAction('Подтвердить фактический расход и списать материалы с виртуального склада подрядчика с фиксацией в себестоимости объекта?')) return;
+        items.push({
+          id: m.id,
+          material_id: m.material_id,
+          quantity: qty,
+          fact_qty: qty,
+          supplier: supp,
+          price: price,
+          total_price: total
+        });
+      });
+      if (missingFactNames.length) {
+        alert('Перед списанием укажите фактический расход (0 допускается) для позиций:\n' + missingFactNames.join('\n'));
+        return;
+      }
+
+      if (!await confirmAction('Подтвердить фактический расход и списать материалы на объект?\n\nБудут автоматически сформированы:\n1. Акт списания материалов (ТМЦ)\n2. Ведомость остатков ТМЦ к возврату на склад')) return;
 
       fetch('/api/tasks/' + encodeURIComponent(taskId) + '/materials/write-off', {
         method: 'POST',
@@ -6348,13 +8587,15 @@ function writeOffTaskMaterials(taskId) {
           if (t && res.total_tmc !== undefined) {
             t.tmc = res.total_tmc;
           }
-          var msg = '✅ Материалы успешно списаны со склада подрядчика!';
+          var msg = '✅ Материалы успешно списаны с подотчета объекта!';
           if (res.total_tmc) {
-            msg += '\nСебестоимость ТМЦ по объекту зафиксирована: ' + Math.round(res.total_tmc).toLocaleString('ru-RU') + ' ₽';
+            msg += '\nСебестоимость ТМЦ зафиксирована: ' + Math.round(res.total_tmc).toLocaleString('ru-RU') + ' ₽';
           }
-          if (typeof showToast === 'function') showToast(msg);
+          msg += '\nВ реестре документов сформированы Акт списания и Ведомость остатков.';
+          if (typeof showToast === 'function') showToast(msg, 'success');
           else alert(msg);
           loadCardMaterials(taskId);
+          if (typeof loadCardDocuments === 'function') loadCardDocuments(taskId);
           if (window.renderCardSmrCalculator) window.renderCardSmrCalculator(taskId);
           if (window.renderSmrChecklist) window.renderSmrChecklist(taskId);
         } else {
@@ -6482,7 +8723,10 @@ function renderSmrChecklist(taskId) {
   if (!el) return;
   var t = (S.tasks || []).find(function(x) { return String(x.id) === String(taskId); }) || {};
 
-  var factVal = (t.fact != null && t.fact !== '') ? Number(t.fact) : null;
+  var hasMountedCount = Boolean(window._curTaskMountedPorts && window._curTaskMountedPorts[taskId] !== undefined);
+  var factVal = hasMountedCount
+    ? Number(window._curTaskMountedPorts[taskId])
+    : ((t.fact != null && t.fact !== '') ? Number(t.fact) : null);
   var inOrderVal = Number(t.inOrder || t.ports || 0);
   var checkPorts = (factVal !== null && factVal > 0);
 
@@ -6495,7 +8739,7 @@ function renderSmrChecklist(taskId) {
     var dOut = new Date(rawEndDate);
     var dOutStr = String(rawEndDate).slice(0, 10).split('-').reverse().join('.');
     if (!isFactNonZero) {
-      dateDesc = 'Дата указана: ' + dOutStr + ' (⚠️ факт: 0 портов — работы не завершены!)';
+      dateDesc = 'Дата указана: ' + dOutStr + (factVal === null ? ' (⚠️ факт монтажа не указан)' : ' (⚠️ факт: 0 портов — работы не завершены!)');
     } else if (deadlineVal) {
       var dDl = new Date(deadlineVal);
       var diffDays = Math.round((dOut - dDl) / (1000 * 60 * 60 * 24));
@@ -6516,113 +8760,188 @@ function renderSmrChecklist(taskId) {
   var portsCount = (window._curTaskPorts && window._curTaskPorts[taskId] !== undefined) ? window._curTaskPorts[taskId] : 0;
   var factValNum = (factVal !== null && factVal !== undefined && factVal !== '') ? Number(factVal) : null;
   var isFactSet = (factValNum !== null && !isNaN(factValNum) && factValNum > 0);
-  
-  // КЖ считается выполненным ТОЛЬКО если:
-  // 1. Указан факт монтажа (> 0)
-  // 2. В кабельном журнале заведено ровно столько линий, сколько смонтировано фактически
-  // 3. Проложена ненулевая длина кабеля (totalCableLen > 0) - кабель должен быть фактически затянут и измерен!
+
+  // Отмеченные строки «Монт.✓» определяют факт, остальные строки КЖ остаются планом.
+  // Для выполнения пункта также должна быть внесена ненулевая длина кабеля.
   var totalCableLen = (window._curTaskTotalCableLen && window._curTaskTotalCableLen[taskId] !== undefined)
     ? Number(window._curTaskTotalCableLen[taskId]) || 0
     : 0;
-  var hasVolumeSync = isFactSet && (portsCount > 0) && (portsCount === factValNum);
+  var multiSubs = Array.isArray(window._curCardSubcontracts) ? window._curCardSubcontracts : [];
+  var multiSubsPortsSum = multiSubs.reduce(function(acc, s){ return acc + (Number(s.ports_count) || 0); }, 0);
+  var isMultiSubMatched = (multiSubs.length > 1 && multiSubsPortsSum > 0 && (multiSubsPortsSum === portsCount || (inOrderVal > 0 && multiSubsPortsSum === inOrderVal)));
+  var hasVolumeSync = (isFactSet && portsCount >= factValNum) || isMultiSubMatched;
   var checkKj = Boolean(hasVolumeSync && totalCableLen > 0);
 
-  var kjPct = (inOrderVal > 0 && portsCount > 0) ? Math.min(100, Math.round((portsCount / inOrderVal) * 100)) : (portsCount > 0 ? 100 : 0);
   var kjDesc = '';
-  if (!portsCount) {
+  if (isMultiSubMatched) {
+    kjDesc = portsCount + ' линий в КЖ (Распределено по субподрядчикам: ' + multiSubs.map(function(s){ return (s.ports_count || 0); }).join(' + ') + ' = ' + multiSubsPortsSum + ' портов)';
+  } else if (!portsCount) {
     kjDesc = 'КЖ не заполнен монтажником (0 линий)';
   } else if (!isFactSet) {
-    kjDesc = portsCount + ' линий в КЖ (⚠️ Не зафиксирован факт монтажа — укажите смонтированный объем)';
+    kjDesc = portsCount + ' линий в КЖ (⚠️ Отметьте смонтированные порты в колонке «Монт.✓»)';
   } else if (portsCount < factValNum) {
-    kjDesc = portsCount + ' из ' + factValNum + ' линий в КЖ (' + Math.round((portsCount / factValNum) * 100) + '% от факта, ⚠️ не все смонтированные линии внесены)';
-  } else if (portsCount > factValNum) {
-    kjDesc = '⚠️ Рассинхрон объемов! В КЖ ' + portsCount + ' линий, а в факте указано ' + factValNum + ' портов';
+    kjDesc = portsCount + ' из ' + factValNum + ' линий в КЖ (⚠️ не все смонтированные линии внесены)';
   } else if (totalCableLen === 0) {
-    kjDesc = portsCount + ' линий в КЖ (⚠️ Длина кабеля 0 м — замеры трасс не внесены, кабель не смонтирован!)';
+    kjDesc = factValNum + ' смонтировано из ' + portsCount + ' линий в КЖ (⚠️ Длина кабеля 0 м — замеры трасс не внесены)';
   } else {
-    kjDesc = portsCount + ' линий с маркировкой, ' + totalCableLen.toFixed(1) + ' м кабеля (✓ 100% соответствие факту монтажа)';
+    kjDesc = factValNum + ' смонтировано из ' + portsCount + ' линий КЖ, ' + totalCableLen.toFixed(1) + ' м кабеля';
   }
 
+  var isWorker = typeof S !== 'undefined' && S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
   var photosCount = (window._curTaskPhotos && window._curTaskPhotos[taskId] !== undefined) ? window._curTaskPhotos[taskId] : (window._curPhotoReportsCount || 0);
+  var photoAttachments = (window._curTaskPhotoAttachments && window._curTaskPhotoAttachments[taskId]) || [];
   var photoReportAccepted = Boolean(window._curPhotoReportAccepted || (t.rawData && t.rawData.photoReportAccepted) || (t.priemka && t.priemka.includes('Принято')));
   var checkPhotos = (photosCount > 0);
 
   var tmcAccepted = Boolean((t.rawData && t.rawData.tmcAccepted) || (t.raw_data && t.raw_data.tmcAccepted) || t.tmcAccepted);
   var tmcWrittenOff = Boolean(window._curMaterialsWrittenOff);
   var checkTmc = (tmcAccepted || tmcWrittenOff);
+  var formattedEndDate = rawEndDate ? String(rawEndDate).slice(0, 10) : '';
+
+  var PHOTO_CHECKLIST_ITEMS = [
+    { key: 'before',  label: '1. Общий вид зоны работ ДО монтажа' },
+    { key: 'cabinet', label: '2. Телекоммуникационный шкаф / патч-панель' },
+    { key: 'routes',  label: '3. Проложенные трассы / кабель-канал' },
+    { key: 'outlets', label: '4. Розетки и маркировка портов крупным планом' },
+    { key: 'after',   label: '5. Общий вид ПОСЛЕ монтажа (итог)' }
+  ];
+
+  var workerPhotoChecklistHtml = '';
+  if (isWorker) {
+    var foRows = PHOTO_CHECKLIST_ITEMS.map(function(fo) {
+      var tag = '[ФО:' + fo.key + ']';
+      var matched = photoAttachments.filter(function(a) {
+        return a && a.comment && String(a.comment).indexOf(tag) !== -1;
+      });
+      var linksHtml = matched.map(function(a) {
+        var cleanName = (typeof fixMojibake === 'function' ? fixMojibake(a.original_name) : a.original_name) || 'фото';
+        return '<button type="button" class="btn btn-xs btn-ghost js-fo-open-att" data-att-id="' + Number(a.id) + '" data-att-name="' + escHtml(cleanName) + '">🖼️ ' + escHtml(cleanName) + '</button>';
+      }).join(' ');
+      return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 8px;border:1px solid #e2e8f0;border-radius:4px;background:#f8fafc">' +
+        '<div style="flex:1;min-width:180px">' +
+          '<div style="font-size:.76rem;font-weight:600;color:var(--text)">' + (matched.length ? '✅ ' : '⬜ ') + escHtml(fo.label) + (matched.length ? (' <span class="badge b-green">' + matched.length + ' шт.</span>') : '') + '</div>' +
+          (linksHtml ? ('<div style="margin-top:2px;display:flex;gap:4px;flex-wrap:wrap">' + linksHtml + '</div>') : '') +
+        '</div>' +
+        '<div style="display:flex;gap:4px;align-items:center">' +
+          '<label class="btn btn-xs btn-ghost" title="Выбрать фото из галереи или с диска" style="cursor:pointer;margin:0">📁 Загрузить<input type="file" multiple accept="image/*" class="js-fo-upload-input" data-fo-key="' + escHtml(fo.key) + '" data-fo-label="' + escHtml(fo.label) + '" style="display:none"></label>' +
+          '<label class="btn btn-xs btn-outline" title="Сделать снимок с камеры телефона" style="cursor:pointer;margin:0">📷 Снять<input type="file" accept="image/*" capture="environment" class="js-fo-upload-input" data-fo-key="' + escHtml(fo.key) + '" data-fo-label="' + escHtml(fo.label) + '" style="display:none"></label>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+    workerPhotoChecklistHtml = '<div id="workerPhotoChecklistBox" style="margin-top:6px;padding-top:6px;border-top:1px dashed #e2e8f0;width:100%;display:flex;flex-direction:column;gap:4px">' +
+      '<div style="font-size:.73rem;font-weight:700;color:var(--text-2)">Чек-лист ФО (выберите файл или снимите с камеры телефона):</div>' +
+      foRows +
+    '</div>';
+  }
 
   var items = [
     {
       id: 'ports',
       title: '1. Смонтированный объем портов',
       desc: (factVal !== null && factVal > 0)
-        ? ('Смонтировано: ' + factVal + (inOrderVal ? ' из ' + inOrderVal + ' шт. (' + Math.round((factVal / inOrderVal) * 100) + '%)' : ' шт.') +
+        ? ('Смонтировано: ' + factVal + (inOrderVal > 0 ? ' из ' + inOrderVal + ' шт. (' + Math.round((factVal / inOrderVal) * 100) + '%)' : ' шт.') +
            (portsCount > 0 ? ' · в КЖ: ' + portsCount + ' шт.' + (totalCableLen > 0 ? ' (' + totalCableLen.toFixed(1) + ' м)' : '') : ''))
-        : (inOrderVal ? ('План: ' + inOrderVal + ' шт. (факт: 0 шт., работы не завершены)') : 'Факт монтажа не указан'),
+        : (factVal === 0
+          ? 'Факт: 0 шт. (работы не завершены)' + (inOrderVal > 0 ? ' · План: ' + inOrderVal + ' шт.' : '')
+          : (inOrderVal > 0 ? 'План: ' + inOrderVal + ' шт. (факт не указан)' : 'Факт монтажа не указан')),
       passed: checkPorts,
-      action: '<button type="button" class="btn btn-xs btn-ghost" onclick="var inp=document.querySelector(\'#smrClosingBlock input[type=number]\');if(inp){inp.focus();inp.select();}" style="font-size:.7rem;padding:2px 6px">Указать факт</button>'
+      inlineControl: isWorker ? (
+        '<label style="font-size:.73rem;color:var(--text-2);display:inline-flex;align-items:center;gap:5px" title="Заполняется автоматически по отметкам «Монт.✓» в кабельном журнале">' +
+          'Смонтировано:' +
+          '<input type="number" class="inp" min="0" name="fact" data-key="fact" id="cardSmrFact" value="' + (factVal !== null ? factVal : '') + '" readonly style="width:64px;padding:2px 6px;font-size:.8rem;font-weight:700">' +
+        '</label>'
+      ) : '',
+      action: '<button type="button" class="btn btn-xs btn-ghost" onclick="var inp=document.querySelector(\'#portsTableBody .port-mounted-checkbox:not(:checked)\')||document.querySelector(\'#portsTableBody .port-mounted-checkbox\');if(inp)inp.focus();" title="Перейти к отметкам «Монт.✓» в таблице КЖ ниже" style="font-size:.7rem;padding:2px 6px">Отметить в КЖ</button>'
     },
     {
       id: 'date',
       title: '2. Фактическая дата завершения СМР',
       desc: dateDesc,
       passed: checkDate,
-      action: '<button type="button" class="btn btn-xs btn-ghost" onclick="var inp=document.getElementById(\'cardSmrActualEndDate\');if(inp){inp.focus();}else{inp=document.getElementById(\'cardDataVyhoda\');if(inp)inp.focus();}" style="font-size:.7rem;padding:2px 6px">Указать дату</button>'
+      inlineControl: isWorker ? (
+        '<input type="date" class="inp" name="smrActualEndDate" data-key="smrActualEndDate" id="cardSmrActualEndDate" value="' + escHtml(formattedEndDate) + '" title="Укажите фактическую дату завершения монтажа — сохраняется автоматически" style="padding:2px 6px;font-size:.8rem">'
+      ) : '',
+      action: isWorker ? '' : '<button type="button" class="btn btn-xs btn-ghost" onclick="var inp=document.getElementById(\'cardSmrActualEndDate\');if(inp){inp.focus();}else{inp=document.getElementById(\'cardDataVyhoda\');if(inp)inp.focus();}" style="font-size:.7rem;padding:2px 6px">Указать дату</button>'
     },
     {
       id: 'kj',
       title: '3. Кабельный журнал (КЖ) / Схема портов',
       desc: kjDesc,
       passed: checkKj,
-      action: '<button type="button" class="btn btn-xs btn-ghost" onclick="addPortRow(\'' + encodeURIComponent(taskId) + '\')" style="font-size:.7rem;padding:2px 6px">+ Добавить порт</button>'
+      action: '<button type="button" class="btn btn-xs btn-ghost" onclick="addPortRow(\'' + encodeURIComponent(taskId) + '\')" title="Добавить строку порта в таблицу КЖ ниже" style="font-size:.7rem;padding:2px 6px">+ Добавить порт</button>'
     },
     {
       id: 'photos',
       title: '4. Фотоотчет с объекта (до/после монтажа)',
       desc: photosCount > 0 ? (photosCount + ' фото загружено' + (photoReportAccepted ? ' (✓ фотоотчет принят куратором)' : ' (ожидает приемки)')) : 'Фотоотчет монтажника не прикреплен',
       passed: checkPhotos,
-      action: '<label class="btn btn-xs btn-ghost" style="cursor:pointer;font-size:.7rem;padding:2px 6px;margin:0">📷 Загрузить фото<input type="file" multiple accept="image/*" style="display:none" onchange="handleAttachmentUpload(\'' + taskId + '\',\'photo_report\',this.files)"></label>'
+      extraBlock: workerPhotoChecklistHtml,
+      action: '<label class="btn btn-xs btn-ghost" style="cursor:pointer;font-size:.7rem;padding:2px 6px;margin:0" title="Загрузить фотографии объекта">📷 Загрузить фото<input type="file" multiple accept="image/*" style="display:none" onchange="handleAttachmentUpload(\'' + taskId + '\',\'photo_report\',this.files)"></label>'
     },
     {
       id: 'tmc',
-      title: '5. Отчет ТМЦ и электронный акцепт подотчета',
-      desc: tmcAccepted ? 'ТМЦ приняты в подотчет монтажником' : (tmcWrittenOff ? 'ТМЦ списаны со склада' : 'Подотчет ТМЦ не акцептован'),
+      title: isWorker ? '5. Отчёт по использованию ТМЦ' : '5. Отчет ТМЦ и электронный акцепт подотчета',
+      desc: isWorker
+        ? ((tmcAccepted || tmcWrittenOff) ? 'Отчёт по использованию ТМЦ подан' : 'Отчёт по использованию ТМЦ ещё не подан')
+        : (tmcAccepted ? 'ТМЦ приняты в подотчет монтажником' : (tmcWrittenOff ? 'ТМЦ списаны со склада' : 'Подотчет ТМЦ не акцептован')),
       passed: checkTmc,
-      action: '<button type="button" class="btn btn-xs btn-ghost" onclick="setCardTab(\'supply\')" style="font-size:.7rem;padding:2px 6px">Перейти к ТМЦ →</button>'
+      action: isWorker
+        ? '<button type="button" class="btn btn-xs btn-ghost" id="btnChecklistGoSupply" title="Перейти на вкладку «Закрытие и учет ТМЦ» для заполнения фактического расхода" style="font-size:.7rem;padding:2px 6px">Подать отчёт по использованию →</button>'
+        : '<button type="button" class="btn btn-xs btn-ghost" onclick="setCardTab(\'supply\')" style="font-size:.7rem;padding:2px 6px">Перейти к ТМЦ →</button>'
     }
   ];
 
   var passedCount = items.filter(function(x){ return x.passed; }).length;
   var allPassed = (passedCount === items.length);
+  var smrSt = t.statusSmr || t.status_smr || 'in_progress';
 
   var bannerBg = allPassed ? '#f0fdf4' : '#fffbeb';
   var bannerBorder = allPassed ? '#86efac' : '#fde68a';
   var bannerColor = allPassed ? '#166534' : '#92400e';
-  var bannerTitle = allPassed 
+  var bannerTitle = allPassed
     ? '✅ Чек-лист готовности монтажника успешно пройден (' + passedCount + ' из ' + items.length + ')'
     : '📋 Чек-лист готовности монтажника к закрытию СМР (' + passedCount + ' из ' + items.length + ' выполнено)';
   var bannerSubtitle = allPassed
-    ? 'Все обязательные данные СМР зафиксированы: объем портов, дата выхода, кабельный журнал, фотоотчет и отчет ТМЦ. Объект готов к передаче в проектирование ИД.'
-    : 'Для сдачи объекта в проектный отдел заполните все обязательные пункты чек-листа:';
+    ? 'Все обязательные данные СМР зафиксированы: объем портов, дата выхода, кабельный журнал, фотоотчет и отчет ТМЦ. Объект готов к сдаче на приёмку.'
+    : 'Для сдачи объекта заполните пункты чек-листа ниже:';
 
   var itemsHtml = items.map(function(item) {
     var icon = item.passed ? '✅' : '⏳';
     var badgeClass = item.passed ? 'badge b-green' : 'badge b-orange';
     var badgeText = item.passed ? '✓ Выполнено' : 'Требуется';
-    return '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border-bottom:1px solid #f1f5f9;gap:8px;flex-wrap:wrap;background:#ffffff;border-radius:4px;margin-bottom:3px">' +
-      '<div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1">' +
-        '<span style="font-size:1rem;line-height:1">' + icon + '</span>' +
-        '<div style="min-width:0">' +
-          '<div style="font-size:.8rem;font-weight:700;color:var(--text)">' + item.title + '</div>' +
-          '<div style="font-size:.73rem;color:var(--text-3)">' + item.desc + '</div>' +
+    return '<div style="display:flex;flex-direction:column;padding:6px 8px;border-bottom:1px solid #f1f5f9;gap:4px;background:#ffffff;border-radius:4px;margin-bottom:3px">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+        '<div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1">' +
+          '<span style="font-size:1rem;line-height:1">' + icon + '</span>' +
+          '<div style="min-width:0">' +
+            '<div style="font-size:.8rem;font-weight:700;color:var(--text)">' + item.title + '</div>' +
+            '<div style="font-size:.73rem;color:var(--text-3)">' + item.desc + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+          (item.inlineControl || '') +
+          '<span class="' + badgeClass + '" style="font-size:.7rem;padding:2px 6px">' + badgeText + '</span>' +
+          (!item.passed ? item.action : '') +
         '</div>' +
       '</div>' +
-      '<div style="display:flex;align-items:center;gap:6px">' +
-        '<span class="' + badgeClass + '" style="font-size:.7rem;padding:2px 6px">' + badgeText + '</span>' +
-        (!item.passed ? item.action : '') +
-      '</div>' +
+      (item.extraBlock || '') +
     '</div>';
   }).join('');
+
+  var checklistHeaderRightHtml = '';
+  if (isWorker) {
+    if (smrSt === 'done') {
+      checklistHeaderRightHtml = '<span class="badge b-green" style="font-weight:700;font-size:.75rem;padding:3px 8px">✅ СМР приняты куратором</span>';
+    } else if (smrSt === 'review') {
+      checklistHeaderRightHtml = '<span class="badge b-blue" style="font-weight:700;font-size:.75rem;padding:3px 8px">⏳ Заявлено на приёмку</span>';
+    } else {
+      checklistHeaderRightHtml = '<button type="button" class="btn btn-sm btn-primary" id="btnWorkerSubmitSmr" title="Заявить выполненные СМР, КЖ, фотоотчёт и отчёт по ТМЦ на проверку куратору">📤 Заявить на приёмку</button>';
+    }
+  } else {
+    checklistHeaderRightHtml = allPassed
+      ? '<span class="badge b-green" style="font-weight:700;font-size:.75rem;padding:3px 8px">Готов к сдаче в ИД</span>'
+      : '<span class="badge b-orange" style="font-weight:700;font-size:.75rem;padding:3px 8px">Осталось: ' + (items.length - passedCount) + '</span>';
+  }
 
   el.innerHTML = '<div style="background:' + bannerBg + ';border:1.5px solid ' + bannerBorder + ';border-radius:8px;padding:10px 12px">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px">' +
@@ -6630,15 +8949,47 @@ function renderSmrChecklist(taskId) {
         '<div style="font-weight:700;font-size:.86rem;color:' + bannerColor + '">' + bannerTitle + '</div>' +
         '<div style="font-size:.74rem;color:' + bannerColor + ';opacity:.9">' + bannerSubtitle + '</div>' +
       '</div>' +
-      (allPassed 
-        ? '<span class="badge b-green" style="font-weight:700;font-size:.75rem;padding:3px 8px">Готов к сдаче в ИД</span>'
-        : '<span class="badge b-orange" style="font-weight:700;font-size:.75rem;padding:3px 8px">Осталось: ' + (items.length - passedCount) + '</span>'
-      ) +
+      checklistHeaderRightHtml +
     '</div>' +
     '<div style="display:flex;flex-direction:column;gap:3px;margin-top:8px">' +
       itemsHtml +
     '</div>' +
   '</div>';
+
+  var btnWorkerSubmitSmr = el.querySelector('#btnWorkerSubmitSmr');
+  if (btnWorkerSubmitSmr) {
+    btnWorkerSubmitSmr.addEventListener('click', function() {
+      window.submitSmr(taskId);
+    });
+  }
+  var btnGoSupply = el.querySelector('#btnChecklistGoSupply');
+  if (btnGoSupply) {
+    btnGoSupply.addEventListener('click', function() {
+      setCardTab('supply');
+    });
+  }
+  el.querySelectorAll('.js-fo-upload-input').forEach(function(inp) {
+    inp.addEventListener('change', function() {
+      var files = this.files;
+      if (!files || !files.length) return;
+      var foKey = this.getAttribute('data-fo-key') || '';
+      var foLabel = this.getAttribute('data-fo-label') || '';
+      var commentStr = foKey ? ('[ФО:' + foKey + '] ' + foLabel) : foLabel;
+      uploadAttachments(taskId, 'photo_report', files, commentStr).then(function() {
+        showToast('✓ Фото по пункту ФО загружено', 'success');
+        refreshAttachmentsList(taskId);
+      }).catch(function(err) {
+        showToast('Ошибка загрузки фото: ' + ((err && err.message) || err), 'error');
+      });
+    });
+  });
+  el.querySelectorAll('.js-fo-open-att').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var attId = Number(this.getAttribute('data-att-id'));
+      var attName = this.getAttribute('data-att-name') || 'Фото';
+      if (typeof openAttachment === 'function') openAttachment(attId, false, null, attName);
+    });
+  });
 }
 window.renderSmrChecklist = renderSmrChecklist;
 
@@ -6713,7 +9064,23 @@ function loadCardSubcontracts(taskId) {
         return;
       }
 
-      var html = '<div style="display:flex;flex-direction:column;gap:10px">';
+      var activeSubsList = subs.filter(function(s) {
+        return s && !['replaced', 'cancelled'].includes(String(s.status || '').toLowerCase());
+      });
+      var totalAssignedPorts = activeSubsList.reduce(function(acc, s){ return acc + (Number(s.ports_count) || 0); }, 0);
+      var curTask = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); }) || {};
+      var totalTaskPorts = Number(curTask.inOrder || curTask.ports || curTask.fact || 0);
+
+      var multiSubBanner = '';
+      if (activeSubsList.length > 1) {
+        var portsSplitStr = activeSubsList.map(function(s){ return Number(s.ports_count) || 0; }).join(' + ');
+        multiSubBanner = '<div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:.82rem;color:#1e40af;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px">' +
+          '<span>👥 <b>Распределено по субподрядчикам:</b> ' + portsSplitStr + ' = <b>' + totalAssignedPorts + '</b>' + (totalTaskPorts > 0 ? ' из <b>' + totalTaskPorts + '</b> портов' : ' портов') + '</span>' +
+          (totalTaskPorts > 0 && totalAssignedPorts === totalTaskPorts ? '<span class="badge b-green" style="font-size:.72rem">✓ 100% распределено</span>' : '') +
+        '</div>';
+      }
+
+      var html = multiSubBanner + '<div style="display:flex;flex-direction:column;gap:10px">';
       subs.forEach(function(sub) {
         var statusMap = {
           assigned: { label: 'Назначен', cls: 'b-pink' },
@@ -6721,13 +9088,16 @@ function loadCardSubcontracts(taskId) {
           smr_done: { label: 'СМР выполнено', cls: 'b-green' },
           correction: { label: 'На исправлении', cls: 'b-red' },
           accepted: { label: 'Принято', cls: 'b-acceptance' },
-          paid: { label: 'Оплачено', cls: 'b-payment' }
+          paid: { label: 'Оплачено', cls: 'b-payment' },
+          replaced: { label: 'Заменён', cls: 'b-gray' },
+          cancelled: { label: 'Отменён', cls: 'b-red' }
         };
         var st = statusMap[sub.status] || { label: sub.status, cls: 'b-gray' };
+        var isArchivedSub = ['replaced', 'cancelled'].includes(String(sub.status || '').toLowerCase());
         var priceStr = Number(sub.price_agreed || 0) > 0 ? fmtMoney(sub.price_agreed) : '—';
         var deadlineStr = sub.deadline ? sub.deadline.slice(0, 10).split('-').reverse().join('.') : '—';
 
-        html += '<div style="border:1.5px solid var(--border);border-radius:8px;padding:12px;background:#fff">' +
+        html += '<div style="border:1.5px solid var(--border);border-radius:8px;padding:12px;background:' + (isArchivedSub ? '#f8fafc;opacity:.75' : '#fff') + '">' +
           '<div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;margin-bottom:8px">' +
             '<div>' +
               '<div style="font-weight:700;font-size:.95rem;color:var(--text)">' + escHtml(sub.contractor_name || 'Подрядчик не выбран') + '</div>' +
@@ -6748,7 +9118,9 @@ function loadCardSubcontracts(taskId) {
 
           '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:8px;background:var(--bg);padding:8px 10px;border-radius:6px;font-size:.8rem;margin-bottom:10px">' +
             '<div>Вид работ: <b>' + escHtml(sub.work_type) + '</b></div>' +
+            '<div>Объем портов: <b style="color:var(--text)">' + (sub.ports_count != null ? (sub.ports_count + ' шт.') : '—') + '</b></div>' +
             '<div>Сумма субподряда: <b style="color:var(--blue)">' + priceStr + '</b></div>' +
+            (sub.distance_km ? '<div>Удалённость: <b>' + escHtml(sub.distance_km) + ' км</b></div>' : '') +
             (sub.own_company_name ? '<div>Генподрядчик: <b style="color:var(--primary)">' + escHtml(sub.own_company_name) + '</b></div>' : '') +
             (sub.contract_number ? '<div>Договор: <b>' + escHtml(sub.contract_number) + (sub.contract_date ? (' от ' + escHtml(sub.contract_date.slice(0,10).split('-').reverse().join('.'))) : '') + '</b></div>' : '') +
             '<div>Срок (дедлайн): <b>' + deadlineStr + '</b></div>' +
@@ -6760,7 +9132,7 @@ function loadCardSubcontracts(taskId) {
           '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">' +
             '<div style="display:flex;gap:6px;flex-wrap:wrap">' +
               '<button class="btn btn-sm btn-ghost" onclick="generateSubcontractDoc(\'' + escHtml(taskId) + '\', ' + sub.id + ', \'subcontract_agreement\')" title="Открыть Договор субподряда в редакторе Stockeasy">🤝 Договор</button>' +
-              '<button class="btn btn-sm btn-ghost" onclick="generateSubcontractDoc(\'' + escHtml(taskId) + '\', ' + sub.id + ', \'order_subcontract\')" title="Открыть Заявку / Заказ (Приложение №2) в редакторе Stockeasy">📄 Заказ (Прил. 2)</button>' +
+              '<button class="btn btn-sm btn-ghost" onclick="generateSubcontractDoc(\'' + escHtml(taskId) + '\', ' + sub.id + ', \'order_subcontract\')" title="Открыть Приложение № 2 (Заявку на работы) в редакторе Stockeasy">📄 Приложение № 2 / Заявка (Заказ)</button>' +
               '<button class="btn btn-sm btn-ghost" onclick="generateSubcontractDoc(\'' + escHtml(taskId) + '\', ' + sub.id + ', \'completion_act\')" title="Открыть Акт сдачи-приемки («Сдал/Принял») в редакторе Stockeasy">🤝 Акт «Сдал/Принял»</button>' +
               '<button class="btn btn-sm btn-ghost" onclick="generateSubcontractDoc(\'' + escHtml(taskId) + '\', ' + sub.id + ', \'invoice\')" title="Открыть Счет от подрядчика в редакторе Stockeasy">💰 Счет</button>' +
               '<button class="btn btn-sm btn-ghost" onclick="generateSubcontractDoc(\'' + escHtml(taskId) + '\', ' + sub.id + ', \'tmc_act\')" title="Открыть Акт расхода ТМЦ в редакторе Stockeasy">📦 Акт ТМЦ</button>' +
@@ -6781,6 +9153,7 @@ function loadCardSubcontracts(taskId) {
       cont.innerHTML = '<div style="color:var(--red)">Ошибка загрузки субподрядов: ' + escHtml(err.message) + '</div>';
     });
 }
+window.loadCardSubcontracts = loadCardSubcontracts;
 
 function openSubcontractModal(taskId, editId) {
   var old = document.getElementById('_subcontract_modal');
@@ -7431,10 +9804,10 @@ function saveSubcontract(taskId, editId) {
         t.macroStatus = 'assigned';
         t.stageNum = 1;
       }
-      api('/tasks/' + encodeURIComponent(taskId), { 
-        method: 'PUT', 
-        headers: { 'Content-Type': 'application/json' }, 
-        body: JSON.stringify({ contractor: targetContr, status: 'progress', macroStatus: t.macroStatus, stageNum: t.stageNum }) 
+      api('/tasks/' + encodeURIComponent(taskId), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contractor: targetContr, status: 'progress', macroStatus: t.macroStatus, stageNum: t.stageNum })
       });
     }
     loadCardSubcontracts(taskId);
@@ -7474,13 +9847,31 @@ async function deleteSubcontract(taskId, subId) {
     });
 }
 
-window.generateTaskDoc = function(taskId, docType, optSubcontractId) {
+window.generateTaskDoc = function(taskId, docType, optSubcontractId, optOpts) {
+  var opts = optOpts || {};
+  var isWorker = typeof S !== 'undefined' && S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
+  var workerWritableTypes = ['completion_act', 'invoice', 'tmc_act', 'equipment_acceptance_act'];
+  var readOnlyMode = Boolean(opts.readOnly || (isWorker && !workerWritableTypes.includes(docType)));
+
+  // Проверяем, есть ли уже созданный черновик этого документа в реестре задачи
+  var existingDoc = null;
+  if (Array.isArray(window._cardDocsCache)) {
+    existingDoc = window._cardDocsCache.find(function(d) {
+      if (String(d.task_id) !== String(taskId)) return false;
+      if (d.doc_type !== docType) return false;
+      if (optSubcontractId && d.subcontract_id && String(d.subcontract_id) !== String(optSubcontractId)) return false;
+      return true;
+    });
+  }
+
   // Если доступен визуальный редактор — открываем документ сразу в окне без скачивания!
   if (typeof window.openDocumentEditor === 'function') {
     window.openDocumentEditor({
+      existingDocId: existingDoc ? existingDoc.id : null,
       templateCode: docType,
       taskId: taskId,
       subcontractId: optSubcontractId,
+      readOnly: readOnlyMode,
       onSaved: function() {
         if (typeof window.loadCardDocuments === 'function') {
           window.loadCardDocuments(taskId);
@@ -7491,7 +9882,7 @@ window.generateTaskDoc = function(taskId, docType, optSubcontractId) {
   }
 
   var docTitles = {
-    order_subcontract: 'Заявка (Заказ на работы) [Прил. №2]',
+    order_subcontract: 'Приложение № 2 / Заявка (Заказ)',
     completion_act: 'Акт вып. работ [к заказу]',
     invoice: 'Счет на оплату',
     permit_letter: 'Письмо на допуск на объект',
@@ -7541,13 +9932,15 @@ function generateTaskRegistryDoc(taskId) {
 function loadCardDocuments(taskId) {
   var cont = document.getElementById('cardDocumentsContainer');
   if (!cont) return;
+  var isWorker = typeof S !== 'undefined' && S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
   api('/tasks/' + encodeURIComponent(taskId) + '/documents')
     .then(function(docs) {
       window._cardDocsCache = Array.isArray(docs) ? docs : [];
       if (!Array.isArray(docs) || !docs.length) {
         cont.innerHTML = '<div style="color:var(--text-3);font-size:.82rem;padding:8px 0">' +
-          'Официальные документы пока не сформированы и не учтены. ' +
-          'Нажмите «📄 Заявка (Прил. №2)», «🪪 Допуск на объект ▾» или учтите входящий счет/акт контрагента через кнопку «📎 Учесть Счет / Акт контрагента».' +
+          (isWorker
+            ? 'Документы по заявке пока не сформированы. Вы можете создать «Акт вып. работ», «Счёт», «Отчет монтажника (ТМЦ)» или нарисовать схему СКС.'
+            : 'Официальные документы пока не сформированы и не учтены. Нажмите «📄 Заказ-наряд (Прил. №1)», «🪪 Допуск на объект ▾» или учтите входящий счет/акт контрагента через кнопку «📎 Учесть Счет / Акт контрагента».') +
         '</div>';
         return;
       }
@@ -7563,6 +9956,7 @@ function loadCardDocuments(taskId) {
           '<th style="padding:6px 8px;text-align:right">Действия</th>' +
         '</tr></thead><tbody>';
 
+      var workerWritableTypes = ['completion_act', 'invoice', 'tmc_act', 'equipment_acceptance_act'];
       docs.forEach(function(d) {
         var rawDate = d.doc_date || d.created_at;
         var dateStr = rawDate ? rawDate.slice(0, 10).split('-').reverse().join('.') : '—';
@@ -7570,54 +9964,75 @@ function loadCardDocuments(taskId) {
         var isIncoming = Boolean(meta.is_incoming || d.is_incoming);
         var amountVal = (meta.amount !== undefined && meta.amount !== null && meta.amount !== '') ? parseFloat(meta.amount) : (d.amount ? parseFloat(d.amount) : null);
         var curStatus = meta.status || d.status || 'generated';
+        var docReadOnly = Boolean(isWorker && !workerWritableTypes.includes(d.doc_type));
 
         // Badges for doc_type
         var typeBadge = '<span class="badge b-gray" style="font-size:.68rem">' + escHtml(d.doc_type || 'Документ') + '</span>';
-        if (d.doc_type === 'order_subcontract') typeBadge = '<span class="badge b-blue" style="font-size:.68rem">Заявка [Прил. №2]</span>';
+        if (d.doc_type === 'subcontract_agreement') typeBadge = '<span class="badge b-blue" style="font-size:.68rem">🤝 Договор субподряда</span>';
+        else if (d.doc_type === 'order_subcontract') typeBadge = '<span class="badge b-blue" style="font-size:.68rem">📄 Приложение № 2 / Заявка</span>';
+        else if (d.doc_type === 'tmc_spec' || d.doc_type === 'material_spec') typeBadge = '<span class="badge b-orange" style="font-size:.68rem">📦 Спецификация ТМЦ [Прил. №2]</span>';
         else if (d.doc_type === 'completion_act') typeBadge = '<span class="badge b-green" style="font-size:.68rem">Акт вып. работ</span>';
         else if (d.doc_type === 'invoice') typeBadge = '<span class="badge b-yellow" style="font-size:.68rem">Счет на оплату</span>';
-        else if (d.doc_type === 'tmc_act') typeBadge = '<span class="badge b-gray" style="font-size:.68rem">Отчет ТМЦ</span>';
+        else if (d.doc_type === 'tmc_act') typeBadge = '<span class="badge b-gray" style="font-size:.68rem">📦 Акт списания ТМЦ</span>';
+        else if (d.doc_type === 'tmc_remainder_act') typeBadge = '<span class="badge b-yellow" style="font-size:.68rem">📦 Ведомость остатков ТМЦ</span>';
+        else if (d.doc_type === 'equipment_acceptance_act') typeBadge = '<span class="badge b-blue" style="font-size:.68rem">📋 Акт смонт. оборудования</span>';
         else if (d.doc_type === 'id_registry') typeBadge = '<span class="badge b-purple" style="font-size:.68rem">Альбом ИД (СКС)</span>';
         else if (d.doc_type === 'permit_letter') typeBadge = '<span class="badge" style="font-size:.68rem;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe">✉️ Письмо на допуск</span>';
         else if (d.doc_type === 'access_order') typeBadge = '<span class="badge" style="font-size:.68rem;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa">📋 Заказ-наряд</span>';
         else if (d.doc_type === 'work_permit') typeBadge = '<span class="badge" style="font-size:.68rem;background:#fef2f2;color:#dc2626;border:1px solid #fecaca">🛡️ Наряд-допуск</span>';
         else if (d.doc_type === 'contract') typeBadge = '<span class="badge b-blue" style="font-size:.68rem">Договор</span>';
         else if (d.doc_type === 'power_attorney') typeBadge = '<span class="badge b-gray" style="font-size:.68rem">Доверенность</span>';
+        else if (d.doc_type === 'ks2_ks3') typeBadge = '<span class="badge b-green" style="font-size:.68rem">📊 КС-2 / КС-3</span>';
         else if (d.doc_type === 'upd') typeBadge = '<span class="badge b-purple" style="font-size:.68rem">УПД</span>';
 
         // Badges for status
+        var statusClickAttr = isWorker ? '' : (' onclick="openEditTaskDocModal(\'' + escHtml(taskId) + '\', ' + d.id + ')" title="Кликните для редактирования статуса"');
+        var statusCursor = isWorker ? 'default' : 'pointer';
         var statusBadge = '';
         if (curStatus === 'paid') {
-          statusBadge = '<span class="badge" style="font-size:.68rem;background:#dcfce7;color:#15803d;border:1px solid #86efac;cursor:pointer" onclick="openEditTaskDocModal(\'' + escHtml(taskId) + '\', ' + d.id + ')" title="Кликните для редактирования статуса">✅ Оплачен</span>';
+          statusBadge = '<span class="badge" style="font-size:.68rem;background:#dcfce7;color:#15803d;border:1px solid #86efac;cursor:' + statusCursor + '"' + statusClickAttr + '>✅ Оплачен</span>';
         } else if (curStatus === 'signed') {
-          statusBadge = '<span class="badge" style="font-size:.68rem;background:#dcfce7;color:#15803d;border:1px solid #86efac;cursor:pointer" onclick="openEditTaskDocModal(\'' + escHtml(taskId) + '\', ' + d.id + ')" title="Кликните для редактирования статуса">🟢 Подписан</span>';
+          statusBadge = '<span class="badge" style="font-size:.68rem;background:#dcfce7;color:#15803d;border:1px solid #86efac;cursor:' + statusCursor + '"' + statusClickAttr + '>🟢 Подписан</span>';
         } else if (curStatus === 'sent') {
-          statusBadge = '<span class="badge" style="font-size:.68rem;background:#f3e8ff;color:#7e22ce;border:1px solid #d8b4fe;cursor:pointer" onclick="openEditTaskDocModal(\'' + escHtml(taskId) + '\', ' + d.id + ')" title="Кликните для редактирования статуса">🟣 Передан на подпись</span>';
+          statusBadge = '<span class="badge" style="font-size:.68rem;background:#f3e8ff;color:#7e22ce;border:1px solid #d8b4fe;cursor:' + statusCursor + '"' + statusClickAttr + '>🟣 Передан на подпись</span>';
         } else if (curStatus === 'agreed') {
-          statusBadge = '<span class="badge" style="font-size:.68rem;background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;cursor:pointer" onclick="openEditTaskDocModal(\'' + escHtml(taskId) + '\', ' + d.id + ')" title="Кликните для редактирования статуса">🔵 Согласован</span>';
+          statusBadge = '<span class="badge" style="font-size:.68rem;background:#eff6ff;color:#1d4ed8;border:1px solid #93c5fd;cursor:' + statusCursor + '"' + statusClickAttr + '>🔵 Согласован</span>';
         } else if (curStatus === 'issued') {
-          statusBadge = '<span class="badge" style="font-size:.68rem;background:#fef3c7;color:#b45309;border:1px solid #fde68a;cursor:pointer" onclick="openEditTaskDocModal(\'' + escHtml(taskId) + '\', ' + d.id + ')" title="Кликните для редактирования статуса">⏳ Выставлен</span>';
+          statusBadge = '<span class="badge" style="font-size:.68rem;background:#fef3c7;color:#b45309;border:1px solid #fde68a;cursor:' + statusCursor + '"' + statusClickAttr + '>⏳ Выставлен</span>';
         } else if (curStatus === 'draft') {
-          statusBadge = '<span class="badge" style="font-size:.68rem;background:#fef9c3;color:#854d0e;border:1px solid #fef08a;cursor:pointer" onclick="openEditTaskDocModal(\'' + escHtml(taskId) + '\', ' + d.id + ')" title="Кликните для редактирования статуса">🟡 Черновик</span>';
+          statusBadge = '<span class="badge" style="font-size:.68rem;background:#fef9c3;color:#854d0e;border:1px solid #fef08a;cursor:' + statusCursor + '"' + statusClickAttr + '>🟡 Черновик</span>';
         } else {
-          statusBadge = '<span class="badge" style="font-size:.68rem;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;cursor:pointer" onclick="openEditTaskDocModal(\'' + escHtml(taskId) + '\', ' + d.id + ')" title="Кликните для редактирования статуса">⚡ Сформирован</span>';
+          statusBadge = '<span class="badge" style="font-size:.68rem;background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;cursor:' + statusCursor + '"' + statusClickAttr + '>⚡ Сформирован</span>';
         }
 
         // Title and file link
         var titleHtml = '';
         var isDocx = (d.file_url || '').toLowerCase().indexOf('.docx') !== -1;
         var isPdf = (d.file_url || '').toLowerCase().indexOf('.pdf') !== -1;
+        var isXlsx = (d.file_url || '').toLowerCase().indexOf('.xlsx') !== -1;
         var fileFormatBadge = isDocx
           ? '<span class="badge b-blue" style="font-size:.65rem;padding:1px 5px;font-weight:700" title="Документ Microsoft Word (.docx)">DOCX</span>'
-          : (isPdf ? '<span class="badge b-red" style="font-size:.65rem;padding:1px 5px;font-weight:700" title="Документ Adobe PDF (.pdf)">PDF</span>' : '');
+          : (isPdf ? '<span class="badge b-red" style="font-size:.65rem;padding:1px 5px;font-weight:700" title="Документ Adobe PDF (.pdf)">PDF</span>'
+            : (isXlsx ? '<span class="badge b-green" style="font-size:.65rem;padding:1px 5px;font-weight:700" title="Таблица Microsoft Excel (.xlsx)">XLSX</span>' : ''));
 
-        titleHtml = '<a href="javascript:void(0)" onclick="window.openDocumentEditor({ existingDocId: ' + d.id + ', taskId: \'' + escHtml(taskId) + '\' })" style="font-weight:600;display:inline-flex;align-items:center;gap:6px;color:var(--blue)" title="Открыть в редакторе Stockeasy">' +
-          (isIncoming ? '📎' : '📄') + ' ' + escHtml(d.title || 'Документ') +
-          (fileFormatBadge ? ' ' + fileFormatBadge : '') +
-        '</a>';
+        var editorOptsStr = '{ existingDocId: ' + d.id + ', taskId: \'' + escHtml(taskId) + '\'' + (docReadOnly ? ', readOnly: true' : '') + ' }';
+        if (isXlsx && d.file_url) {
+          titleHtml = '<a href="javascript:void(0)" class="js-doc-xlsx-dl" data-file-url="' + escHtml(d.file_url) + '" data-file-title="' + escHtml((d.title || 'document') + '.xlsx') + '" style="font-weight:600;display:inline-flex;align-items:center;gap:6px;color:var(--blue)" title="Скачать Excel (.xlsx)">' +
+            '📊 ' + escHtml(d.title || 'Документ') +
+            (fileFormatBadge ? ' ' + fileFormatBadge : '') +
+          '</a>';
+        } else {
+          titleHtml = '<a href="javascript:void(0)" onclick="window.openDocumentEditor(' + editorOptsStr + ')" style="font-weight:600;display:inline-flex;align-items:center;gap:6px;color:var(--blue)" title="' + (docReadOnly ? 'Открыть для просмотра' : 'Открыть в редакторе Stockeasy') + '">' +
+            (isIncoming ? '📎' : '📄') + ' ' + escHtml(d.title || 'Документ') +
+            (fileFormatBadge ? ' ' + fileFormatBadge : '') +
+          '</a>';
+        }
 
         if (isIncoming) {
           titleHtml += ' <span class="badge" style="font-size:.6rem;background:#f3e8ff;color:#7e22ce;vertical-align:middle">Контрагент</span>';
+        }
+        if (!isWorker && d.contractor_label && (String(d.source_task_id || '') !== String(taskId) || docs.some(function(x) { return String(x.source_task_id || '') !== String(taskId); }))) {
+          titleHtml += ' <span class="kj-contr-badge" title="Заявка ' + escHtml(d.source_task_id || '') + '">' + escHtml(d.contractor_label) + (d.source_task_id ? (' · ' + escHtml(d.source_task_id)) : '') + '</span>';
         }
 
         if (meta.comment) {
@@ -7636,14 +10051,17 @@ function loadCardDocuments(taskId) {
         var scanActionHtml = '';
         if (curStatus === 'signed' && d.file_url) {
           scanActionHtml = '<a href="' + escHtml(d.file_url) + '" target="_blank" class="badge b-green" style="font-size:.68rem;text-decoration:none;padding:2px 6px;margin-right:2px" title="Открыть скан подписанного документа">📎 Скан</a> ';
-        } else {
+        } else if (!isWorker) {
           scanActionHtml = '<button type="button" class="btn btn-xs btn-ghost" style="padding:2px 6px;font-size:.72rem;color:#475569;border:1px dashed #cbd5e1;border-radius:4px;background:#fff;margin-right:2px" onclick="window.quickUploadTaskDocScan(\'' + escHtml(taskId) + '\', ' + d.id + ')" title="Прикрепить скан подписанного документа">📎 + Скан</button> ';
         }
 
-        // Удаление доступно только для черновиков / сформированных документов
-        var canDelete = (curStatus === 'draft' || curStatus === 'generated' || (typeof S !== 'undefined' && S.user && S.user.role === 'admin'));
+        // Удаление доступно только для черновиков / сформированных документов (не для монтажника)
+        var canDelete = !isWorker && (curStatus === 'draft' || curStatus === 'generated' || (typeof S !== 'undefined' && S.user && S.user.role === 'admin'));
         var deleteBtnHtml = canDelete
           ? '<button type="button" class="btn btn-sm btn-ghost" style="color:var(--red);padding:2px 6px;font-size:.75rem" onclick="deleteCardDocument(\'' + escHtml(taskId) + '\', ' + d.id + ')" title="Удалить из реестра">🗑️</button>'
+          : '';
+        var editBtnHtml = !isWorker
+          ? '<button type="button" class="btn btn-sm btn-ghost" style="padding:2px 6px;font-size:.75rem" onclick="openEditTaskDocModal(\'' + escHtml(taskId) + '\', ' + d.id + ')" title="Редактировать статус / сумму / реквизиты">✏️</button> '
           : '';
 
         html += '<tr style="border-bottom:1px solid var(--border)">' +
@@ -7654,10 +10072,10 @@ function loadCardDocuments(taskId) {
           '<td style="padding:6px 8px;white-space:nowrap">' + statusBadge + '</td>' +
           '<td style="padding:6px 8px;white-space:nowrap;color:var(--text-2);font-size:.76rem">' + authorStr + '</td>' +
           '<td style="padding:6px 8px;white-space:nowrap;text-align:right">' +
-            '<button type="button" class="btn btn-sm btn-ghost" style="padding:2px 6px;font-size:.75rem" onclick="window.openDocumentEditor({ existingDocId: ' + d.id + ', taskId: \'' + escHtml(taskId) + '\' })" title="Открыть в редакторе Stockeasy">👁️</button> ' +
+            '<button type="button" class="btn btn-sm btn-ghost" style="padding:2px 6px;font-size:.75rem" onclick="window.openDocumentEditor(' + editorOptsStr + ')" title="' + (docReadOnly ? 'Просмотреть документ' : 'Открыть в редакторе Stockeasy') + '">👁️</button> ' +
             scanActionHtml +
-            (d.file_url ? '<a href="' + escHtml(d.file_url) + '" download class="btn btn-sm btn-ghost" style="padding:2px 6px;font-size:.75rem" title="Скачать файл">📥</a> ' : '') +
-            '<button type="button" class="btn btn-sm btn-ghost" style="padding:2px 6px;font-size:.75rem" onclick="openEditTaskDocModal(\'' + escHtml(taskId) + '\', ' + d.id + ')" title="Редактировать статус / сумму / реквизиты">✏️</button> ' +
+            (d.file_url ? '<button type="button" class="btn btn-sm btn-ghost" style="padding:2px 6px;font-size:.75rem" onclick="window.downloadAuthFile(\'' + escHtml(d.file_url) + '\', \'' + escHtml(d.title || 'document') + '\')" title="Скачать файл">📥</button> ' : '') +
+            editBtnHtml +
             deleteBtnHtml +
           '</td>' +
         '</tr>';
@@ -7665,11 +10083,485 @@ function loadCardDocuments(taskId) {
 
       html += '</tbody></table></div>';
       cont.innerHTML = html;
+      cont.querySelectorAll('.js-doc-xlsx-dl').forEach(function(link) {
+        if (link._bound) return;
+        link._bound = true;
+        link.addEventListener('click', function() {
+          var fUrl = link.getAttribute('data-file-url');
+          var fTitle = link.getAttribute('data-file-title') || 'document.xlsx';
+          if (fUrl && typeof window.downloadAuthFile === 'function') {
+            window.downloadAuthFile(fUrl, fTitle);
+          }
+        });
+      });
     })
     .catch(function(err) {
       cont.innerHTML = '<div style="color:var(--red);padding:8px 0">Ошибка реестра документов: ' + escHtml(err.message) + '</div>';
     });
 }
+
+window.viewTaskAccessDocs = function(taskId) {
+  var accessTypes = ['permit_letter', 'access_order', 'work_permit'];
+  var docsPromise = Array.isArray(window._cardDocsCache)
+    ? Promise.resolve(window._cardDocsCache)
+    : api('/tasks/' + encodeURIComponent(taskId) + '/documents').then(function(list) {
+        window._cardDocsCache = Array.isArray(list) ? list : [];
+        return window._cardDocsCache;
+      });
+
+  docsPromise.then(function(allDocs) {
+    var accessDocs = (allDocs || []).filter(function(d) {
+      return accessTypes.indexOf(d.doc_type) !== -1;
+    });
+    if (!accessDocs.length) {
+      if (typeof showToast === 'function') {
+        showToast('Допуск на объект ещё не оформлен менеджером', 'info');
+      } else {
+        alert('Допуск на объект ещё не оформлен менеджером');
+      }
+      return;
+    }
+    if (accessDocs.length === 1) {
+      if (typeof window.openDocumentEditor === 'function') {
+        window.openDocumentEditor({ existingDocId: accessDocs[0].id, taskId: taskId, readOnly: true });
+      }
+      return;
+    }
+
+    var old = document.getElementById('_access_docs_view_modal');
+    if (old) old.remove();
+    var modal = document.createElement('div');
+    modal.id = '_access_docs_view_modal';
+    modal.className = 'modal-overlay';
+    var rows = accessDocs.map(function(d) {
+      var dStr = (d.doc_date || d.created_at || '').slice(0, 10).split('-').reverse().join('.');
+      return '<div class="field-row">' +
+        '<div><b>' + escHtml(d.title || d.doc_type) + '</b><div class="t3">№ ' + escHtml(d.doc_number || 'б/н') + (dStr ? ' от ' + dStr : '') + '</div></div>' +
+        '<div><button type="button" class="btn btn-sm js-view-access-doc-btn" data-doc-id="' + Number(d.id) + '">👁️ Просмотреть</button></div>' +
+      '</div>';
+    }).join('');
+    modal.innerHTML =
+      '<div class="modal-box">' +
+        '<h3>🪪 Допуск на объект (только просмотр)</h3>' +
+        '<div>' + rows + '</div>' +
+        '<div style="display:flex;justify-content:flex-end;margin-top:1rem">' +
+          '<button type="button" class="btn btn-sm btn-ghost" id="btnCloseAccessDocsView">Закрыть</button>' +
+        '</div>' +
+      '</div>';
+    document.body.appendChild(modal);
+    modal.addEventListener('click', function(e) { if (e.target === modal) modal.remove(); });
+    var closeBtn = modal.querySelector('#btnCloseAccessDocsView');
+    if (closeBtn) closeBtn.addEventListener('click', function() { modal.remove(); });
+    modal.querySelectorAll('.js-view-access-doc-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var docId = Number(btn.getAttribute('data-doc-id'));
+        modal.remove();
+        if (typeof window.openDocumentEditor === 'function') {
+          window.openDocumentEditor({ existingDocId: docId, taskId: taskId, readOnly: true });
+        }
+      });
+    });
+  }).catch(function(err) {
+    alert('Ошибка загрузки допусков: ' + (err.message || err));
+  });
+};
+
+window.loadCardChecklistForDocs = function(taskId) {
+  var cont = document.getElementById('cardChecklistDocsBlock');
+  if (!cont) return;
+  var isWorker = typeof S !== 'undefined' && S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
+
+  api('/tasks/' + encodeURIComponent(taskId) + '/checklist')
+    .then(function(checklist) {
+      var uploadBtnHtml = !isWorker
+        ? '<label class="btn btn-sm btn-ghost" style="cursor:pointer" title="Загрузить чек-лист / ведомость Заказчика в формате PDF">' +
+            '📄 Загрузить чек-лист (PDF)' +
+            '<input type="file" accept=".pdf" id="inpDocsChecklistPdf" style="display:none">' +
+          '</label>'
+        : '';
+
+      if (!checklist) {
+        if (isWorker) {
+          cont.innerHTML = '';
+          return;
+        }
+        cont.innerHTML = '<div class="card p" style="border:1px solid var(--border)">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+            '<strong>📋 Чек-лист обследования (СБС)</strong>' +
+            uploadBtnHtml +
+          '</div>' +
+          '<div class="t3" style="font-size:.8rem;margin-top:4px">Чек-лист обследования ещё не загружен.</div>' +
+        '</div>';
+      } else {
+        cont.innerHTML = '<div class="card p" style="border:1px solid var(--border)">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap">' +
+            '<div style="display:flex;align-items:center;gap:8px">' +
+              '<strong>📋 Чек-лист обследования (СБС)</strong>' +
+              '<span class="badge b-blue">' + escHtml(checklist.zno_number || taskId) + '</span>' +
+            '</div>' +
+            uploadBtnHtml +
+          '</div>' +
+          '<div style="color:var(--text-2);line-height:1.45;font-size:.82rem">' +
+            '<div>🔹 Портов: <strong>' + escHtml(String(checklist.ports_install || checklist.ports_install_qty || 1)) + '</strong> | Потолок: <strong>' + escHtml(checklist.surface_type || '—') + '</strong> (H=' + escHtml(String(checklist.ceiling_height || '2')) + 'м)</div>' +
+            '<div>🔹 Розетка: <strong>' + escHtml(checklist.socket_surface || '—') + '</strong> | Маркировка: <strong>' + escHtml(checklist.port_marking || 'ССМ 1') + '</strong></div>' +
+            (checklist.sbs_contact ? '<div>🔹 Контакт СБС: ' + escHtml(checklist.sbs_contact) + '</div>' : '') +
+          '</div>' +
+        '</div>';
+      }
+
+      var pdfInp = cont.querySelector('#inpDocsChecklistPdf');
+      if (pdfInp && !pdfInp._bound) {
+        pdfInp._bound = true;
+        pdfInp.addEventListener('change', function() {
+          if (pdfInp.files && pdfInp.files[0]) {
+            uploadChecklistPdf(pdfInp.files[0], taskId);
+          }
+        });
+      }
+    })
+    .catch(function() {
+      cont.innerHTML = '';
+    });
+};
+
+window.bindCardRoleToolbarActions = function(taskId) {
+  var bindBtn = function(id, fn) {
+    var el = document.getElementById(id);
+    if (el && !el._bound) {
+      el._bound = true;
+      el.addEventListener('click', fn);
+    }
+  };
+  bindBtn('btnDocWorkerViewOrder', function() {
+    window.generateTaskDoc(taskId, 'order_subcontract', null, { readOnly: true });
+  });
+  bindBtn('btnDocWorkerViewSpec', function() {
+    window.downloadAuthFile('/api/tasks/' + encodeURIComponent(taskId) + '/materials/export-excel', taskId + '_Приложение_2_Спецификация_ТМЦ.xlsx');
+  });
+  bindBtn('btnDocWorkerCompletionAct', function() {
+    window.generateTaskDoc(taskId, 'completion_act');
+  });
+  bindBtn('btnDocWorkerInvoice', function() {
+    window.generateTaskDoc(taskId, 'invoice');
+  });
+  bindBtn('btnDocWorkerTmcAct', function() {
+    window.generateTaskDoc(taskId, 'tmc_act');
+  });
+  bindBtn('btnDocWorkerScheme', function() {
+    if (typeof window.openSchemeEditor === 'function') window.openSchemeEditor(taskId);
+  });
+  bindBtn('btnDocWorkerViewAccess', function() {
+    if (typeof window.viewTaskAccessDocs === 'function') window.viewTaskAccessDocs(taskId);
+  });
+  bindBtn('btnWorkerDownloadSpec', function() {
+    window.downloadAuthFile('/api/tasks/' + encodeURIComponent(taskId) + '/materials/export-excel', taskId + '_Приложение_2_Спецификация_ТМЦ.xlsx');
+  });
+  bindBtn('btnWorkerEquipmentAct', function() {
+    window.generateTaskDoc(taskId, 'equipment_acceptance_act');
+  });
+  bindBtn('btnOfficeEquipmentAct', function() {
+    window.generateTaskDoc(taskId, 'equipment_acceptance_act');
+  });
+  bindBtn('btnSplitGroupAdd', function() {
+    if (typeof window.openSplitTaskModal === 'function') window.openSplitTaskModal(taskId);
+  });
+  bindBtn('btnOfficeKs2Ks3', function() {
+    if (typeof window.openKs2Ks3Modal === 'function') window.openKs2Ks3Modal(taskId);
+  });
+  bindBtn('btnEconKs2Ks3', function() {
+    if (typeof window.openKs2Ks3Modal === 'function') window.openKs2Ks3Modal(taskId, { defaultDirection: 'us_to_customer' });
+  });
+  bindBtn('btnOpenRootIdTask', function() {
+    var rid = this.getAttribute('data-task-id');
+    if (rid && typeof window.openCard === 'function') window.openCard(rid);
+  });
+  bindBtn('btnOpenRootEconTask', function() {
+    var rid = this.getAttribute('data-task-id');
+    if (rid && typeof window.openCard === 'function') {
+      S.cardTab = 'finance';
+      window.openCard(rid);
+    }
+  });
+  document.querySelectorAll('.js-split-group-open').forEach(function(btn) {
+    if (btn._bound) return;
+    btn._bound = true;
+    btn.addEventListener('click', function() {
+      var targetTid = btn.getAttribute('data-task-id');
+      if (targetTid && String(targetTid) !== String(taskId) && typeof window.openCard === 'function') {
+        window.openCard(targetTid);
+      }
+    });
+  });
+
+  function setSectionCollapsedState(blockId, btnId, storageKey, collapsed) {
+    var blockEl = document.getElementById(blockId);
+    var toggleBtn = document.getElementById(btnId);
+    if (!blockEl || !toggleBtn) return;
+    blockEl.classList.toggle('card-section-collapsed', collapsed);
+    toggleBtn.setAttribute('aria-expanded', String(!collapsed));
+    toggleBtn.textContent = collapsed ? '▾ Развернуть' : '▴ Свернуть';
+    try { localStorage.setItem(storageKey, collapsed ? '1' : '0'); } catch (e) {}
+  }
+
+  function bindCollapseSection(btnId, blockId, storageKey) {
+    var toggleBtn = document.getElementById(btnId);
+    if (!toggleBtn || toggleBtn._collapseBound) return;
+    toggleBtn._collapseBound = true;
+    toggleBtn.addEventListener('click', function() {
+      var blockEl = document.getElementById(blockId);
+      if (!blockEl) return;
+      var willCollapse = !blockEl.classList.contains('card-section-collapsed');
+      setSectionCollapsedState(blockId, btnId, storageKey, willCollapse);
+    });
+  }
+
+  bindCollapseSection('btnToggleItemsBlock', 'itemsBlock', 'se_collapse_itemsBlock');
+  bindCollapseSection('btnToggleShipmentsBlock', 'shipmentsBlock', 'se_collapse_shipmentsBlock');
+
+  var itemsToolbar = document.getElementById('itemsBlockToolbar');
+  if (itemsToolbar && !itemsToolbar._expandBound) {
+    itemsToolbar._expandBound = true;
+    itemsToolbar.addEventListener('click', function(ev) {
+      var actEl = ev.target && ev.target.closest ? ev.target.closest('button, label') : null;
+      if (!actEl) return;
+      var txt = (actEl.textContent || '').toLowerCase();
+      if (txt.indexOf('экспорт') !== -1) return;
+      var blockEl = document.getElementById('itemsBlock');
+      if (blockEl && blockEl.classList.contains('card-section-collapsed')) {
+        setSectionCollapsedState('itemsBlock', 'btnToggleItemsBlock', 'se_collapse_itemsBlock', false);
+      }
+    });
+  }
+
+  var newShipBtn = document.getElementById('btnNewShipmentFromBlock');
+  if (newShipBtn && !newShipBtn._expandBound) {
+    newShipBtn._expandBound = true;
+    newShipBtn.addEventListener('click', function() {
+      var blockEl = document.getElementById('shipmentsBlock');
+      if (blockEl && blockEl.classList.contains('card-section-collapsed')) {
+        setSectionCollapsedState('shipmentsBlock', 'btnToggleShipmentsBlock', 'se_collapse_shipmentsBlock', false);
+      }
+    });
+  }
+};
+
+window.openKs2Ks3Modal = function(taskId, opts) {
+  opts = opts || {};
+  var old = document.getElementById('_ks2_ks3_modal');
+  if (old) old.remove();
+
+  var todayIso = new Date().toISOString().slice(0, 10);
+  var defaultDir = opts.defaultDirection || 'us_to_customer';
+
+  var modal = document.createElement('div');
+  modal.id = '_ks2_ks3_modal';
+  modal.className = 'split-modal-overlay';
+
+  modal.innerHTML =
+    '<div class="ks2-modal-box">' +
+      '<div class="ks2-modal-head">' +
+        '<h3 class="ks2-modal-title">📊 Сформировать КС-2 и КС-3 (.xlsx)</h3>' +
+        '<button type="button" class="btn btn-sm btn-ghost" id="ks2ModalCloseBtn">&times;</button>' +
+      '</div>' +
+      '<div class="ks2-modal-grid">' +
+        '<div class="ks2-modal-field ks2-modal-field-full">' +
+          '<label class="ks2-modal-label" for="ks2DirectionSelect">Направление акта (Заказчик / Подрядчик)</label>' +
+          '<select class="select" id="ks2DirectionSelect">' +
+            '<option value="us_to_customer"' + (defaultDir === 'us_to_customer' ? ' selected' : '') + '>Мы → Заказчику (схлопнуть разделённые части)</option>' +
+            '<option value="subcontractor_to_us"' + (defaultDir === 'subcontractor_to_us' ? ' selected' : '') + '>Подрядчик → Нам (текущая заявка)</option>' +
+          '</select>' +
+        '</div>' +
+        '<div class="ks2-modal-field">' +
+          '<label class="ks2-modal-label" for="ks2DocNumber">Номер документа</label>' +
+          '<input type="text" class="input" id="ks2DocNumber" value="' + escHtml(String(taskId || '')) + '" placeholder="Номер акта" />' +
+        '</div>' +
+        '<div class="ks2-modal-field">' +
+          '<label class="ks2-modal-label" for="ks2DocDate">Дата составления</label>' +
+          '<input type="date" class="input" id="ks2DocDate" value="' + todayIso + '" />' +
+        '</div>' +
+        '<div class="ks2-modal-field">' +
+          '<label class="ks2-modal-label" for="ks2PeriodStart">Отчетный период (с)</label>' +
+          '<input type="date" class="input" id="ks2PeriodStart" value="' + todayIso + '" />' +
+        '</div>' +
+        '<div class="ks2-modal-field">' +
+          '<label class="ks2-modal-label" for="ks2PeriodEnd">Отчетный период (по)</label>' +
+          '<input type="date" class="input" id="ks2PeriodEnd" value="' + todayIso + '" />' +
+        '</div>' +
+        '<div class="ks2-modal-field">' +
+          '<label class="ks2-modal-label" for="ks2VatSelect">Ставка НДС</label>' +
+          '<select class="select" id="ks2VatSelect">' +
+            '<option value="">Авто (по компании / подрядчику)</option>' +
+            '<option value="22">НДС 22% (в т.ч.)</option>' +
+            '<option value="20">НДС 20% (в т.ч.)</option>' +
+            '<option value="7">НДС 7% (в т.ч.)</option>' +
+            '<option value="5">НДС 5% (в т.ч.)</option>' +
+            '<option value="0">Без НДС (0%)</option>' +
+          '</select>' +
+        '</div>' +
+        '<div class="ks2-modal-field">' +
+          '<label class="ks2-modal-label" for="ks2MaterialSourceSelect">Источник материалов (Раздел 1)</label>' +
+          '<select class="select" id="ks2MaterialSourceSelect">' +
+            '<option value="auto">Авто (факт, если есть, иначе план)</option>' +
+            '<option value="fact">Факт списания (fact_qty)</option>' +
+            '<option value="plan">План спецификации (plan_qty)</option>' +
+            '<option value="contractor">Только ТМЦ подрядчика</option>' +
+          '</select>' +
+        '</div>' +
+      '</div>' +
+      '<div class="ks2-modal-note">Файл формируется в Excel с 2 листами (<b>КС-2</b> и <b>КС-3</b>), 2 разделами (Материалы + Работы), живыми формулами и автоматически сохраняется в реестр документов заявки.</div>' +
+      '<div class="ks2-modal-actions">' +
+        '<button type="button" class="btn btn-ghost" id="ks2ModalCancelBtn">Отмена</button>' +
+        '<button type="button" class="btn btn-primary" id="ks2GenerateBtn">📊 Скачать КС-2 / КС-3 (.xlsx)</button>' +
+      '</div>' +
+    '</div>';
+
+  document.body.appendChild(modal);
+
+  var closeModal = function() {
+    if (modal && modal.parentNode) modal.remove();
+  };
+  modal.addEventListener('click', function(ev) {
+    if (ev.target === modal) closeModal();
+  });
+  var closeBtn = document.getElementById('ks2ModalCloseBtn');
+  var cancelBtn = document.getElementById('ks2ModalCancelBtn');
+  if (closeBtn) closeBtn.addEventListener('click', closeModal);
+  if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+
+  var genBtn = document.getElementById('ks2GenerateBtn');
+  if (genBtn) {
+    genBtn.addEventListener('click', function() {
+      var direction = (document.getElementById('ks2DirectionSelect') || {}).value || 'us_to_customer';
+      var docNumber = (document.getElementById('ks2DocNumber') || {}).value || String(taskId);
+      var docDate = (document.getElementById('ks2DocDate') || {}).value || todayIso;
+      var periodStart = (document.getElementById('ks2PeriodStart') || {}).value || '';
+      var periodEnd = (document.getElementById('ks2PeriodEnd') || {}).value || '';
+      var vatVal = (document.getElementById('ks2VatSelect') || {}).value;
+      var materialSource = (document.getElementById('ks2MaterialSourceSelect') || {}).value || 'auto';
+
+      genBtn.disabled = true;
+      genBtn.textContent = 'Формирование...';
+
+      var headers = { 'Content-Type': 'application/json' };
+      if (typeof S !== 'undefined' && S.token) headers.Authorization = 'Bearer ' + S.token;
+
+      fetch('/api/tasks/' + encodeURIComponent(taskId) + '/ks2-ks3.xlsx', {
+        method: 'POST',
+        headers: headers,
+        body: JSON.stringify({
+          direction: direction,
+          docNumber: docNumber,
+          docDate: docDate,
+          periodStart: periodStart,
+          periodEnd: periodEnd,
+          vatRate: vatVal === '' ? null : Number(vatVal),
+          materialSource: materialSource
+        })
+      }).then(function(resp) {
+        if (!resp.ok) {
+          return resp.json().catch(function() { return {}; }).then(function(err) {
+            throw new Error(err.error || ('HTTP ' + resp.status));
+          });
+        }
+        return resp.blob().then(function(blob) {
+          var fname = 'КС-2_КС-3_' + taskId + '.xlsx';
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url;
+          a.download = fname;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          closeModal();
+          if (typeof window.toast === 'function') window.toast('КС-2 / КС-3 сформированы и добавлены в реестр', 'ok');
+          if (typeof window.loadCardDocuments === 'function') window.loadCardDocuments(taskId);
+        });
+      }).catch(function(err) {
+        genBtn.disabled = false;
+        genBtn.textContent = '📊 Скачать КС-2 / КС-3 (.xlsx)';
+        if (typeof window.toast === 'function') window.toast('Ошибка: ' + err.message, 'err');
+        else alert('Ошибка генерации КС-2 / КС-3: ' + err.message);
+      });
+    });
+  }
+};
+
+window.loadSplitEconomicsSummary = function(taskId) {
+  var cont = document.getElementById('splitEconomicsContainer');
+  if (!cont || !taskId) return;
+  var isWorkerRole = typeof S !== 'undefined' && S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
+  if (isWorkerRole) return;
+
+  var t = (S.tasks || []).find(function(x) { return String(x.id) === String(taskId); }) || {};
+  var rootId = t.parentTaskId || t.parent_task_id || taskId;
+  var groupCount = (S.tasks || []).filter(function(x) {
+    return String(x.parentTaskId || x.parent_task_id || x.id) === String(rootId);
+  }).length;
+  if (groupCount <= 1 || (t.parentTaskId || t.parent_task_id)) {
+    return;
+  }
+
+  api('/tasks/' + encodeURIComponent(taskId) + '/split-summary')
+    .then(function(sum) {
+      if (!sum || !sum.isSplitGroup) {
+        cont.innerHTML = '';
+        return;
+      }
+      var marginPos = sum.netMargin >= 0;
+      var partsHtml = (sum.parts || []).map(function(p) {
+        return '<div class="econ-split-part-card">' +
+          '<div class="econ-split-part-head">' +
+            '<div>' +
+              '<div style="font-weight:700;font-size:.82rem">' + (p.isRoot ? '1. Осн. заявка' : (p.splitPart + '. Дочерняя')) + ' · ' + escHtml(p.taskId) + '</div>' +
+              '<div style="font-size:.75rem;color:var(--blue);font-weight:600">👷 ' + escHtml(p.contractor || 'Подрядчик не назначен') + '</div>' +
+            '</div>' +
+            '<button type="button" class="btn btn-xs btn-ghost js-split-open-part" data-task-id="' + escHtml(p.taskId) + '">Открыть →</button>' +
+          '</div>' +
+          '<div class="econ-split-row"><span>СМР (заказ-наряд):</span><b>' + fmtMoney(p.smrTotal) + '</b></div>' +
+          '<div class="econ-split-row"><span>ТМЦ (отдельно по части):</span><b>' + fmtMoney(p.tmcTotal) + '</b></div>' +
+          '<div class="econ-split-row"><span>Доставка / прямые допы:</span><b>' + fmtMoney(p.deliveryCost + p.extrasDirect) + '</b></div>' +
+          '<div class="econ-split-row"><span>Выплачено подрядчику:</span><b style="color:var(--green)">' + fmtMoney(p.paidTotal) + '</b></div>' +
+          '<div class="econ-split-row"><span>Остаток к оплате:</span><b style="color:var(--orange-dark)">' + fmtMoney(p.remainingToPay) + '</b></div>' +
+          '<div style="display:flex;justify-content:flex-end;margin-top:4px">' +
+            '<button type="button" class="btn btn-xs btn-outline js-split-add-pay" data-task-id="' + escHtml(p.taskId) + '">+ Выплата (' + escHtml(p.taskId) + ')</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+
+      cont.innerHTML =
+        '<div class="card p econ-split-wrap">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">' +
+            '<div>' +
+              '<div class="sec-title" style="margin:0">🔀 Сводная экономика разделённого объекта (' + escHtml(sum.rootId) + ')</div>' +
+              '<div style="font-size:.75rem;color:var(--text-3)">Выручка от Заказчика учтена 1 раз; СМР, ТМЦ и выплаты считаются раздельно по каждому исполнителю</div>' +
+            '</div>' +
+            '<span class="badge ' + (marginPos ? 'b-green' : 'b-red') + '">Маржа объекта: ' + (marginPos ? '+' : '') + fmtMoney(sum.netMargin) + ' (' + sum.netMarginPct + '%)</span>' +
+          '</div>' +
+          '<div class="econ-split-kpi-grid">' +
+            '<div class="econ-split-kpi"><div class="t3" style="font-size:.7rem">📥 Вход (Заказчик)</div><div style="font-weight:800;font-size:1rem;color:var(--blue)">' + fmtMoney(sum.customerRevenue) + '</div></div>' +
+            '<div class="econ-split-kpi"><div class="t3" style="font-size:.7rem">👷 СМР (все части)</div><div style="font-weight:800;font-size:1rem">' + fmtMoney(sum.totalSmr) + '</div></div>' +
+            '<div class="econ-split-kpi"><div class="t3" style="font-size:.7rem">📦 ТМЦ (сумма частей)</div><div style="font-weight:800;font-size:1rem">' + fmtMoney(sum.totalTmc) + '</div></div>' +
+            '<div class="econ-split-kpi"><div class="t3" style="font-size:.7rem">💸 Выплачено / Остаток</div><div style="font-weight:700;font-size:.9rem">' + fmtMoney(sum.totalPaid) + ' / ' + fmtMoney(sum.totalRemaining) + '</div></div>' +
+          '</div>' +
+          '<div class="econ-split-parts-grid">' + partsHtml + '</div>' +
+        '</div>';
+
+      cont.querySelectorAll('.js-split-open-part').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          var pid = btn.getAttribute('data-task-id');
+          if (pid && typeof window.openCard === 'function') window.openCard(pid);
+        });
+      });
+      cont.querySelectorAll('.js-split-add-pay').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          var pid = btn.getAttribute('data-task-id');
+          if (pid && typeof window._openAddSubPayment === 'function') window._openAddSubPayment(pid);
+        });
+      });
+    })
+    .catch(function() {});
+};
 
 function openUploadTaskDocModal(taskId) {
   var t = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); }) || { id: taskId };
@@ -7767,8 +10659,8 @@ function openUploadTaskDocModal(taskId) {
           </div>
 
           <div style="margin-bottom:12px;background:#f8fafc;padding:10px 12px;border-radius:8px;border:1.5px dashed var(--border)">
-            <label style="display:block;font-size:.75rem;font-weight:700;color:var(--text);margin-bottom:4px">📎 Прикрепить скан / файл (PDF, DOCX, JPG, PNG)</label>
-            <input type="file" id="upt_file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" style="font-size:.82rem">
+            <label style="display:block;font-size:.75rem;font-weight:700;color:var(--text);margin-bottom:4px">📎 Прикрепить скан / файлы (PDF, DOCX, XLS, JPG, PNG, FLW — можно несколько)</label>
+            <input type="file" id="upt_file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.flw,.zip,.rar,.7z" style="font-size:.82rem">
             <div style="font-size:.72rem;color:var(--text-3);margin-top:4px">Можно учесть документ и без файла (например, когда счет отправлен по ЭДО или в мессенджере).</div>
           </div>
         </div>
@@ -7805,8 +10697,10 @@ function saveUploadTaskDoc(taskId) {
   if (title) fd.append('title', title);
   if (comment) fd.append('comment', comment);
   if (subId) fd.append('subcontract_id', subId);
-  if (fileInput && fileInput.files && fileInput.files[0]) {
-    fd.append('file', fileInput.files[0]);
+  if (fileInput && fileInput.files && fileInput.files.length) {
+    for (var fi = 0; fi < fileInput.files.length; fi++) {
+      fd.append('files', fileInput.files[fi]);
+    }
   }
 
   var btn = document.getElementById('upt_save_btn');
@@ -7820,7 +10714,10 @@ function saveUploadTaskDoc(taskId) {
     if (res && res.error) throw new Error(res.error);
     var modal = document.getElementById('_upload_doc_modal');
     if (modal) modal.remove();
-    if (typeof showToast === 'function') showToast('✅ Документ сохранен в реестре!', 'success');
+    var savedCount = (res && Array.isArray(res.documents)) ? res.documents.length : 1;
+    if (typeof showToast === 'function') {
+      showToast(savedCount > 1 ? ('✅ Сохранено документов: ' + savedCount) : '✅ Документ сохранен в реестре!', 'success');
+    }
     loadCardDocuments(taskId);
   })
   .catch(function(err) {
@@ -8062,11 +10959,12 @@ window.submitSmr = async function(taskId) {
   var photosCount = (window._curTaskPhotos && window._curTaskPhotos[taskId] !== undefined) ? window._curTaskPhotos[taskId] : (window._curPhotoReportsCount || 0);
   var tmcAccepted = Boolean((t.rawData && t.rawData.tmcAccepted) || (t.raw_data && t.raw_data.tmcAccepted) || t.tmcAccepted);
 
+  var hasEndDate = Boolean(t.smrActualEndDate || t.smr_actual_end_date || (t.rawData && t.rawData.smrActualEndDate) || t.dataVyhoda || t.data_vyhoda || (t.rawData && t.rawData.dataVyhoda));
   var warnings = [];
-  if (!t.dataVyhoda && !t.data_vyhoda && !(t.rawData && t.rawData.dataVyhoda)) warnings.push('• Не указана фактическая дата выхода СМР');
+  if (!hasEndDate) warnings.push('• Не указана фактическая дата завершения СМР');
   if (portsCount === 0) warnings.push('• Не заполнен Кабельный журнал (КЖ)');
   if (photosCount === 0) warnings.push('• Не загружен фотоотчет с объекта');
-  if (!tmcAccepted && !window._curMaterialsWrittenOff) warnings.push('• Не акцептован подотчет ТМЦ');
+  if (!tmcAccepted && !window._curMaterialsWrittenOff) warnings.push('• Не подан отчёт по использованию ТМЦ');
 
   var confirmMsg = 'Вы подтверждаете, что строительно-монтажные работы по объекту выполнены и готовы к сдаче куратору?';
   if (warnings.length > 0) {
@@ -8076,7 +10974,10 @@ window.submitSmr = async function(taskId) {
 
   api('/tasks/' + encodeURIComponent(taskId) + '/smr/submit', { method: 'POST' })
     .then(function(res) {
-      if (res && res.error) alert(res.error);
+      if (res && res.error) { alert(res.error); return; }
+      t.statusSmr = 'review';
+      t.status_smr = 'review';
+      if (typeof showToast === 'function') showToast('✅ Заявлено на приёмку куратору', 'success');
       renderApp();
     })
     .catch(function(err) { alert(err.message || err); });
@@ -8144,9 +11045,12 @@ window._recalcSubFinance = function(taskId) {
   var dist = parseFloat(document.getElementById('sub_distance_input').value) || 0;
   var ext = parseFloat(document.getElementById('sub_extras_input').value) || 0;
   var isDraft = function(k) { return Object.prototype.hasOwnProperty.call(S.cardDraft, k); };
-  var fact = isDraft('fact') ? (parseFloat(S.cardDraft.fact) || 0) : (parseFloat(t.fact) || 0);
+  var rawFact = isDraft('fact') ? S.cardDraft.fact : t.fact;
+  var parsedFact = parseFloat(rawFact);
+  var isFactKnown = rawFact !== null && rawFact !== undefined && rawFact !== '' && Number.isFinite(parsedFact);
+  var fact = isFactKnown ? parsedFact : null;
   var inOrder = isDraft('inOrder') ? (parseFloat(S.cardDraft.inOrder) || 0) : (parseFloat(t.inOrder) || 0);
-  var ports = fact > 0 ? fact : (inOrder > 0 ? inOrder : 1);
+  var ports = isFactKnown ? fact : inOrder;
   if (!t.rawData) t.rawData = {};
   t.rawData.subRate = rate;
   t.rawData.subDist = dist;
@@ -8183,6 +11087,9 @@ window._openAddSubPayment = function(taskId) {
     body: JSON.stringify({ rawData: t.rawData })
   }).then(function(){
     if (typeof showToast === 'function') showToast('✅ Выплата зафиксирована', 'success');
+    if (typeof window.loadSplitEconomicsSummary === 'function' && S.cardId) {
+      window.loadSplitEconomicsSummary(S.cardId);
+    }
   }).catch(function(e){
     console.error('Error saving sub payment:', e);
     if (typeof showToast === 'function') showToast('⚠️ Ошибка сохранения выплаты: ' + e.message, 'error');
@@ -8199,18 +11106,165 @@ window.removeSubPayment = async function(taskId, idx) {
   if (!t.rawData) t.rawData = {};
   t.rawData.subPayments = t._payments;
 
+  renderApp();
+};
+
+// ─── ВЗАИМОРАСЧЁТЫ С ПОДРЯДЧИКОМ (СЧЕТА И ОПЛАТЫ - EXT-2) ────────────────────
+window.openAddContractorSettlementModal = function(taskId) {
+  var old = document.getElementById('_add_settlement_modal');
+  if (old) old.remove();
+
+  var t = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); });
+  if (!t) return;
+
+  var m = document.createElement('div');
+  m.id = '_add_settlement_modal';
+  m.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.6);z-index:1000;display:flex;align-items:center;justify-content:center;padding:1rem';
+
+  var todayIso = new Date().toISOString().slice(0, 10);
+  m.innerHTML =
+    '<div class="card" style="width:100%;max-width:480px;background:#fff;border-radius:12px;box-shadow:0 20px 40px rgba(0,0,0,0.25);overflow:hidden;animation:fadeIn 0.15s ease">' +
+      '<div style="background:#f8fafc;padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">' +
+        '<div style="font-weight:700;font-size:1rem;color:var(--text)">+ Взаиморасчёт с подрядчиком: ' + escHtml(t.id) + '</div>' +
+        '<button type="button" class="btn btn-sm btn-ghost" id="_settle_btn_close">✕</button>' +
+      '</div>' +
+      '<div style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
+          '<div>' +
+            '<label class="t3" style="display:block;font-size:.72rem;font-weight:700;margin-bottom:2px">№ счёта подрядчика:</label>' +
+            '<input type="text" id="_settle_inv_num" placeholder="№ 123" style="width:100%;padding:5px 8px;font-size:.84rem">' +
+          '</div>' +
+          '<div>' +
+            '<label class="t3" style="display:block;font-size:.72rem;font-weight:700;margin-bottom:2px">Дата счёта:</label>' +
+            '<input type="date" id="_settle_inv_date" value="' + todayIso + '" style="width:100%;padding:4px 8px;font-size:.84rem">' +
+          '</div>' +
+        '</div>' +
+        '<div>' +
+          '<label class="t3" style="display:block;font-size:.72rem;font-weight:700;margin-bottom:2px">Сумма счёта (₽):</label>' +
+          '<input type="number" id="_settle_inv_amt" placeholder="0" style="width:100%;padding:5px 8px;font-size:.9rem;font-weight:700">' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">' +
+          '<div>' +
+            '<label class="t3" style="display:block;font-size:.72rem;font-weight:700;margin-bottom:2px">Дата оплаты (если была):</label>' +
+            '<input type="date" id="_settle_pay_date" style="width:100%;padding:4px 8px;font-size:.84rem">' +
+          '</div>' +
+          '<div>' +
+            '<label class="t3" style="display:block;font-size:.72rem;font-weight:700;margin-bottom:2px">Тип оплаты:</label>' +
+            '<select class="select" id="_settle_pay_type" style="width:100%">' +
+              '<option value="advance">Аванс</option>' +
+              '<option value="final" selected>Окончательный расчёт</option>' +
+              '<option value="partial">Частичная оплата</option>' +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+        '<div>' +
+          '<label class="t3" style="display:block;font-size:.72rem;font-weight:700;margin-bottom:2px">Сумма оплаты (₽):</label>' +
+          '<input type="number" id="_settle_pay_amt" placeholder="0" style="width:100%;padding:5px 8px;font-size:.9rem;font-weight:700;color:var(--green)">' +
+        '</div>' +
+        '<div>' +
+          '<label class="t3" style="display:block;font-size:.72rem;font-weight:700;margin-bottom:2px">Примечание / основание:</label>' +
+          '<input type="text" id="_settle_notes" placeholder="Акт №... / СМР по объекту" style="width:100%;padding:5px 8px;font-size:.82rem">' +
+        '</div>' +
+        '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px">' +
+          '<button type="button" class="btn btn-sm btn-ghost" id="_settle_btn_cancel">Отмена</button>' +
+          '<button type="button" class="btn btn-sm btn-primary" id="_settle_btn_save">✓ Сохранить</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+
+  document.body.appendChild(m);
+
+  var closeBtn = m.querySelector('#_settle_btn_close');
+  if (closeBtn) closeBtn.addEventListener('click', function(){ m.remove(); });
+  var cancelBtn = m.querySelector('#_settle_btn_cancel');
+  if (cancelBtn) cancelBtn.addEventListener('click', function(){ m.remove(); });
+  var saveBtn = m.querySelector('#_settle_btn_save');
+  if (saveBtn) saveBtn.addEventListener('click', function(){ window.saveContractorSettlement(taskId); });
+};
+
+if (!window._contractorSettlementsListenerAttached) {
+  window._contractorSettlementsListenerAttached = true;
+  document.addEventListener('click', function(e) {
+    var addBtn = e.target.closest('#btnOpenAddSettlementModal');
+    if (addBtn && addBtn.dataset.taskId) {
+      window.openAddContractorSettlementModal(addBtn.dataset.taskId);
+      return;
+    }
+    var remBtn = e.target.closest('.btn-remove-contractor-settlement');
+    if (remBtn && remBtn.dataset.taskId && remBtn.dataset.settlementIdx !== undefined) {
+      window.removeContractorSettlement(remBtn.dataset.taskId, parseInt(remBtn.dataset.settlementIdx, 10));
+      return;
+    }
+  });
+}
+
+window.saveContractorSettlement = function(taskId) {
+  var invNum = (document.getElementById('_settle_inv_num').value || '').trim();
+  var invDate = document.getElementById('_settle_inv_date').value || '';
+  var invAmt = parseFloat(document.getElementById('_settle_inv_amt').value) || 0;
+  var payDate = document.getElementById('_settle_pay_date').value || '';
+  var payType = document.getElementById('_settle_pay_type').value || 'final';
+  var payAmt = parseFloat(document.getElementById('_settle_pay_amt').value) || 0;
+  var notes = (document.getElementById('_settle_notes').value || '').trim();
+
+  if (invAmt <= 0 && payAmt <= 0) {
+    alert('Укажите сумму счёта или сумму оплаты');
+    return;
+  }
+
+  var t = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); });
+  if (!t) return;
+
+  t.rawData = (t.rawData && typeof t.rawData === 'object') ? t.rawData : {};
+  if (!Array.isArray(t.rawData.contractorSettlements)) {
+    t.rawData.contractorSettlements = [];
+  }
+
+  var item = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    invoice_number: invNum,
+    invoice_date: invDate,
+    invoice_amount: invAmt,
+    payment_date: payDate,
+    payment_amount: payAmt,
+    payment_type: payType,
+    notes: notes,
+    created_at: new Date().toISOString()
+  };
+
+  t.rawData.contractorSettlements.push(item);
+
   api('/tasks/' + encodeURIComponent(taskId), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ rawData: t.rawData })
-  }).then(function(){
-    if (typeof showToast === 'function') showToast('🗑️ Выплата удалена', 'info');
-  }).catch(function(e){
-    console.error('Error removing sub payment:', e);
-    if (typeof showToast === 'function') showToast('⚠️ Ошибка удаления: ' + e.message, 'error');
+  }).then(function() {
+    var m = document.getElementById('_add_settlement_modal');
+    if (m) m.remove();
+    renderApp();
+    if (typeof showToast === 'function') showToast('✓ Запись взаиморасчёта с подрядчиком сохранена', 'success');
+  }).catch(function(err) {
+    alert('Ошибка сохранения: ' + err.message);
   });
+};
 
-  renderApp();
+window.removeContractorSettlement = async function(taskId, idx) {
+  if (!await confirmAction('Удалить эту запись взаиморасчёта?')) return;
+  var t = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); });
+  if (!t || !t.rawData || !Array.isArray(t.rawData.contractorSettlements)) return;
+
+  t.rawData.contractorSettlements.splice(idx, 1);
+
+  api('/tasks/' + encodeURIComponent(taskId), {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rawData: t.rawData })
+  }).then(function() {
+    renderApp();
+    if (typeof showToast === 'function') showToast('Запись взаиморасчёта удалена', 'info');
+  }).catch(function(err) {
+    alert('Ошибка удаления: ' + err.message);
+  });
 };
 
 // ─── СОПУТСТВУЮЩИЕ ЗАТРАТЫ (ДОПЫ + ТК): МОДАЛКА И ОБРАБОТЧИКИ ────────────────
@@ -8491,7 +11545,7 @@ function renderTaskChatComponent(taskId, isDrawer) {
     '<div id="taskChatPendingAttachments_' + source + '" class="task-chat-pending-bar" style="display:none"></div>' +
     '<div class="task-chat-input-bar">' +
       '<button type="button" class="btn btn-sm btn-ghost" onclick="triggerTaskChatUpload(\'' + source + '\')" title="Прикрепить файл или фото" style="padding:6px 10px;font-size:1rem">📎</button>' +
-      '<input type="file" id="taskChatFileInput_' + source + '" style="display:none" onchange="handleTaskChatFileUpload(event, \'' + id + '\', \'' + source + '\')">' +
+      '<input type="file" id="taskChatFileInput_' + source + '" multiple style="display:none" onchange="handleTaskChatFileUpload(event, \'' + id + '\', \'' + source + '\')">' +
       '<input type="text" id="taskChatInput_' + source + '" class="input" placeholder="Напишите сообщение... (Enter для отправки)" onkeydown="if(event.key===\'Enter\') sendTaskChatMessage(\'' + id + '\', \'' + source + '\')" style="flex:1;font-size:.85rem;padding:7px 10px">' +
       '<button type="button" class="btn btn-sm btn-primary" onclick="sendTaskChatMessage(\'' + id + '\', \'' + source + '\')" style="padding:6px 12px;font-weight:600">Отправить ➔</button>' +
     '</div>' +
@@ -8726,15 +11780,18 @@ function triggerTaskChatUpload(source) {
 window.triggerTaskChatUpload = triggerTaskChatUpload;
 
 function handleTaskChatFileUpload(event, taskId, source) {
-  var file = event.target.files && event.target.files[0];
-  if (!file) return;
+  var files = event.target.files;
+  if (!files || !files.length) return;
   if (!S.taskChatRoom || !S.taskChatRoom.id) {
     alert('Чат еще загружается, попробуйте через секунду');
+    event.target.value = '';
     return;
   }
 
   var formData = new FormData();
-  formData.append('file', file);
+  for (var i = 0; i < files.length; i++) {
+    formData.append('files', files[i]);
+  }
 
   var uploadBtn = event.target.previousElementSibling;
   var origHtml = uploadBtn ? uploadBtn.innerHTML : '📎';
@@ -8751,7 +11808,11 @@ function handleTaskChatFileUpload(event, taskId, source) {
     body: formData
   })
   .then(function(r) {
-    if (!r.ok) throw new Error('Ошибка сервера при загрузке: ' + r.status);
+    if (!r.ok) {
+      return r.json().catch(function() { return { error: 'Ошибка сервера при загрузке: ' + r.status }; }).then(function(err) {
+        throw new Error((err && err.error) ? err.error : ('Ошибка сервера при загрузке: ' + r.status));
+      });
+    }
     return r.json();
   })
   .then(function(res) {
@@ -8762,11 +11823,16 @@ function handleTaskChatFileUpload(event, taskId, source) {
     event.target.value = '';
 
     S.taskChatPendingAttachments = S.taskChatPendingAttachments || [];
-    S.taskChatPendingAttachments.push({
-      url: res.url,
-      name: res.name || file.name,
-      size: res.size || file.size,
-      type: res.type || file.type
+    var items = (res && Array.isArray(res.files) && res.files.length) ? res.files : [res];
+    items.forEach(function(item, idx) {
+      if (!item || !item.url) return;
+      var fallbackFile = files[idx] || files[0];
+      S.taskChatPendingAttachments.push({
+        url: item.url,
+        name: item.name || (fallbackFile ? fallbackFile.name : 'Файл'),
+        size: item.size || (fallbackFile ? fallbackFile.size : 0),
+        type: item.type || (fallbackFile ? fallbackFile.type : '')
+      });
     });
 
     renderTaskChatPendingAttachments('tab');
@@ -8777,6 +11843,7 @@ function handleTaskChatFileUpload(event, taskId, source) {
       uploadBtn.innerHTML = origHtml;
       uploadBtn.disabled = false;
     }
+    event.target.value = '';
     alert('Не удалось прикрепить файл: ' + err.message);
   });
 }

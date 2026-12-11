@@ -63,12 +63,12 @@ function pageContractors() {
     <!-- СТРОКА ПОИСКА ОРГАНИЗАЦИЙ (НЕ ПЕРЕСОЗДАЕТСЯ ПРИ ВВОДЕ, ФОКУС НЕ ТЕРЯЕТСЯ) -->
     <div class="card p mb" style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap">
       <div style="position:relative; flex:1; min-width:280px">
-        <input type="text" id="contractor_search_input" value="${escHtml(S.contractorSearch || '')}" 
-               placeholder="${getContractorSearchPlaceholder(S.contractorActiveTab)}" 
+        <input type="text" id="contractor_search_input" value="${escHtml(S.contractorSearch || '')}"
+               placeholder="${getContractorSearchPlaceholder(S.contractorActiveTab)}"
                style="width:100%; padding:9px 12px; border:1px solid var(--border); border-radius:8px; font-size:.88rem"
                oninput="onContractorSearch(this.value)">
-        <button id="contractor_search_clear_btn" onclick="clearContractorSearch()" 
-                style="position:absolute; right:10px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; color:var(--text-3); font-size:1.1rem; display:${S.contractorSearch ? 'block' : 'none'}" 
+        <button id="contractor_search_clear_btn" onclick="clearContractorSearch()"
+                style="position:absolute; right:10px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; color:var(--text-3); font-size:1.1rem; display:${S.contractorSearch ? 'block' : 'none'}"
                 title="Очистить поиск">&times;</button>
       </div>
       <div id="contractor_count_badge" style="font-size:.82rem; color:var(--text-3)">Организаций в базе: <b>0</b></div>
@@ -182,10 +182,10 @@ function renderContractorsView() {
   // Обновляем бейдж с количеством и плейсхолдер
   var countBadge = document.getElementById('contractor_count_badge');
   if (countBadge) {
-    var titles = { 
-      customer: 'Заказчиков', 
-      supplier: 'Поставщиков', 
-      logistics: 'Транспортных компаний', 
+    var titles = {
+      customer: 'Заказчиков',
+      supplier: 'Поставщиков',
+      logistics: 'Транспортных компаний',
       subcontractor: 'Подрядчиков СМР',
       other_expense: 'Прочих контрагентов',
       own: 'Собственных юрлиц'
@@ -228,7 +228,7 @@ function copyContractorRequisites(id) {
   if (c.ogrn) lines.push('ОГРН/ОГРНИП: ' + c.ogrn);
   if (c.address_legal) lines.push('Юридический адрес: ' + c.address_legal);
   if (c.address_postal) lines.push('Почтовый / фактический адрес: ' + c.address_postal);
-  
+
   var dirStr = c.director || c.signer_name || '—';
   var posStr = c.signer_position || 'Директор';
   var basisStr = c.acting_basis || 'Устава';
@@ -268,8 +268,8 @@ window.copyContractorRequisites = copyContractorRequisites;
 
 function renderCustomersTable(container, list) {
   var rows = list.map(function(c) {
-    var contractInfo = c.contract_number 
-      ? `<div style="font-weight:700; color:var(--orange)">№ ${escHtml(c.contract_number)}</div>` 
+    var contractInfo = c.contract_number
+      ? `<div style="font-weight:700; color:var(--orange)">№ ${escHtml(c.contract_number)}</div>`
       : '<span style="color:var(--text-3)">Не указан</span>';
     if (c.contract_date) {
       contractInfo += `<div style="font-size:.73rem; color:var(--text-3)">от ${new Date(c.contract_date).toLocaleDateString('ru')}</div>`;
@@ -289,15 +289,15 @@ function renderCustomersTable(container, list) {
         <td style="padding: 10px 12px">
           <div style="font-weight:700; font-size:.9rem">
             ${c.legal_form ? '<span class="badge b-gray" style="font-size:.68rem; margin-right:4px">' + escHtml(c.legal_form) + '</span>' : ''}
-            ${escHtml(c.name_short)}
+            <span data-prov="contractor:${c.id}:name_short">${escHtml(c.name_short)}</span>
           </div>
           <div style="font-size:.74rem; color:var(--text-3); margin-top:2px">
-            ИНН: <b style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· КПП: ' + escHtml(c.kpp) : ''}
-            ${c.ogrn ? '· ОГРН: ' + escHtml(c.ogrn) : ''}
+            ИНН: <b data-prov="contractor:${c.id}:inn" style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· КПП: <span data-prov="contractor:' + c.id + ':kpp">' + escHtml(c.kpp) + '</span>' : ''}
+            ${c.ogrn ? '· ОГРН: <span data-prov="contractor:' + c.id + ':ogrn">' + escHtml(c.ogrn) + '</span>' : ''}
             ${c.tax_system ? '· <span class="badge b-gray" style="font-size:.68rem">' + escHtml(contractorTaxLabels[c.tax_system] || c.tax_system) + '</span>' : ''}
           </div>
           ${c.name_full ? '<div style="font-size:.74rem; color:var(--text-3); line-height:1.2; margin-top:2px">' + escHtml(c.name_full) + '</div>' : ''}
-          ${c.address_legal ? '<div style="font-size:.72rem; color:var(--text-3); margin-top:3px">📍 ' + escHtml(c.address_legal) + '</div>' : ''}
+          ${c.address_legal ? '<div data-prov="contractor:' + c.id + ':address_legal" style="font-size:.72rem; color:var(--text-3); margin-top:3px">📍 ' + escHtml(c.address_legal) + '</div>' : ''}
           ${basisInfo}
         </td>
         <td style="padding: 10px 12px">${contractInfo}</td>
@@ -355,11 +355,11 @@ function renderSuppliersTable(container, list) {
         <td style="padding: 10px 12px">
           <div style="font-weight:700; font-size:.9rem">
             ${c.legal_form ? '<span class="badge b-gray" style="font-size:.68rem; margin-right:4px">' + escHtml(c.legal_form) + '</span>' : ''}
-            ${escHtml(c.name_short)}
+            <span data-prov="contractor:${c.id}:name_short">${escHtml(c.name_short)}</span>
           </div>
           <div style="font-size:.74rem; color:var(--text-3); margin-top:2px">
-            ИНН: <b style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· КПП: ' + escHtml(c.kpp) : ''}
-            ${c.ogrn ? '· ОГРН: ' + escHtml(c.ogrn) : ''}
+            ИНН: <b data-prov="contractor:${c.id}:inn" style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· <span data-prov="contractor:' + c.id + ':kpp">КПП: ' + escHtml(c.kpp) + '</span>' : ''}
+            ${c.ogrn ? '· <span data-prov="contractor:' + c.id + ':ogrn">ОГРН: ' + escHtml(c.ogrn) + '</span>' : ''}
             ${c.tax_system ? '· <span class="badge b-gray" style="font-size:.68rem">' + escHtml(contractorTaxLabels[c.tax_system] || c.tax_system) + '</span>' : ''}
           </div>
           ${c.name_full ? '<div style="font-size:.74rem; color:var(--text-3); margin-top:2px">' + escHtml(c.name_full.slice(0, 90)) + '</div>' : ''}
@@ -424,11 +424,11 @@ function renderLogisticsTable(container, list) {
         <td style="padding: 10px 12px">
           <div style="font-weight:700; font-size:.9rem">
             ${c.legal_form ? '<span class="badge b-gray" style="font-size:.68rem; margin-right:4px">' + escHtml(c.legal_form) + '</span>' : ''}
-            ${escHtml(c.name_short)}
+            <span data-prov="contractor:${c.id}:name_short">${escHtml(c.name_short)}</span>
           </div>
           <div style="font-size:.74rem; color:var(--text-3); margin-top:2px">
-            ИНН: <b style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· КПП: ' + escHtml(c.kpp) : ''}
-            ${c.ogrn ? '· ОГРН: ' + escHtml(c.ogrn) : ''}
+            ИНН: <b data-prov="contractor:${c.id}:inn" style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· <span data-prov="contractor:' + c.id + ':kpp">КПП: ' + escHtml(c.kpp) + '</span>' : ''}
+            ${c.ogrn ? '· <span data-prov="contractor:' + c.id + ':ogrn">ОГРН: ' + escHtml(c.ogrn) + '</span>' : ''}
             ${c.tax_system ? '· <span class="badge b-gray" style="font-size:.68rem">' + escHtml(contractorTaxLabels[c.tax_system] || c.tax_system) + '</span>' : ''}
           </div>
           ${c.name_full ? '<div style="font-size:.74rem; color:var(--text-3); margin-top:2px">' + escHtml(c.name_full.slice(0, 90)) + '</div>' : ''}
@@ -478,27 +478,30 @@ function renderLogisticsTable(container, list) {
 function renderSubcontractorsTable(container, list) {
   var rows = list.map(function(c) {
     var specCount = Number(c.specialists_count || 0);
-    var specBadge = specCount > 0 
+    var specBadge = specCount > 0
       ? `<span class="badge b-blue" style="cursor:pointer; font-weight:700" onclick="viewContractorDetails(${c.id})">👷 ${specCount} монтажников</span>`
       : `<span class="badge b-gray" style="cursor:pointer" onclick="openAddInstallerModal(${c.id}, '${escHtml(c.name_short)}')">+ Привязать монтажника</span>`;
 
-    var contractInfo = c.contract_number 
-      ? `<div style="font-weight:600; font-size:.85rem">Договор № ${escHtml(c.contract_number)}</div>` 
-      : '<span style="color:var(--text-3); font-size:.8rem">Договор не привязан</span>';
+    var subcontractsForC = (S.subContracts || []).filter(function(sc) { return sc.contractor_id === c.id; });
+    var contractInfo = subcontractsForC.length > 0
+      ? `<button type="button" class="btn btn-xs" style="font-weight:700;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:3px 8px;cursor:pointer" onclick="openSubcontractsForContractor(${c.id})" title="Открыть договоры субподряда с этой организацией">📑 Договоры (${subcontractsForC.length} шт.)</button>`
+      : (c.contract_number
+          ? `<div style="font-weight:600; font-size:.82rem">Договор № ${escHtml(c.contract_number)}</div>`
+          : '<span style="color:var(--text-3); font-size:.78rem">Нет договоров</span>');
 
     return `
       <tr id="contractor_row_${c.id}" data-contractor-id="${c.id}" style="border-bottom: 1px solid var(--border); transition: background .2s">
         <td style="padding: 10px 12px">
           <div style="font-weight:700; font-size:.9rem">
             ${c.legal_form ? '<span class="badge b-gray" style="font-size:.68rem; margin-right:4px">' + escHtml(c.legal_form) + '</span>' : ''}
-            ${escHtml(c.name_short)}
+            <span data-prov="contractor:${c.id}:name_short">${escHtml(c.name_short)}</span>
           </div>
           <div style="font-size:.74rem; color:var(--text-3); margin-top:2px">
-            ИНН: <b style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· КПП: ' + escHtml(c.kpp) : ''}
-            ${c.ogrn ? '· ОГРН: ' + escHtml(c.ogrn) : ''}
+            ИНН: <b data-prov="contractor:${c.id}:inn" style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· КПП: <span data-prov="contractor:' + c.id + ':kpp">' + escHtml(c.kpp) + '</span>' : ''}
+            ${c.ogrn ? '· ОГРН: <span data-prov="contractor:' + c.id + ':ogrn">' + escHtml(c.ogrn) + '</span>' : ''}
             ${c.tax_system ? '· <span class="badge b-gray" style="font-size:.68rem">' + escHtml(contractorTaxLabels[c.tax_system] || c.tax_system) + '</span>' : ''}
           </div>
-          ${c.director ? '<div style="font-size:.73rem; color:var(--text-3); margin-top:2px">Директор: ' + escHtml(c.director) + '</div>' : ''}
+          ${c.director ? '<div data-prov="contractor:' + c.id + ':director" style="font-size:.73rem; color:var(--text-3); margin-top:2px">Директор: ' + escHtml(c.director) + '</div>' : ''}
           ${c.phone ? '<div style="font-size:.73rem; color:var(--text-3)">📞 ' + escHtml(c.phone) + '</div>' : ''}
         </td>
         <td style="padding: 10px 12px">${contractInfo}</td>
@@ -524,7 +527,7 @@ function renderSubcontractorsTable(container, list) {
         <thead>
           <tr style="background:var(--bg)">
             <th>Подрядная организация СМР</th>
-            <th>Договор субподряда</th>
+            <th>Договоры</th>
             <th>Монтажники в штате</th>
             <th>Статус</th>
             <th style="width:190px"></th>
@@ -560,11 +563,11 @@ function renderOtherExpenseTable(container, list) {
         <td style="padding: 10px 12px">
           <div style="font-weight:700; font-size:.9rem">
             ${c.legal_form ? '<span class="badge b-gray" style="font-size:.68rem; margin-right:4px">' + escHtml(c.legal_form) + '</span>' : ''}
-            ${escHtml(c.name_short)}
+            <span data-prov="contractor:${c.id}:name_short">${escHtml(c.name_short)}</span>
           </div>
           <div style="font-size:.74rem; color:var(--text-3); margin-top:2px">
-            ИНН: <b style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· КПП: ' + escHtml(c.kpp) : ''}
-            ${c.ogrn ? '· ОГРН: ' + escHtml(c.ogrn) : ''}
+            ИНН: <b data-prov="contractor:${c.id}:inn" style="font-family:monospace; color:var(--text)">${escHtml(c.inn || '—')}</b> ${c.kpp ? '· <span data-prov="contractor:' + c.id + ':kpp">КПП: ' + escHtml(c.kpp) + '</span>' : ''}
+            ${c.ogrn ? '· <span data-prov="contractor:' + c.id + ':ogrn">ОГРН: ' + escHtml(c.ogrn) + '</span>' : ''}
             ${c.tax_system ? '· <span class="badge b-gray" style="font-size:.68rem">' + escHtml(contractorTaxLabels[c.tax_system] || c.tax_system) + '</span>' : ''}
           </div>
           ${c.name_full ? '<div style="font-size:.74rem; color:var(--text-3); margin-top:2px">' + escHtml(c.name_full.slice(0, 90)) + '</div>' : ''}
@@ -710,43 +713,43 @@ function clearContractorSearch() {
 
 function renderContractorAddForm(container, curTab) {
   var labels = {
-    customer: { 
-      title: '🏛️ Добавить нового Заказчика', 
+    customer: {
+      title: '🏛️ Добавить нового Заказчика',
       typeText: 'Заказчик наших услуг (Корпоративные заказчики, ОСФР и др.)',
       contractTitle: 'Генеральный договор',
       curatorPlaceholder: 'ФИО куратора Заказчика',
       btn: '+ Сохранить Заказчика'
     },
-    supplier: { 
-      title: '📦 Добавить Поставщика материалов', 
+    supplier: {
+      title: '📦 Добавить Поставщика материалов',
       typeText: 'Поставщик кабеля, оборудования, расходных материалов и ТМЦ',
       contractTitle: 'Договор поставки',
       curatorPlaceholder: 'Менеджер отдела продаж поставщика',
       btn: '+ Сохранить Поставщика'
     },
-    logistics: { 
-      title: '🚚 Добавить Транспортную компанию / Логистику (ТК)', 
+    logistics: {
+      title: '🚚 Добавить Транспортную компанию / Логистику (ТК)',
       typeText: 'Транспортная компания (Деловые Линии, СДЭК, ПЭК, Витэка и др.) для доставки грузов и оборудования',
       contractTitle: 'Договор экспедирования / перевозки',
       curatorPlaceholder: 'Диспетчер / Контакт на терминале ТК',
       btn: '+ Сохранить ТК / Логистику'
     },
-    subcontractor: { 
-      title: '👷 Добавить Подрядчика СМР', 
+    subcontractor: {
+      title: '👷 Добавить Подрядчика СМР',
       typeText: 'Монтажная организация или ИП для выполнения работ в полях',
       contractTitle: 'Договор субподряда',
       curatorPlaceholder: 'Главный инженер / Бригадир',
       btn: '+ Сохранить Подрядчика'
     },
-    other_expense: { 
-      title: '🛠️ Добавить Контрагента (ДОПы / Аренда)', 
+    other_expense: {
+      title: '🛠️ Добавить Контрагента (ДОПы / Аренда)',
       typeText: 'Поставщик спецтехники (автовышка, бурение), аренды инструмента, ДОП-услуг',
       contractTitle: 'Договор / Счет / Заказ',
       curatorPlaceholder: 'Диспетчер / Менеджер',
       btn: '+ Сохранить Контрагента'
     },
-    own: { 
-      title: '🏛️ Добавить Собственное юридическое лицо группы', 
+    own: {
+      title: '🏛️ Добавить Собственное юридическое лицо группы',
       typeText: 'Юридическое лицо нашей группы («Мы») для выставления счетов и договоров',
       contractTitle: 'Внутренний приказ / Устав',
       curatorPlaceholder: 'Ответственное лицо',
@@ -762,7 +765,7 @@ function renderContractorAddForm(container, curTab) {
     <!-- Блок быстрого поиска по названию / ИНН через DaData -->
     <div style="position:relative; margin-bottom:1.25rem">
       <label style="display:block; font-size:.78rem; font-weight:700; margin-bottom:4px">⚡ Быстрый поиск по названию или ИНН (DaData)</label>
-      <input id="nc_search_input" type="text" placeholder="Начните вводить название компании или ИНН..." 
+      <input id="nc_search_input" type="text" placeholder="Начните вводить название компании или ИНН..."
              style="width:100%; font-weight:600; padding:9px 12px; border:1.5px solid var(--orange); border-radius:8px"
              oninput="onContractorSearchInput(this.value, 'nc')">
       <div id="nc_suggestions_box" style="display:none; position:absolute; top:100%; left:0; right:0; background:#fff; border:1.5px solid var(--orange); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,0.15); z-index:100; max-height:240px; overflow-y:auto; margin-top:4px"></div>
@@ -938,7 +941,8 @@ function saveNewContractor(tabType) {
     bik: document.getElementById('nc_bik') ? document.getElementById('nc_bik').value.trim() : null,
     account_corr: document.getElementById('nc_acc_corr') ? document.getElementById('nc_acc_corr').value.trim() : null,
     account_pay: document.getElementById('nc_acc_pay') ? document.getElementById('nc_acc_pay').value.trim() : null,
-    is_own: (tabType === 'own')
+    is_own: (tabType === 'own'),
+    _prov_dadata_fields: Array.isArray(window._contractorDaDataFields) ? window._contractorDaDataFields : []
   };
 
   api('/contractors', {
@@ -947,100 +951,258 @@ function saveNewContractor(tabType) {
     body: JSON.stringify(data)
   }).then(function(res) {
     if (res && res.error) return alert(res.error);
+    window._contractorDaDataFields = [];
     S.contractorFormOpen = false;
     api('/contractors').then(function(list) {
       S.contractors = list;
+      if (tabType === 'supplier' && window._supplierReturn && typeof window.returnToMaterialSupplier === 'function') {
+        if (window.returnToMaterialSupplier(res)) return;
+      }
       renderApp();
     });
   });
 }
 
+function openSubcontractsForContractor(contractorId) {
+  S.page = 'subcontracts';
+  var c = (S.contractors || []).find(function(x){ return x.id === contractorId; });
+  if (c) S.subcontractsQuery = c.name_short || c.inn || '';
+  renderApp();
+}
+window.openSubcontractsForContractor = openSubcontractsForContractor;
+
 function editContractor(id) {
-  var c = (S.contractors || []).find(x => x.id === id);
+  var c = (S.contractors || []).find(function(x){ return x.id === id; });
   if (!c) return;
   if (window.savePageScroll) window.savePageScroll('contractor_row_' + id);
 
-  var contractDateStr = c.contract_date ? c.contract_date.slice(0, 10) : '';
+  var old = document.getElementById('_edit_contractor_modal_backdrop');
+  if (old) old.remove();
 
-  showModal('✏️ Редактировать карточку организации #' + id, [
-    { key: 'nameShort', label: 'Краткое наименование', value: c.name_short, required: true },
-    { key: 'legalForm', label: 'ОПФ (форма организации)', value: c.legal_form || '' },
-    { key: 'taxSystem', label: 'Система налогообложения', type: 'select', value: c.tax_system || 'usn', options: [
-        { value: 'usn', label: 'УСН (Без НДС)' },
-        { value: 'osno', label: 'ОСНО (НДС 20%)' },
-        { value: 'npd', label: 'Самозанятый (НПД 6%)' },
-        { value: 'usn_5', label: 'УСН (НДС 5% - реформа 2025)' },
-        { value: 'usn_7', label: 'УСН (НДС 7% - реформа 2025)' },
-        { value: 'gph', label: 'Физлицо (ГПХ, НДФЛ 13%)' }
-      ]
-    },
-    { key: 'type', label: 'Тип организации', type: 'select', value: c.type || 'subcontractor', options: [
-        { value: 'subcontractor', label: '👷 Подрядчик СМР (монтажная организация)' },
-        { value: 'customer', label: '🏛️ Заказчик (кто нам платит)' },
-        { value: 'supplier', label: '📦 Поставщик материалов и оборудования' },
-        { value: 'logistics', label: '🚚 Логистика / Транспортная компания (ТК)' },
-        { value: 'other_expense', label: '🛠️ Прочие (Аренда инструмента, спецтехника, ДОПы)' },
-        { value: 'own', label: '🏛️ Собственное юрлицо («Мы»)' }
-      ]
-    },
-    { key: 'inn', label: 'ИНН', value: c.inn || '', required: false },
-    { key: 'kpp', label: 'КПП', value: c.kpp || '' },
-    { key: 'ogrn', label: 'ОГРН / ОГРНИП', value: c.ogrn || '' },
-    { key: 'nameFull', label: 'Полное наименование', type: 'textarea', value: c.name_full || '' },
-    { key: 'director', label: 'Руководитель (ФИО)', value: c.director || '' },
-    { key: 'signerPosition', label: 'Должность подписанта', value: c.signer_position || 'Директор' },
-    { key: 'actingBasis', label: 'Действует на основании', value: c.acting_basis || 'Устава' },
-    { key: 'addressLegal', label: 'Юридический адрес', type: 'textarea', value: c.address_legal || '' },
-    { key: 'addressPostal', label: 'Почтовый / фактический адрес', type: 'textarea', value: c.address_postal || '' },
-    { key: 'contractNumber', label: 'Номер договора', value: c.contract_number || '' },
-    { key: 'contractDate', label: 'Дата договора', type: 'date', value: contractDateStr },
-    { key: 'curatorName', label: 'Куратор / Контактное лицо', value: c.curator_name || '' },
-    { key: 'phone', label: 'Телефон', value: c.phone || '' },
-    { key: 'email', label: 'Email', value: c.email || '' },
-    { key: 'bankName', label: 'Банк', value: c.bank_name || '' },
-    { key: 'bik', label: 'БИК', value: c.bik || '' },
-    { key: 'accountCorr', label: 'Корр. счет', value: c.account_corr || '' },
-    { key: 'accountPay', label: 'Расчетный счет', value: c.account_pay || '' }
-  ], function(d) {
-    api('/contractors/' + id, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name_short: d.nameShort,
-        legal_form: d.legalForm,
-        tax_system: d.taxSystem || 'usn',
-        type: d.type,
-        inn: d.inn,
-        kpp: d.kpp,
-        ogrn: d.ogrn,
-        name_full: d.nameFull,
-        director: d.director,
-        signer_name: d.director,
-        signer_position: d.signerPosition,
-        acting_basis: d.actingBasis,
-        address_legal: d.addressLegal,
-        address_postal: d.addressPostal,
-        contract_number: d.contractNumber,
-        contract_date: d.contractDate || null,
-        curator_name: d.curatorName,
-        phone: d.phone,
-        email: d.email,
-        bank_name: d.bankName,
-        bik: d.bik,
-        account_corr: d.accountCorr,
-        account_pay: d.accountPay,
-        is_own: (d.type === 'own')
-      })
-    }).then(function(res) {
-      if (res && res.error) return alert(res.error);
-      api('/contractors').then(function(list) {
-        S.contractors = list;
-        renderApp();
-        if (window.restorePageScroll) window.restorePageScroll('contractor_row_' + id);
-      });
+  var modalHtml = `
+    <div class="modal-overlay modal-backdrop" id="_edit_contractor_modal_backdrop" style="position:fixed;inset:0;background:rgba(0,0,0,0.5);backdrop-filter:blur(2px);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px">
+      <div class="modal-box card" id="_edit_contractor_modal_box" style="background:#fff;border-radius:14px;max-width:840px;width:100%;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 16px 40px rgba(0,0,0,0.22);overflow:hidden">
+        <div class="modal-header" style="display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1.5px solid var(--border);background:#fafafa;cursor:move;user-select:none">
+          <h3 class="modal-title" style="margin:0;font-size:1.05rem;display:flex;align-items:center;gap:8px">
+            <span>✏️</span> <span>Редактировать карточку организации: ${escHtml(c.name_short)} (#${c.id})</span>
+          </h3>
+          <button type="button" class="btn-close btn btn-sm btn-ghost" onclick="var b=document.getElementById('_edit_contractor_modal_backdrop'); if(b) b.remove();">✕</button>
+        </div>
+
+        <div class="modal-body" style="padding:18px 24px;overflow-y:auto;flex:1">
+          <!-- Блок быстрого поиска по названию / ИНН через DaData -->
+          <div style="position:relative; margin-bottom:1.25rem; background:#fff7ed; border:1px solid #fdba74; border-radius:10px; padding:12px 14px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+              <label style="font-size:.78rem; font-weight:700; color:#9a3412">⚡ Быстрое обновление реквизитов из ФНС / DaData по названию или ИНН</label>
+              <span id="ec_inn_status" style="font-size:.72rem; color:#c2410c">10 или 12 цифр ИНН</span>
+            </div>
+            <div style="display:flex;gap:8px">
+              <input id="ec_search_input" type="text" placeholder="Введите название компании или ИНН..."
+                     style="flex:1; font-weight:600; padding:8px 12px; border:1.5px solid var(--orange); border-radius:8px; font-size:.86rem; background:#fff"
+                     oninput="onContractorSearchInput(this.value, 'ec')">
+              <button type="button" class="btn btn-sm" style="background:var(--orange);color:#fff;font-weight:700;white-space:nowrap" onclick="onInnDirectInput(document.getElementById('ec_inn').value, 'ec')">🔍 Найти в ФНС</button>
+            </div>
+            <div id="ec_suggestions_box" style="display:none; position:absolute; top:100%; left:0; right:0; background:#fff; border:1.5px solid var(--orange); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,0.15); z-index:100; max-height:240px; overflow-y:auto; margin-top:4px"></div>
+          </div>
+
+          <form id="edit_contractor_form" onsubmit="saveEditedContractor(event, ${c.id})">
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:1.25rem; margin-bottom:1.25rem">
+              <!-- Левая колонка: Основные реквизиты -->
+              <div>
+                <div class="g2 mb">
+                  <div>
+                    <label style="font-size:.75rem; font-weight:600">ОПФ (форма)</label>
+                    <input id="ec_legal_form" type="text" value="${escHtml(c.legal_form || '')}" placeholder="ООО / ИП / ПАО" style="width:100%">
+                  </div>
+                  <div>
+                    <label style="font-size:.75rem; font-weight:600">Краткое наименование *</label>
+                    <input id="ec_name_short" data-prov="contractor:${c.id}:name_short" type="text" required value="${escHtml(c.name_short || '')}" placeholder="ООО 'Компания' / ИП Иванов" style="width:100%">
+                  </div>
+                </div>
+
+                <div class="mb">
+                  <label style="font-size:.75rem; font-weight:600">Система налогообложения</label>
+                  <select id="ec_tax_system" data-prov="contractor:${c.id}:tax_system" style="width:100%; padding:6px; border:1px solid var(--border); border-radius:6px; font-size:.82rem">
+                    <option value="usn" ${c.tax_system === 'usn' ? 'selected' : ''}>УСН (Без НДС)</option>
+                    <option value="osno" ${c.tax_system === 'osno' ? 'selected' : ''}>ОСНО (НДС 20%)</option>
+                    <option value="npd" ${c.tax_system === 'npd' ? 'selected' : ''}>Самозанятый (НПД 6%)</option>
+                    <option value="usn_5" ${c.tax_system === 'usn_5' ? 'selected' : ''}>УСН (НДС 5% - реформа 2025)</option>
+                    <option value="usn_7" ${c.tax_system === 'usn_7' ? 'selected' : ''}>УСН (НДС 7% - реформа 2025)</option>
+                    <option value="gph" ${c.tax_system === 'gph' ? 'selected' : ''}>Физлицо (ГПХ, НДФЛ 13%)</option>
+                  </select>
+                </div>
+
+                <div class="g2 mb">
+                  <div>
+                    <label style="font-size:.75rem; font-weight:600">ИНН</label>
+                    <input id="ec_inn" data-prov="contractor:${c.id}:inn" type="text" value="${escHtml(c.inn || '')}" placeholder="ИНН организации" oninput="onInnDirectInput(this.value, 'ec')">
+                  </div>
+                  <div>
+                    <label style="font-size:.75rem; font-weight:600">КПП</label>
+                    <input id="ec_kpp" data-prov="contractor:${c.id}:kpp" type="text" value="${escHtml(c.kpp || '')}" placeholder="КПП (для юрлиц)">
+                  </div>
+                </div>
+
+                <div class="mb">
+                  <label style="font-size:.75rem; font-weight:600">ОГРН / ОГРНИП</label>
+                  <input id="ec_ogrn" data-prov="contractor:${c.id}:ogrn" type="text" value="${escHtml(c.ogrn || '')}" placeholder="13 или 15 цифр" style="width:100%">
+                </div>
+
+                <div class="mb">
+                  <label style="font-size:.75rem; font-weight:600">Полное наименование</label>
+                  <textarea id="ec_name_full" data-prov="contractor:${c.id}:name_full" placeholder="Полное юр. наименование предприятия" style="width:100%; min-height:48px">${escHtml(c.name_full || '')}</textarea>
+                </div>
+
+                <div class="mb">
+                  <label style="font-size:.75rem; font-weight:600">Юридический адрес регистрации</label>
+                  <textarea id="ec_address" data-prov="contractor:${c.id}:address_legal" placeholder="Адрес регистрации по ЕГРЮЛ/ЕГРИП" style="width:100%; min-height:48px">${escHtml(c.address_legal || '')}</textarea>
+                </div>
+
+                <div class="mb">
+                  <label style="font-size:.75rem; font-weight:600">Почтовый / фактический адрес</label>
+                  <textarea id="ec_address_postal" placeholder="Почтовый адрес для писем и счетов" style="width:100%; min-height:44px">${escHtml(c.address_postal || '')}</textarea>
+                </div>
+              </div>
+
+              <!-- Правая колонка: Руководитель, банк и контакты -->
+              <div>
+                <div class="g2 mb">
+                  <div>
+                    <label style="font-size:.75rem; font-weight:600">Руководитель (ФИО)</label>
+                    <input id="ec_director" type="text" value="${escHtml(c.director || '')}" placeholder="ФИО Генерального директора" style="width:100%">
+                  </div>
+                  <div>
+                    <label style="font-size:.75rem; font-weight:600">Должность подписанта</label>
+                    <input id="ec_signer_position" type="text" value="${escHtml(c.signer_position || 'Директор')}" placeholder="Директор" style="width:100%">
+                  </div>
+                </div>
+
+                <div class="mb">
+                  <label style="font-size:.75rem; font-weight:600">Действует на основании</label>
+                  <input id="ec_acting_basis" type="text" value="${escHtml(c.acting_basis || 'Устава')}" placeholder="Устава / Доверенности" style="width:100%">
+                </div>
+
+                <div class="g2 mb">
+                  <div>
+                    <label style="font-size:.75rem; font-weight:600">Куратор / Контактное лицо</label>
+                    <input id="ec_curator_name" type="text" value="${escHtml(c.curator_name || '')}" placeholder="ФИО контактного лица" style="width:100%">
+                  </div>
+                  <div>
+                    <label style="font-size:.75rem; font-weight:600">Телефон</label>
+                    <input id="ec_phone" type="text" value="${escHtml(c.phone || '')}" placeholder="+7 (999) 000-00-00" style="width:100%">
+                  </div>
+                </div>
+
+                <div class="mb">
+                  <label style="font-size:.75rem; font-weight:600">Email</label>
+                  <input id="ec_email" type="email" value="${escHtml(c.email || '')}" placeholder="info@company.ru" style="width:100%">
+                </div>
+
+                <div class="g2 mb">
+                  <div>
+                    <label style="font-size:.75rem; font-weight:600">БИК Банка</label>
+                    <input id="ec_bik" type="text" value="${escHtml(c.bik || '')}" placeholder="9 цифр" oninput="onBikDirectInput(this.value, 'ec')">
+                  </div>
+                  <div>
+                    <label style="font-size:.75rem; font-weight:600">Банк</label>
+                    <input id="ec_bank_name" type="text" value="${escHtml(c.bank_name || '')}" placeholder="Название банка" style="width:100%">
+                  </div>
+                </div>
+
+                <div class="mb">
+                  <label style="font-size:.75rem; font-weight:600">Корреспондентский счет</label>
+                  <input id="ec_account_corr" type="text" value="${escHtml(c.account_corr || '')}" placeholder="30101810..." style="width:100%">
+                </div>
+
+                <div class="mb">
+                  <label style="font-size:.75rem; font-weight:600">Расчетный счет</label>
+                  <input id="ec_account_pay" type="text" value="${escHtml(c.account_pay || '')}" placeholder="40702810..." style="width:100%">
+                </div>
+
+                <div class="mb">
+                  <label style="font-size:.75rem; font-weight:600">Комментарий / Заметки</label>
+                  <input id="ec_comment" type="text" value="${escHtml(c.comment || '')}" placeholder="Дополнительная информация" style="width:100%">
+                </div>
+              </div>
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;gap:10px;padding-top:14px;border-top:1px solid var(--border)">
+              <button type="button" class="btn btn-ghost" onclick="var b=document.getElementById('_edit_contractor_modal_backdrop'); if(b) b.remove();">Отмена</button>
+              <button type="submit" class="btn btn-primary" style="padding:8px 24px;font-weight:700">💾 Сохранить изменения</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.body.insertAdjacentHTML('beforeend', modalHtml);
+  window._contractorDaDataFields = [];
+  if (typeof window.loadEntityProvenance === 'function') window.loadEntityProvenance('contractor', c.id);
+
+  var modalBox = document.getElementById('_edit_contractor_modal_box');
+  var bEl = document.getElementById('_edit_contractor_modal_backdrop');
+
+  if (window.makeWindowDraggableAndMinimizable && modalBox) {
+    window.makeWindowDraggableAndMinimizable(modalBox, {
+      title: 'Организация: ' + (c.name_short || '#' + c.id),
+      icon: '🏢',
+      backdrop: bEl,
+      onClose: function() {
+        if (bEl) bEl.remove();
+        if (window.restorePageScroll) window.restorePageScroll();
+      }
+    });
+  }
+}
+window.editContractor = editContractor;
+
+function saveEditedContractor(event, id) {
+  event.preventDefault();
+  var payload = {
+    legal_form: document.getElementById('ec_legal_form').value.trim(),
+    name_short: document.getElementById('ec_name_short').value.trim(),
+    tax_system: document.getElementById('ec_tax_system').value,
+    inn: document.getElementById('ec_inn').value.trim(),
+    kpp: document.getElementById('ec_kpp').value.trim(),
+    ogrn: document.getElementById('ec_ogrn').value.trim(),
+    name_full: document.getElementById('ec_name_full').value.trim(),
+    address_legal: document.getElementById('ec_address').value.trim(),
+    address_postal: document.getElementById('ec_address_postal').value.trim(),
+    director: document.getElementById('ec_director').value.trim(),
+    signer_name: document.getElementById('ec_director').value.trim(),
+    signer_position: document.getElementById('ec_signer_position').value.trim(),
+    acting_basis: document.getElementById('ec_acting_basis').value.trim(),
+    curator_name: document.getElementById('ec_curator_name').value.trim(),
+    phone: document.getElementById('ec_phone').value.trim(),
+    email: document.getElementById('ec_email').value.trim(),
+    bank_name: document.getElementById('ec_bank_name').value.trim(),
+    bik: document.getElementById('ec_bik').value.trim(),
+    account_corr: document.getElementById('ec_account_corr').value.trim(),
+    account_pay: document.getElementById('ec_account_pay').value.trim(),
+    comment: document.getElementById('ec_comment').value.trim(),
+    _prov_dadata_fields: Array.isArray(window._contractorDaDataFields) ? window._contractorDaDataFields : []
+  };
+
+  api('/contractors/' + id, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  }).then(function(res) {
+    if (res && res.error) return alert('Ошибка сохранения: ' + res.error);
+    window._contractorDaDataFields = [];
+    if (typeof window.loadEntityProvenance === 'function') window.loadEntityProvenance('contractor', id, true);
+    var b = document.getElementById('_edit_contractor_modal_backdrop');
+    if (b) b.remove();
+    if (typeof showToast === 'function') showToast('✓ Карточка организации успешно сохранена', 'success');
+    api('/contractors').then(function(list) {
+      if (Array.isArray(list)) S.contractors = list;
+      renderApp();
+      if (window.restorePageScroll) window.restorePageScroll('contractor_row_' + id);
     });
   });
 }
+window.saveEditedContractor = saveEditedContractor;
 
 async function deleteContractor(id) {
   if (!await confirmAction('Удалить организацию? Это действие нельзя отменить.')) return;
@@ -1070,11 +1232,13 @@ function viewContractorDetails(contractorId) {
   Promise.all([
     api('/contractors/' + contractorId + '/specialists').catch(() => []),
     api('/powers-of-attorney?contractorId=' + contractorId).catch(() => []),
-    api('/contractors/' + contractorId + '/contracts').catch(() => [])
+    api('/contractors/' + contractorId + '/contracts').catch(() => []),
+    api('/contractors/' + contractorId + '/org-accounts').catch(() => [])
   ]).then(function(results) {
     var specs = results[0] || [];
     var poas = results[1] || [];
     var contracts = results[2] || [];
+    var orgAccounts = Array.isArray(results[3]) ? results[3] : [];
 
     var existing = document.getElementById('_contractor_details_modal');
     if (existing) existing.remove();
@@ -1083,16 +1247,52 @@ function viewContractorDetails(contractorId) {
     modal.id = '_contractor_details_modal';
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:1rem;backdrop-filter:blur(2px)';
 
+    function formatRoleLabel(r) {
+      var map = {
+        admin: 'Админ', director: 'Директор', manager: 'ПМ', to_engineer: 'Инженер ТО',
+        logistics: 'Логист', accountant: 'Бухгалтер', designer: 'Проектировщик',
+        contractor_admin: 'Кабинет подрядчика', installer: 'Монтажник', worker: 'Монтажник'
+      };
+      return map[String(r || '').toLowerCase()] || (r || 'Пользователь');
+    }
+
+    function formatSpecialistLkBadge(s, extraNote) {
+      var roleL = String(s.user_role || '').toLowerCase();
+      var isOffice = ['admin', 'director', 'manager', 'to_engineer', 'logistics', 'accountant', 'designer'].includes(roleL);
+      if (s.user_username) {
+        if (isOffice) {
+          return `<span class="badge b-blue" style="font-size:.7rem;margin-left:6px" title="Привязана офисная учётная запись (роль сохранена)">🏢 Офисный ЛК: ${escHtml(s.user_username)} (${escHtml(formatRoleLabel(roleL))})${extraNote ? ' ' + escHtml(extraNote) : ''}</span>`;
+        }
+        return `<span class="badge b-green" style="font-size:.7rem;margin-left:6px" title="Есть учётная запись монтажника">🔑 ЛК монтажника: ${escHtml(s.user_username)}${extraNote ? ' ' + escHtml(extraNote) : ''}</span>`;
+      }
+      if (s.suggested_user && s.suggested_user.username) {
+        return `<span class="badge b-orange" style="font-size:.7rem;margin-left:6px;background:#fef3c7;color:#92400e;border:1px solid #fcd34d" title="Аккаунт найден по ФИО, но не привязан к карточке">💡 Найден ЛК: ${escHtml(s.suggested_user.username)} (${escHtml(formatRoleLabel(s.suggested_user.role))}) — не привязан</span>`;
+      }
+      return '<span class="badge b-gray" style="font-size:.7rem;margin-left:6px" title="Нет привязанной учётной записи ЛК">⚪ Нет ЛК монтажника</span>';
+    }
+
+    function formatSpecialistPoaBadge(s) {
+      var cnt = Number(s.active_poa_count || (Array.isArray(s.active_poas) ? s.active_poas.length : 0) || 0);
+      var nums = Array.isArray(s.active_poas) ? s.active_poas.map(function(p){ return p && p.number ? ('№' + p.number) : ''; }).filter(Boolean).join(', ') : '';
+      return cnt > 0
+        ? `<span class="badge b-blue" style="font-size:.7rem;margin-left:4px" title="Действующие доверенности: ${escHtml(nums)}">📜 ДОВ: ${cnt}</span>`
+        : '<span class="badge b-gray" style="font-size:.7rem;margin-left:4px;color:#b45309;background:#fffbeb;border:1px solid #fde68a" title="Нет действующей доверенности на этого монтажника">⚠️ Без ДОВ</span>';
+    }
+
     var specsHtml = specs.length ? specs.map(function(s) {
       var passSnippet = s.passport_raw ? `<div style="font-size:.72rem;color:var(--text-3)">Паспорт: ${escHtml(s.passport_raw.slice(0, 40))}...</div>` : '';
+      var lkBtnLabel = s.user_username ? '🔑 Настроить / сбросить ЛК' : (s.suggested_user ? '🔗 Привязать / создать ЛК' : '🔑 Создать / привязать ЛК');
       return `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid var(--border);font-size:.85rem">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid var(--border);font-size:.85rem;gap:8px">
           <div>
             <b>${escHtml(s.full_name)}</b> <span class="t3" style="font-size:.75rem">(${escHtml(s.position || 'Монтажник')})</span>
+            ${formatSpecialistLkBadge(s)}
+            ${formatSpecialistPoaBadge(s)}
             ${passSnippet}
           </div>
-          <div style="text-align:right">
+          <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
             <div style="font-size:.8rem;color:var(--text-2)">${s.phone ? '📞 ' + escHtml(s.phone) : '—'}</div>
+            <button type="button" class="btn btn-sm btn-ghost js-spec-lk-btn" data-spec-id="${Number(s.id)}">${lkBtnLabel}</button>
           </div>
         </div>
       `;
@@ -1100,8 +1300,8 @@ function viewContractorDetails(contractorId) {
 
     var contractsHtml = contracts.length ? contracts.map(function(ct) {
       var dStr = ct.contract_date ? new Date(ct.contract_date).toLocaleDateString('ru') : '—';
-      var plBadge = ct.price_list_name 
-        ? `<button type="button" class="btn btn-sm btn-ghost" style="color:var(--blue);font-size:.75rem;padding:2px 8px" onclick="viewContractPriceList(${ct.id}, '${escHtml(ct.contract_number).replace(/'/g, "\\'")}')">📋 Прайс: ${escHtml(ct.price_list_name)}</button>` 
+      var plBadge = ct.price_list_name
+        ? `<button type="button" class="btn btn-sm btn-ghost" style="color:var(--blue);font-size:.75rem;padding:2px 8px" onclick="viewContractPriceList(${ct.id}, '${escHtml(ct.contract_number).replace(/'/g, "\\'")}')">📋 Прайс: ${escHtml(ct.price_list_name)}</button>`
         : '<span class="t3" style="font-size:.72rem">Без прайса</span>';
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid var(--border);font-size:.85rem">
@@ -1121,10 +1321,12 @@ function viewContractorDetails(contractorId) {
     var poasHtml = poas.length ? poas.map(function(p) {
       var dStr = p.valid_until ? new Date(p.valid_until).toLocaleDateString('ru') : 'Бессрочно';
       var st = p.computed_status === 'expired' ? '<span class="badge b-red">Просрочена</span>' : '<span class="badge b-green">Действует</span>';
+      var supplierName = p.contractor_name || p.supplier_contractor_name || '';
+      var supplierPart = supplierName ? ` (Поставщик: ${escHtml(supplierName)})` : '';
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid var(--border);font-size:.85rem">
           <div>
-            <b style="font-family:monospace">№ ${escHtml(p.number)}</b> &bull; ${escHtml(p.person_name)}
+            <b style="font-family:monospace">№ ${escHtml(p.number)}</b> &bull; ${escHtml(p.person_name)}${supplierPart}
           </div>
           <div style="display:flex;align-items:center;gap:6px">
             <span style="font-size:.75rem;color:var(--text-3)">до ${dStr}</span>
@@ -1134,19 +1336,43 @@ function viewContractorDetails(contractorId) {
       `;
     }).join('') : '<div style="color:var(--text-3);padding:1rem;text-align:center;font-size:.85rem">Нет связанных доверенностей</div>';
 
+    var orgAccountsHtml = orgAccounts.length ? orgAccounts.map(function(acc) {
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-bottom:1px solid var(--border);font-size:.85rem;gap:8px">
+          <div>
+            <b>${escHtml(acc.full_name || acc.username)}</b>
+            <span class="badge b-orange" style="font-size:.7rem;margin-left:6px">🏢 Логин: ${escHtml(acc.username)}</span>
+            ${acc.phone ? '<div style="font-size:.72rem;color:var(--text-3)">📞 ' + escHtml(acc.phone) + '</div>' : ''}
+          </div>
+          <button type="button" class="btn btn-sm btn-ghost js-org-account-edit-btn" data-user-id="${Number(acc.id)}">🔑 Настроить / сбросить</button>
+        </div>
+      `;
+    }).join('') : '<div style="color:var(--text-3);padding:.85rem;text-align:center;font-size:.83rem">Кабинет руководителя организации пока не создан</div>';
+
     modal.innerHTML = `
       <div style="background:#fff;border-radius:14px;padding:1.5rem;width:100%;max-width:700px;box-shadow:0 12px 48px rgba(0,0,0,.25);max-height:90vh;display:flex;flex-direction:column">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:1rem;border-bottom:1px solid var(--border);padding-bottom:10px">
           <div>
-            <h2 style="margin:0;font-size:1.25rem">${escHtml(c.name_short)}</h2>
+            <h2 data-prov="contractor:${c.id}:name_short" style="margin:0;font-size:1.25rem">${escHtml(c.name_short)}</h2>
             <div style="font-size:.78rem;color:var(--text-3);margin-top:2px">
-              ИНН: <b>${escHtml(c.inn)}</b> ${c.contract_number ? '· Договор № ' + escHtml(c.contract_number) : ''}
+              ИНН: <b data-prov="contractor:${c.id}:inn">${escHtml(c.inn)}</b> ${c.contract_number ? '· <span data-prov="contractor:' + c.id + ':contract_number">Договор № ' + escHtml(c.contract_number) + '</span>' : ''}
             </div>
           </div>
           <button onclick="closeContractorDetailsModal()" style="background:none;border:none;font-size:1.4rem;cursor:pointer;color:var(--text-3);line-height:1">×</button>
         </div>
 
         <div style="overflow-y:auto;flex:1;padding-right:4px">
+          <!-- КАБИНЕТ ОРГАНИЗАЦИИ (ПОДРЯДЧИК) -->
+          <div style="margin-bottom:1.25rem">
+            <div style="font-weight:700;font-size:.9rem;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
+              <span>🏢 Кабинет организации (руководитель подрядчика)</span>
+              <button type="button" class="btn btn-sm btn-primary js-org-account-add-btn">+ Создать кабинет организации</button>
+            </div>
+            <div style="background:var(--bg);border-radius:8px;border:1px solid var(--border);max-height:150px;overflow-y:auto">
+              ${orgAccountsHtml}
+            </div>
+          </div>
+
           <!-- РАМОЧНЫЕ ДОГОВОРЫ И ПРАЙС-ЛИСТЫ СУБПОДРЯДА -->
           <div style="margin-bottom:1.5rem">
             <div style="font-weight:700;font-size:.9rem;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
@@ -1172,8 +1398,8 @@ function viewContractorDetails(contractorId) {
           <!-- ДОВЕРЕННОСТИ -->
           <div>
             <div style="font-weight:700;font-size:.9rem;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center">
-              <span>📜 Доверенности на получение груза / работы</span>
-              <span class="badge b-gray" style="font-size:.72rem">${poas.length} шт.</span>
+              <span>📜 Доверенности на получение груза / работы <span class="badge b-gray" style="font-size:.72rem;margin-left:4px">${poas.length} шт.</span></span>
+              <button type="button" class="btn btn-sm js-add-poa-btn">+ Оформить доверенность</button>
             </div>
             <div style="background:var(--bg);border-radius:8px;border:1px solid var(--border);max-height:160px;overflow-y:auto">
               ${poasHtml}
@@ -1188,8 +1414,316 @@ function viewContractorDetails(contractorId) {
     `;
 
     document.body.appendChild(modal);
+    if (typeof window.loadEntityProvenance === 'function') window.loadEntityProvenance('contractor', contractorId);
     modal.addEventListener('click', function(e){ if (e.target === modal) closeContractorDetailsModal(); });
+    modal.querySelectorAll('.js-spec-lk-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var sId = Number(btn.getAttribute('data-spec-id'));
+        var specObj = specs.find(function(x){ return Number(x.id) === sId; });
+        if (specObj) openSpecialistAccountModal(contractorId, specObj);
+      });
+    });
+    var addPoaBtn = modal.querySelector('.js-add-poa-btn');
+    if (addPoaBtn) {
+      addPoaBtn.addEventListener('click', function() {
+        openAddContractorPoaModal(contractorId, c.name_short, specs);
+      });
+    }
+    var addOrgBtn = modal.querySelector('.js-org-account-add-btn');
+    if (addOrgBtn) {
+      addOrgBtn.addEventListener('click', function() {
+        openOrgAccountModal(contractorId, c.name_short, null);
+      });
+    }
+    modal.querySelectorAll('.js-org-account-edit-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var uId = Number(btn.getAttribute('data-user-id'));
+        var accObj = orgAccounts.find(function(x){ return Number(x.id) === uId; }) || null;
+        openOrgAccountModal(contractorId, c.name_short, accObj);
+      });
+    });
   });
+}
+
+function openOrgAccountModal(contractorId, contractorName, existingAcc) {
+  var isEdit = Boolean(existingAcc);
+  var title = isEdit
+    ? ('🏢 Настроить кабинет «' + escHtml(contractorName) + '»')
+    : ('🏢 Создать кабинет организации «' + escHtml(contractorName) + '»');
+
+  showModal(title, [
+    { key: 'username', label: 'Логин для входа в кабинет организации', value: isEdit ? (existingAcc.username || '') : '', placeholder: 'например: chaika_org', required: true },
+    {
+      key: 'password',
+      label: isEdit ? 'Новый пароль (оставьте пустым, чтобы не менять)' : 'Пароль для входа',
+      type: 'password',
+      value: '',
+      placeholder: 'минимум 6 символов',
+      required: !isEdit
+    },
+    { key: 'fullName', label: 'ФИО ответственного руководителя', value: isEdit ? (existingAcc.full_name || '') : '', placeholder: 'Иванов Иван Иванович' },
+    { key: 'phone', label: 'Контактный телефон', value: isEdit ? (existingAcc.phone || '') : '', placeholder: '+7 (999) 000-00-00' }
+  ], function(d) {
+    var payload = {
+      userId: isEdit ? existingAcc.id : undefined,
+      username: (d.username || '').trim(),
+      fullName: (d.fullName || '').trim(),
+      phone: (d.phone || '').trim()
+    };
+    if (d.password && d.password.trim() !== '') {
+      payload.password = d.password.trim();
+    }
+    api('/contractors/' + contractorId + '/org-account', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function(res) {
+      if (res && res.error) return alert(res.error);
+      if (typeof showToast === 'function') showToast('✅ Кабинет организации сохранён: ' + (res.user?.username || payload.username), 'success');
+      viewContractorDetails(contractorId);
+      if (S.users) api('/users').then(function(list){ S.users = list; });
+    }).catch(function(err) {
+      alert('Ошибка сохранения кабинета: ' + (err.message || err));
+    });
+  });
+}
+
+function openAddContractorPoaModal(contractorId, contractorName, specs) {
+  var old = document.getElementById('_contractor_poa_modal');
+  if (old) old.remove();
+
+  var todayIso = new Date().toISOString().slice(0, 10);
+  var yearEndIso = new Date().getFullYear() + '-12-31';
+
+  var specOptions = (specs || []).map(function(s) {
+    var cnt = Number(s.active_poa_count || (Array.isArray(s.active_poas) ? s.active_poas.length : 0) || 0);
+    return `<option value="${Number(s.id)}">${escHtml(s.full_name)} ${cnt > 0 ? '(ДОВ: ' + cnt + ')' : '(без ДОВ)'}</option>`;
+  }).join('');
+
+  var ownOptions = (S.ownCompanies || []).map(function(oc) {
+    return `<option value="${escHtml(oc.name_short)}">${escHtml(oc.name_short)}</option>`;
+  }).join('') || '<option value="ООО &quot;К10&quot;">ООО "К10"</option>';
+
+  var modal = document.createElement('div');
+  modal.id = '_contractor_poa_modal';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10002;display:flex;align-items:center;justify-content:center;padding:1rem;backdrop-filter:blur(2px)';
+  modal.innerHTML = `
+    <div style="background:#fff;border-radius:14px;padding:1.4rem;width:100%;max-width:480px;box-shadow:0 12px 48px rgba(0,0,0,.25)">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
+        <div style="font-weight:700;font-size:1.05rem">📜 Новая доверенность · ${escHtml(contractorName)}</div>
+        <button type="button" class="js-poa-close" style="background:none;border:none;font-size:1.4rem;cursor:pointer;color:var(--text-3);line-height:1">×</button>
+      </div>
+      <div style="margin-bottom:.85rem">
+        <label for="poa_spec_sel" style="display:block;font-size:.76rem;font-weight:700;color:var(--text-2);margin-bottom:4px">МОНТАЖНИК / ПОДОТЧЁТНОЕ ЛИЦО *</label>
+        <select id="poa_spec_sel" class="select" style="width:100%">${specOptions || '<option value="">Сначала добавьте монтажника в штат</option>'}</select>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:.85rem">
+        <div>
+          <label for="poa_num_inp" style="display:block;font-size:.76rem;font-weight:700;color:var(--text-2);margin-bottom:4px">НОМЕР ДОВЕРЕННОСТИ *</label>
+          <input id="poa_num_inp" type="text" placeholder="например: ДОВ-2026/01" style="width:100%;padding:8px 10px;border:1.5px solid var(--border);border-radius:8px;font-size:.9rem">
+        </div>
+        <div>
+          <label for="poa_org_sel" style="display:block;font-size:.76rem;font-weight:700;color:var(--text-2);margin-bottom:4px">ОРГАНИЗАЦИЯ-ДОВЕРИТЕЛЬ</label>
+          <select id="poa_org_sel" class="select" style="width:100%">${ownOptions}</select>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:1.1rem">
+        <div>
+          <label for="poa_issue_inp" style="display:block;font-size:.76rem;font-weight:700;color:var(--text-2);margin-bottom:4px">ДАТА ВЫДАЧИ</label>
+          <input id="poa_issue_inp" type="date" value="${todayIso}" style="width:100%;padding:8px 10px;border:1.5px solid var(--border);border-radius:8px;font-size:.9rem">
+        </div>
+        <div>
+          <label for="poa_valid_inp" style="display:block;font-size:.76rem;font-weight:700;color:var(--text-2);margin-bottom:4px">ДЕЙСТВУЕТ ДО</label>
+          <input id="poa_valid_inp" type="date" value="${yearEndIso}" style="width:100%;padding:8px 10px;border:1.5px solid var(--border);border-radius:8px;font-size:.9rem">
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button type="button" class="btn btn-sm btn-ghost js-poa-close">Отмена</button>
+        <button type="button" class="btn btn-sm btn-primary js-poa-save">💾 Сохранить доверенность</button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+  modal.querySelectorAll('.js-poa-close').forEach(function(b){ b.addEventListener('click', function(){ modal.remove(); }); });
+  modal.addEventListener('click', function(e){ if (e.target === modal) modal.remove(); });
+
+  var saveBtn = modal.querySelector('.js-poa-save');
+  if (saveBtn) {
+    saveBtn.addEventListener('click', function() {
+      var specSel = document.getElementById('poa_spec_sel');
+      var numInp = document.getElementById('poa_num_inp');
+      var orgSel = document.getElementById('poa_org_sel');
+      var issueInp = document.getElementById('poa_issue_inp');
+      var validInp = document.getElementById('poa_valid_inp');
+
+      var specId = specSel && specSel.value ? parseInt(specSel.value, 10) : null;
+      var specObj = (specs || []).find(function(x){ return Number(x.id) === specId; });
+      var numVal = numInp ? numInp.value.trim() : '';
+      if (!specId || !specObj) return alert('Выберите монтажника из штата');
+      if (!numVal) return alert('Укажите номер доверенности');
+
+      saveBtn.disabled = true;
+      api('/powers-of-attorney', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          number: numVal,
+          person_name: specObj.full_name,
+          specialist_id: specId,
+          contractor_id: contractorId,
+          contractor_name: contractorName,
+          organization: orgSel ? orgSel.value : '',
+          issue_date: issueInp && issueInp.value ? issueInp.value : null,
+          valid_until: validInp && validInp.value ? validInp.value : null
+        })
+      }).then(function(res) {
+        saveBtn.disabled = false;
+        if (res && res.error) return alert(res.error);
+        modal.remove();
+        if (typeof showToast === 'function') showToast('✅ Доверенность № ' + numVal + ' оформлена', 'success');
+        viewContractorDetails(contractorId);
+        if (S.specialists) api('/specialists').then(function(list){ S.specialists = list; });
+      }).catch(function(err) {
+        saveBtn.disabled = false;
+        alert('Ошибка сохранения доверенности: ' + (err.message || err));
+      });
+    });
+  }
+}
+
+function openSpecialistAccountModal(contractorId, spec) {
+  var hasAccount = Boolean(spec.user_username);
+  var curRole = String(spec.user_role || '').toLowerCase();
+  var isOfficeAcc = ['admin', 'director', 'manager', 'to_engineer', 'logistics', 'accountant', 'designer'].includes(curRole);
+
+  var old = document.getElementById('_spec_account_modal');
+  if (old) old.remove();
+
+  var title = hasAccount
+    ? ('🔑 Настроить ЛК: ' + escHtml(spec.full_name))
+    : ('🔑 Настроить доступ в ЛК: ' + escHtml(spec.full_name));
+
+  var modal = document.createElement('div');
+  modal.id = '_spec_account_modal';
+  modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10002;display:flex;align-items:center;justify-content:center;padding:1rem;backdrop-filter:blur(2px)';
+
+  var suggested = spec.suggested_user || null;
+  var defaultMode = (!hasAccount && suggested) ? 'link' : 'create';
+
+  modal.innerHTML = `
+    <div style="background:#fff;border-radius:14px;padding:1.4rem;width:100%;max-width:480px;box-shadow:0 12px 48px rgba(0,0,0,.25)">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
+        <div style="font-weight:700;font-size:1.05rem">${title}</div>
+        <button type="button" class="js-sa-close" style="background:none;border:none;font-size:1.4rem;cursor:pointer;color:var(--text-3);line-height:1">×</button>
+      </div>
+      ${isOfficeAcc ? `<div style="background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;border-radius:8px;padding:8px 10px;font-size:.8rem;margin-bottom:.85rem">🏢 К карточке привязан офисный аккаунт (<b>${escHtml(spec.user_username)}</b>, роль: <b>${escHtml(curRole)}</b>). При обновлении роль сохранится.</div>` : ''}
+      ${!hasAccount ? `
+        <div style="margin-bottom:.85rem">
+          <label for="sa_mode_sel" style="display:block;font-size:.76rem;font-weight:700;color:var(--text-2);margin-bottom:4px">СПОСОБ НАСТРОЙКИ</label>
+          <select id="sa_mode_sel" class="select" style="width:100%">
+            <option value="create" ${defaultMode === 'create' ? 'selected' : ''}>🔑 Создать новый ЛК монтажника (логин и пароль)</option>
+            <option value="link" ${defaultMode === 'link' ? 'selected' : ''}>🔗 Привязать существующий аккаунт из базы (роль сохранится)</option>
+          </select>
+        </div>
+        <div id="sa_link_box" style="display:${defaultMode === 'link' ? 'block' : 'none'};margin-bottom:.85rem">
+          <label for="sa_link_user_sel" style="display:block;font-size:.76rem;font-weight:700;color:var(--text-2);margin-bottom:4px">СУЩЕСТВУЮЩИЙ АККАУНТ В СИСТЕМЕ</label>
+          <select id="sa_link_user_sel" class="select" style="width:100%">
+            <option value="">Загрузка списка пользователей...</option>
+          </select>
+          <div style="font-size:.74rem;color:var(--text-3);margin-top:4px">Если это офисный аккаунт (Админ / ПМ), его роль и права сохранятся без изменений.</div>
+        </div>
+      ` : ''}
+      <div id="sa_creds_box" style="display:${defaultMode === 'link' ? 'none' : 'block'}">
+        <div style="margin-bottom:.85rem">
+          <label for="sa_username_inp" style="display:block;font-size:.76rem;font-weight:700;color:var(--text-2);margin-bottom:4px">ЛОГИН ДЛЯ ВХОДА В ЛК *</label>
+          <input id="sa_username_inp" type="text" value="${escHtml(spec.user_username || '')}" placeholder="например: MoiseenkoA" style="width:100%;padding:8px 10px;border:1.5px solid var(--border);border-radius:8px;font-size:.9rem">
+        </div>
+        <div style="margin-bottom:1rem">
+          <label for="sa_password_inp" style="display:block;font-size:.76rem;font-weight:700;color:var(--text-2);margin-bottom:4px">${hasAccount ? 'НОВЫЙ ПАРОЛЬ (оставьте пустым, чтобы не менять)' : 'ПАРОЛЬ ДЛЯ ВХОДА В ЛК *'}</label>
+          <input id="sa_password_inp" type="password" value="" placeholder="минимум 6 символов" style="width:100%;padding:8px 10px;border:1.5px solid var(--border);border-radius:8px;font-size:.9rem">
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button type="button" class="btn btn-sm btn-ghost js-sa-close">Отмена</button>
+        <button type="button" class="btn btn-sm btn-primary js-sa-save">💾 Сохранить</button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+  modal.querySelectorAll('.js-sa-close').forEach(function(b){ b.addEventListener('click', function(){ modal.remove(); }); });
+  modal.addEventListener('click', function(e){ if (e.target === modal) modal.remove(); });
+
+  var modeSel = document.getElementById('sa_mode_sel');
+  var linkBox = document.getElementById('sa_link_box');
+  var credsBox = document.getElementById('sa_creds_box');
+  var linkUserSel = document.getElementById('sa_link_user_sel');
+
+  if (!hasAccount && modeSel) {
+    modeSel.addEventListener('change', function() {
+      var isLink = modeSel.value === 'link';
+      if (linkBox) linkBox.style.display = isLink ? 'block' : 'none';
+      if (credsBox) credsBox.style.display = isLink ? 'none' : 'block';
+    });
+    api('/contractors/' + contractorId + '/unlinked-users').then(function(list) {
+      if (!linkUserSel) return;
+      var arr = Array.isArray(list) ? list : [];
+      if (!arr.length) {
+        linkUserSel.innerHTML = '<option value="">Нет непривязанных аккаунтов</option>';
+        return;
+      }
+      linkUserSel.innerHTML = '<option value="">-- Выберите аккаунт --</option>' + arr.map(function(u) {
+        var selAttr = (suggested && Number(suggested.id) === Number(u.id)) ? ' selected' : '';
+        var lbl = (u.full_name || u.username) + ' · логин: ' + u.username + ' (' + u.role + ')';
+        return `<option value="${Number(u.id)}"${selAttr}>${escHtml(lbl)}</option>`;
+      }).join('');
+    }).catch(function() {
+      if (linkUserSel) linkUserSel.innerHTML = '<option value="">Ошибка загрузки списка</option>';
+    });
+  }
+
+  var saveBtn = modal.querySelector('.js-sa-save');
+  if (saveBtn) {
+    saveBtn.addEventListener('click', function() {
+      var isLinkMode = Boolean(!hasAccount && modeSel && modeSel.value === 'link');
+      var payload = {};
+      if (isLinkMode) {
+        var uid = linkUserSel && linkUserSel.value ? parseInt(linkUserSel.value, 10) : null;
+        if (!uid) return alert('Выберите существующий аккаунт из списка');
+        payload = { linkUserId: uid };
+      } else {
+        var uInp = document.getElementById('sa_username_inp');
+        var pInp = document.getElementById('sa_password_inp');
+        var uname = uInp ? uInp.value.trim() : '';
+        var pwd = pInp ? pInp.value.trim() : '';
+        if (!uname) return alert('Укажите логин');
+        if (!hasAccount && (!pwd || pwd.length < 6)) return alert('Пароль должен содержать минимум 6 символов');
+        payload = { username: uname, role: spec.user_role || 'installer' };
+        if (pwd) payload.password = pwd;
+      }
+
+      saveBtn.disabled = true;
+      api('/contractors/' + contractorId + '/specialists/' + spec.id + '/account', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).then(function(res) {
+        saveBtn.disabled = false;
+        if (res && res.error) return alert(res.error);
+        modal.remove();
+        viewContractorDetails(contractorId);
+        if (typeof showToast === 'function') {
+          showToast('✅ Доступ в ЛК сохранён: ' + (res.user?.username || payload.username || ''), 'success');
+        }
+        if (S.users) api('/users').then(function(list){ S.users = list; });
+        if (S.specialists) api('/specialists').then(function(list){ S.specialists = list; });
+      }).catch(function(err) {
+        saveBtn.disabled = false;
+        alert('Ошибка настройки ЛК: ' + (err.message || err));
+      });
+    });
+  }
 }
 
 function viewContractPriceList(contractId, contractNum) {
@@ -1301,28 +1835,42 @@ function openAddContractorContractModal(contractorId, contractorName) {
   });
 }
 
-function openAddInstallerModal(contractorId, contractorName) {
-  showModal('👷 Новый монтажник в штат «' + contractorName + '»', [
-    { 
-      key: 'fullName', 
-      label: 'ФИО монтажника (полностью)', 
+function openAddInstallerModal(contractorId, contractorName, onSaved) {
+  var defaultModalTitle = '👷 Новый монтажник в штат «' + contractorName + '»';
+  showModal(defaultModalTitle, [
+    {
+      key: 'fullName',
+      label: 'ФИО монтажника (полностью)',
       required: true,
       placeholder: 'Начните вводить ФИО (например: Иванов Иван)...',
-      hint: '💡 При вводе ФИО система ищет специалистов в базе и автоматически заполнит телефон и паспортные данные',
+      hint: '💡 При вводе ФИО система ищет специалистов в базе и автоматически подгружает статус учётной записи ЛК, телефон и паспорт',
       autocomplete: {
         minChars: 2,
         search: function(q) {
           return api('/specialists?q=' + encodeURIComponent(q) + '&limit=15');
         },
         renderItem: function(s) {
-          var cName = s.contractor_name || s.organization || 'ООО "Ультима"';
+          var cName = s.contractor_name || s.organization || 'не указана';
           var hasPass = s.passport_series_number || s.passport_raw;
           var passText = s.passport_series_number ? ('🪪 Паспорт: ' + s.passport_series_number) : (hasPass ? '🪪 Паспорт заполнен' : '⚠️ Паспорт не заполнен');
           var phone = s.phone || 'Нет тел.';
+          var rLower = String(s.user_role || '').toLowerCase();
+          var isOff = ['admin', 'director', 'manager', 'to_engineer', 'logistics', 'accountant', 'designer'].includes(rLower);
+          var accBadge = s.user_username
+            ? (isOff
+                ? '<span class="badge b-blue" style="font-size:.66rem">🏢 Офисный ЛК: ' + escHtml(s.user_username) + '</span>'
+                : '<span class="badge b-green" style="font-size:.66rem">🔑 ЛК: ' + escHtml(s.user_username) + '</span>')
+            : (s.suggested_user && s.suggested_user.username
+                ? '<span class="badge b-orange" style="font-size:.66rem">💡 Аккаунт: ' + escHtml(s.suggested_user.username) + '</span>'
+                : '<span class="badge b-gray" style="font-size:.66rem">⚪ Нет ЛК</span>');
+
           return `
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px">
               <strong style="color:var(--text); font-size:.85rem">${escHtml(s.full_name)}</strong>
-              <span class="badge b-gray" style="font-size:.68rem">${escHtml(s.position || 'Монтажник')}</span>
+              <div style="display:flex;gap:4px;align-items:center">
+                ${accBadge}
+                <span class="badge b-gray" style="font-size:.68rem">${escHtml(s.position || 'Монтажник')}</span>
+              </div>
             </div>
             <div style="font-size:.75rem; color:var(--text-3); display:flex; gap:10px; align-items:center; flex-wrap:wrap">
               <span>📞 ${escHtml(phone)}</span>
@@ -1333,11 +1881,39 @@ function openAddInstallerModal(contractorId, contractorName) {
         },
         getValue: function(s) { return s.full_name; },
         badgeText: function(s) {
-          var cName = s.contractor_name || s.organization || 'ООО "Ультима"';
-          return `✓ Найден в базе (#${s.id}): <b>${escHtml(s.full_name)}</b> · Будет прикреплен к «${escHtml(contractorName)}» (ранее: ${escHtml(cName)})`;
+          var cName = s.contractor_name || s.organization || 'не указана';
+          var alreadyInStaff = (Number(s.contractor_id) === Number(contractorId));
+          var accBadge = s.user_username
+            ? '<span class="badge b-green" style="font-size:.72rem;margin-left:6px">🔑 Есть доступ в ЛК (логин: ' + escHtml(s.user_username) + ' — повторно не создаётся)</span>'
+            : (s.suggested_user && s.suggested_user.username
+                ? '<span class="badge b-orange" style="font-size:.72rem;margin-left:6px">💡 Найден аккаунт: ' + escHtml(s.suggested_user.username) + ' (' + escHtml(s.suggested_user.role) + ')</span>'
+                : '<span class="badge b-gray" style="font-size:.72rem;margin-left:6px">⚪ Нет учётной записи ЛК</span>');
+          var poaCnt = Number(s.active_poa_count || 0);
+          var poaNums = Array.isArray(s.active_poas) ? s.active_poas.map(function(p){ return p && p.number ? ('№' + p.number) : ''; }).filter(Boolean).join(', ') : '';
+          var poaBadge = poaCnt > 0
+            ? '<span class="badge b-blue" style="font-size:.72rem;margin-left:6px" title="' + escHtml(poaNums || 'Действующие доверенности') + '">📜 Доверенностей: ' + poaCnt + '</span>'
+            : '<span class="badge b-gray" style="font-size:.72rem;margin-left:6px">📜 Доверенностей нет</span>';
+          var actionText = alreadyInStaff
+            ? ('Уже в штате «' + escHtml(contractorName) + '» · данные и ЛК будут обновлены (дубль не создастся)')
+            : (s.contractor_id
+                ? ('Будет переведён в «' + escHtml(contractorName) + '» (ранее: ' + escHtml(cName) + ')')
+                : ('Будет прикреплён к «' + escHtml(contractorName) + '»'));
+          return '✓ Найден в базе (#' + s.id + '): <b>' + escHtml(s.full_name) + '</b> ' + accBadge + ' ' + poaBadge + ' · ' + actionText;
         },
         onSelect: function(s, inputs, modal) {
           modal._extraData.specialistId = s.id;
+          modal._extraData.alreadyInStaff = (Number(s.contractor_id) === Number(contractorId));
+          modal._extraData.hadLogin = Boolean(s.user_username);
+          var titleEl = modal.querySelector('#_mtitle');
+          var saveBtnEl = modal.querySelector('#_msave');
+          if (titleEl) {
+            titleEl.textContent = modal._extraData.alreadyInStaff
+              ? ('✏️ Обновить монтажника в штате (#' + s.id + ')')
+              : ('🔗 Прикрепить существующего монтажника (#' + s.id + ')');
+          }
+          if (saveBtnEl) {
+            saveBtnEl.textContent = modal._extraData.alreadyInStaff ? 'Обновить данные' : 'Прикрепить к подрядчику';
+          }
           if (inputs.phone && s.phone) inputs.phone.value = s.phone;
           if (inputs.position && s.position) inputs.position.value = s.position;
           if (inputs.employmentType && s.employment_type) inputs.employmentType.value = s.employment_type;
@@ -1345,12 +1921,34 @@ function openAddInstallerModal(contractorId, contractorName) {
           if (inputs.actingBasis && s.acting_basis) inputs.actingBasis.value = s.acting_basis;
           if (inputs.passportSeriesNumber && s.passport_series_number) inputs.passportSeriesNumber.value = s.passport_series_number;
           if (inputs.passportRaw && s.passport_raw) inputs.passportRaw.value = s.passport_raw;
+          if (s.user_username && inputs.username) {
+            inputs.username.value = s.user_username;
+            if (inputs.accountAction) inputs.accountAction.value = 'none';
+          }
         },
         onClear: function(inputs, modal) {
           delete modal._extraData.specialistId;
+          delete modal._extraData.alreadyInStaff;
+          delete modal._extraData.hadLogin;
+          var titleEl = modal.querySelector('#_mtitle');
+          var saveBtnEl = modal.querySelector('#_msave');
+          if (titleEl) titleEl.textContent = defaultModalTitle;
+          if (saveBtnEl) saveBtnEl.textContent = 'Сохранить';
         }
       }
     },
+    {
+      key: 'accountAction',
+      label: 'Учётная запись личного кабинета (ЛК)',
+      type: 'select',
+      value: 'none',
+      options: [
+        { value: 'none', label: '⚪ Без создания учётной записи' },
+        { value: 'create', label: '🔑 Создать логин для входа в личный кабинет исполнителя' }
+      ]
+    },
+    { key: 'username', label: 'Логин для входа в ЛК', placeholder: 'например: ivanov_ii' },
+    { key: 'password', label: 'Пароль для входа в ЛК', placeholder: 'минимум 6 символов (обязательно при создании ЛК)' },
     { key: 'employmentType', label: 'Форма занятости / Статус', type: 'select', value: 'subcontractor_worker', options: [
         { value: 'subcontractor_worker', label: '👷 Монтажник субподрядчика' },
         { value: 'self_employed', label: '💼 Самозанятый (СЗ)' },
@@ -1377,22 +1975,42 @@ function openAddInstallerModal(contractorId, contractorName) {
         autoNumber: d.autoNumber,
         actingBasis: d.actingBasis,
         passportSeriesNumber: d.passportSeriesNumber,
-        passportRaw: d.passportRaw
+        passportRaw: d.passportRaw,
+        createLogin: d.accountAction === 'create',
+        username: d.username,
+        password: d.password
       })
     }).then(function(res) {
       if (res && res.error) return alert(res.error);
-      var msg = d.specialistId ? 
-        ('✅ Монтажник успешно прикреплен к подрядчику «' + contractorName + '»!') :
-        ('✅ Монтажник создан и прикреплен к «' + contractorName + '»!');
-      alert(msg);
-      viewContractorDetails(contractorId);
-      api('/contractors').then(list => { S.contractors = list; renderApp(); });
-      if (S.specialists) {
-        api('/specialists').then(specs => { S.specialists = specs; });
+      var msg = d.specialistId
+        ? (d.alreadyInStaff
+            ? ('✅ Данные монтажника в штате «' + contractorName + '» обновлены!')
+            : ('✅ Существующий монтажник прикреплён к подрядчику «' + contractorName + '»!'))
+        : ('✅ Новый монтажник создан и добавлен в штат «' + contractorName + '»!');
+      if (res && res.created_user) {
+        msg += ' · 🔑 ЛК: ' + res.created_user.username;
+      } else if (d.hadLogin && d.username) {
+        msg += ' · 🔑 ЛК: ' + d.username;
+      }
+      if (document.getElementById('_contractor_details_modal')) {
+        viewContractorDetails(contractorId);
+      }
+      if (typeof showToast === 'function') showToast(msg, 'success');
+      else alert(msg);
+      api('/contractors').then(list => { S.contractors = list; if (S.page === 'contractors') renderApp(); });
+      if (S.specialists || typeof onSaved === 'function') {
+        api('/specialists').then(specs => {
+          S.specialists = specs;
+          if (typeof onSaved === 'function') onSaved(res, specs);
+        });
+      }
+      if (S.users) {
+        api('/users').then(list => { S.users = list; });
       }
     });
   });
 }
+window.openAddInstallerModal = openAddInstallerModal;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 6. DADATA ПОДСКАЗКИ
@@ -1421,9 +2039,9 @@ function onContractorSearchInput(val, prefix) {
       var itemsHtml = list.map(function(item) {
         var safeJson = encodeURIComponent(JSON.stringify(item));
         return `
-          <div onclick="selectContractorSuggestion('${safeJson}','${prefix}')" 
-               style="padding:10px 14px; border-bottom:1px solid #f4f4f5; cursor:pointer; transition:background .12s" 
-               onmouseover="this.style.background='var(--orange-bg)'" 
+          <div onclick="selectContractorSuggestion('${safeJson}','${prefix}')"
+               style="padding:10px 14px; border-bottom:1px solid #f4f4f5; cursor:pointer; transition:background .12s"
+               onmouseover="this.style.background='var(--orange-bg)'"
                onmouseout="this.style.background='#fff'">
             <div style="font-weight:600; font-size:.85rem; color:var(--text)">${item.name_short}</div>
             <div style="font-size:.75rem; color:var(--text-3); margin-top:2px">
@@ -1459,18 +2077,31 @@ function selectContractorSuggestion(encodedJson, prefix) {
   if (data.signer_position && document.getElementById(prefix + '_signer_position')) document.getElementById(prefix + '_signer_position').value = data.signer_position;
   if (data.acting_basis && document.getElementById(prefix + '_acting_basis')) document.getElementById(prefix + '_acting_basis').value = data.acting_basis;
 
+  var ddTracked = [];
+  if (data.inn) ddTracked.push('inn');
+  if (data.kpp) ddTracked.push('kpp');
+  if (data.ogrn) ddTracked.push('ogrn');
+  if (data.legal_form) ddTracked.push('legal_form');
+  if (data.name_short) ddTracked.push('name_short');
+  if (data.name_full) ddTracked.push('name_full');
+  if (data.address_legal) ddTracked.push('address_legal');
+  if (data.address_postal) ddTracked.push('address_postal');
+  if (data.director) { ddTracked.push('director'); ddTracked.push('signer_name'); }
+  if (data.signer_position) ddTracked.push('signer_position');
+  window._contractorDaDataFields = ddTracked;
+
   var statusEl = document.getElementById(prefix + '_inn_status');
   if (statusEl && data.inn) statusEl.innerHTML = '<span style="color:var(--green)">✓ Заполнено из DaData</span>';
 
   [
-    prefix+'_inn', prefix+'_kpp', prefix+'_ogrn', prefix+'_legal_form', 
+    prefix+'_inn', prefix+'_kpp', prefix+'_ogrn', prefix+'_legal_form',
     prefix+'_name_short', prefix+'_name_full', prefix+'_address', prefix+'_address_postal',
     prefix+'_director', prefix+'_signer_position', prefix+'_acting_basis'
   ].forEach(function(id) {
     var el = document.getElementById(id);
-    if (el && el.value) { 
-      el.style.background = '#e8f5e9'; 
-      setTimeout(function(){ el.style.background='#fff'; }, 1500); 
+    if (el && el.value) {
+      el.style.background = '#e8f5e9';
+      setTimeout(function(){ el.style.background='#fff'; }, 1500);
     }
   });
 }
@@ -1522,6 +2153,18 @@ function onInnDirectInput(val, prefix) {
 
         var basisEl = document.getElementById(prefix + '_acting_basis');
         if (basisEl && party.acting_basis) basisEl.value = party.acting_basis;
+
+        var ddList = ['inn'];
+        if (party.name_short) ddList.push('name_short');
+        if (party.kpp) ddList.push('kpp');
+        if (party.ogrn) ddList.push('ogrn');
+        if (party.legal_form) ddList.push('legal_form');
+        if (party.name_full) ddList.push('name_full');
+        if (party.address_legal) ddList.push('address_legal');
+        if (party.address_postal) ddList.push('address_postal');
+        if (party.director) { ddList.push('director'); ddList.push('signer_name'); }
+        if (party.signer_position) ddList.push('signer_position');
+        window._contractorDaDataFields = ddList;
 
         [
           prefix + '_name_short', prefix + '_kpp', prefix + '_ogrn', prefix + '_legal_form',
@@ -1595,4 +2238,202 @@ document.addEventListener('click', function(e) {
   if (box && !box.contains(e.target)) {
     box.style.display = 'none';
   }
+  var portalAddBtn = e.target.closest('#btn_portal_add_spec');
+  if (portalAddBtn) {
+    openPortalAddSpecialistModal();
+    return;
+  }
+  var portalRefBtn = e.target.closest('#btn_portal_refresh_team');
+  if (portalRefBtn) {
+    S._myTeamLoaded = false;
+    S._myTeamLoading = false;
+    renderApp();
+    return;
+  }
+  var portalLkBtn = e.target.closest('.js-portal-spec-lk-btn');
+  if (portalLkBtn) {
+    var specId = Number(portalLkBtn.getAttribute('data-spec-id'));
+    var sp = (S._myTeamSpecialists || []).find(function(x){ return Number(x.id) === specId; });
+    if (sp) openPortalSpecialistAccountModal(sp);
+  }
 });
+
+function loadMyTeamData(force) {
+  if (!force && (S._myTeamLoaded || S._myTeamLoading)) return;
+  S._myTeamLoading = true;
+  api('/contractor-portal/team').then(function(res) {
+    S._myTeamLoading = false;
+    S._myTeamLoaded = true;
+    if (res && !res.error) {
+      S._myTeamContractor = res.contractor || null;
+      S._myTeamSpecialists = Array.isArray(res.specialists) ? res.specialists : [];
+    }
+    if (S.page === 'my_team') renderApp();
+  }).catch(function() {
+    S._myTeamLoading = false;
+    S._myTeamLoaded = true;
+    if (S.page === 'my_team') renderApp();
+  });
+}
+
+function openPortalAddSpecialistModal() {
+  var orgName = (S._myTeamContractor && S._myTeamContractor.name_short) || 'Организация';
+  showModal('👷 Новый монтажник в штат «' + escHtml(orgName) + '»', [
+    { key: 'fullName', label: 'ФИО монтажника (полностью)', required: true, placeholder: 'Иванов Иван Иванович' },
+    { key: 'position', label: 'Должность', value: 'Монтажник СКС' },
+    { key: 'phone', label: 'Телефон', placeholder: '+7 (999) 000-00-00' },
+    { key: 'autoNumber', label: 'Автомобиль (марка, госномер)', placeholder: 'Газель А123ВС77' },
+    { key: 'passportSeriesNumber', label: 'Серия и номер паспорта', placeholder: '5014 123456' },
+    { key: 'passportRaw', label: 'Паспортные данные (для допуска)', type: 'textarea', placeholder: 'Кем и когда выдан, код подразделения' },
+    {
+      key: 'accountAction',
+      label: 'Личный кабинет монтажника (ЛК)',
+      type: 'select',
+      value: 'create',
+      options: [
+        { value: 'create', label: '🔑 Сразу создать логин для входа монтажника' },
+        { value: 'none', label: '⚪ Без создания ЛК (только карточка в штате)' }
+      ]
+    },
+    { key: 'username', label: 'Логин для входа', placeholder: 'например: ivanov_ii' },
+    { key: 'password', label: 'Пароль (минимум 6 символов)', type: 'password', placeholder: 'минимум 6 символов' }
+  ], function(d) {
+    api('/contractor-portal/specialists', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        fullName: d.fullName,
+        position: d.position,
+        phone: d.phone,
+        autoNumber: d.autoNumber,
+        passportSeriesNumber: d.passportSeriesNumber,
+        passportRaw: d.passportRaw,
+        createLogin: d.accountAction === 'create',
+        username: d.username,
+        password: d.password
+      })
+    }).then(function(res) {
+      if (res && res.error) return alert(res.error);
+      if (typeof showToast === 'function') showToast('✅ Монтажник добавлен в штат', 'success');
+      S._myTeamLoaded = false;
+      renderApp();
+    }).catch(function(err) {
+      alert('Ошибка добавления монтажника: ' + (err.message || err));
+    });
+  });
+}
+
+function openPortalSpecialistAccountModal(spec) {
+  var hasAccount = Boolean(spec.user_username);
+  var title = hasAccount
+    ? ('🔑 Настроить / сбросить ЛК: ' + escHtml(spec.full_name))
+    : ('🔑 Создать ЛК монтажника: ' + escHtml(spec.full_name));
+
+  showModal(title, [
+    { key: 'username', label: 'Логин монтажника', value: spec.user_username || '', placeholder: 'например: ivanov_ii', required: true },
+    {
+      key: 'password',
+      label: hasAccount ? 'Новый пароль (оставьте пустым, чтобы не менять)' : 'Пароль для входа',
+      type: 'password',
+      value: '',
+      placeholder: 'минимум 6 символов',
+      required: !hasAccount
+    }
+  ], function(d) {
+    var payload = { username: (d.username || '').trim() };
+    if (d.password && d.password.trim() !== '') payload.password = d.password.trim();
+    api('/contractor-portal/specialists/' + spec.id + '/account', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function(res) {
+      if (res && res.error) return alert(res.error);
+      if (typeof showToast === 'function') showToast('✅ Доступ в ЛК сохранён: ' + (res.user?.username || payload.username), 'success');
+      S._myTeamLoaded = false;
+      renderApp();
+    }).catch(function(err) {
+      alert('Ошибка настройки ЛК: ' + (err.message || err));
+    });
+  });
+}
+
+function pageMyTeam() {
+  loadMyTeamData(false);
+  var org = S._myTeamContractor || {};
+  var specs = S._myTeamSpecialists || [];
+  var withLkCount = specs.filter(function(s){ return Boolean(s.user_username); }).length;
+
+  var rowsHtml = specs.length ? specs.map(function(s) {
+    var lkBadge = s.user_username
+      ? '<span class="badge b-green" style="font-size:.74rem">🔑 ЛК: ' + escHtml(s.user_username) + '</span>'
+      : '<span class="badge b-gray" style="font-size:.74rem">⚪ Нет ЛК</span>';
+    var poas = Array.isArray(s.active_poas) ? s.active_poas : [];
+    var poaBadge = poas.length
+      ? '<span class="badge b-blue" style="font-size:.72rem" title="' + escHtml(poas.map(function(p){ return '№' + p.number; }).join(', ')) + '">📜 Доверенностей: ' + poas.length + '</span>'
+      : '<span class="t3" style="font-size:.74rem">Нет доверенностей</span>';
+    var btnLabel = s.user_username ? '🔑 Настроить / сбросить ЛК' : '🔑 Выдать доступ в ЛК';
+
+    return `
+      <tr style="border-bottom:1px solid var(--border)">
+        <td style="padding:10px 12px">
+          <div style="font-weight:700;font-size:.9rem;color:var(--text)">${escHtml(s.full_name)}</div>
+          <div style="font-size:.76rem;color:var(--text-3)">${escHtml(s.position || 'Монтажник СКС')}</div>
+        </td>
+        <td style="padding:10px 12px;font-size:.82rem">
+          <div>${s.phone ? '📞 ' + escHtml(s.phone) : '<span class="t3">Телефон не указан</span>'}</div>
+          ${s.auto_number ? '<div style="font-size:.74rem;color:var(--text-3)">🚗 ' + escHtml(s.auto_number) + '</div>' : ''}
+        </td>
+        <td style="padding:10px 12px">${lkBadge}</td>
+        <td style="padding:10px 12px">${poaBadge}</td>
+        <td style="padding:10px 12px;text-align:right">
+          <button type="button" class="btn btn-sm btn-ghost js-portal-spec-lk-btn" data-spec-id="${Number(s.id)}">${btnLabel}</button>
+        </td>
+      </tr>
+    `;
+  }).join('') : (
+    '<tr><td colspan="5" style="padding:2rem;text-align:center;color:var(--text-3)">' +
+      (S._myTeamLoading ? 'Загрузка штата организации…' : 'В штате вашей организации пока нет добавленных монтажников.') +
+    '</td></tr>'
+  );
+
+  return `
+    <div id="my_team_root">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:1.25rem">
+        <div>
+          <h1 class="page-title" style="margin:0">👷 Мои монтажники</h1>
+          <div style="font-size:.85rem;color:var(--text-3);margin-top:4px">
+            Организация: <b>${escHtml(org.name_short || (S.user && (S.user.contractorName || S.user.fullName)) || '—')}</b>
+            ${org.inn ? ' · ИНН: <b>' + escHtml(org.inn) + '</b>' : ''}
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button type="button" id="btn_portal_refresh_team" class="btn btn-sm btn-ghost">🔄 Обновить</button>
+          <button type="button" id="btn_portal_add_spec" class="btn btn-sm btn-primary">+ Добавить монтажника</button>
+        </div>
+      </div>
+
+      <div class="card p" style="margin-bottom:1rem;display:flex;gap:16px;flex-wrap:wrap;align-items:center;background:#f8fafc">
+        <div>Всего в штате: <b>${specs.length}</b></div>
+        <div>С доступом в ЛК: <b style="color:var(--green)">${withLkCount}</b></div>
+        <div class="t3" style="font-size:.8rem">Назначить монтажника на конкретную заявку можно внутри карточки заявки на вкладке «Исполнение / СМР».</div>
+      </div>
+
+      <div class="card tbl-wrap">
+        <table style="width:100%;border-collapse:collapse;text-align:left">
+          <thead>
+            <tr style="background:var(--bg);border-bottom:1.5px solid var(--border);font-size:.76rem;color:var(--text-3)">
+              <th style="padding:10px 12px">ФИО / Должность</th>
+              <th style="padding:10px 12px">Контакты и авто</th>
+              <th style="padding:10px 12px">Учётная запись ЛК</th>
+              <th style="padding:10px 12px">Доверенности</th>
+              <th style="padding:10px 12px;text-align:right">Доступ</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+window.pageMyTeam = pageMyTeam;
+window.loadMyTeamData = loadMyTeamData;

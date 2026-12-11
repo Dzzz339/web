@@ -13,6 +13,7 @@
     if (!table.tHead || !table.tHead.rows.length) return [];
     return Array.from(table.tHead.rows[0].cells).map(function(cell, index) {
       var label = cell.textContent.replace(/[▲▼⇅]/g, '').trim();
+      if (!label && cell.querySelector('input[type="checkbox"]')) return 'Выбор';
       return label || (index === table.tHead.rows[0].cells.length - 1 ? 'Действия' : '');
     });
   }
@@ -66,7 +67,7 @@
     if (!isMobileLayout()) return [];
     var overflowing = [];
     document.querySelectorAll('body *').forEach(function(element) {
-      if (element.closest('.kanban, .table-scroll, .swipe-carousel-row, .chain-steps, #desktop-preview-toolbar')) return;
+      if (element.closest('.kanban, .table-scroll, .swipe-carousel-row, .chain-steps, #_doc_toolbar, #_scheme_canvas_wrap, #desktop-preview-toolbar')) return;
       var style = getComputedStyle(element);
       if (style.display === 'none' || style.visibility === 'hidden' || style.position === 'fixed') return;
       var rect = element.getBoundingClientRect();

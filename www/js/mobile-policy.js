@@ -16,7 +16,8 @@
     '#sub_items_modal_backdrop',
     '#_edit_tmpl_modal',
     '#cardSmrCalculatorBlock',
-    '#user_add_card'
+    '#user_add_card',
+    '#new_customer_org_modal'
   ];
   var readonlyScopeSelector = readonlyScopes.join(', ');
 
@@ -44,6 +45,8 @@
     var actionElement = element.closest('[onclick], [onchange], [oninput]');
     var source = actionElement ? getActionSource(actionElement) : '';
     if (element.id === '_msave' && window.S && S.page === 'users') return true;
+    if (element.closest('[data-sub-action="open-wizard"], #_btn_upload_customer_tariffs_xlsx, #_input_upload_customer_tariffs_xlsx, #btnImportTemplateFile, #tmplImportFileInput, #btnOpenNewCustomerOrgModal, #splitModalConfirmBtn')) return true;
+    if (element.closest('#cardSmrCalculatorBlock') && element.closest('#save_smr_spec_btn, [id^="btnAddSecondContractor"], [id^="org_assign_spec_save_"]')) return true;
     if (!source) return false;
 
     if (/openSubcontractWizardModal|openContractForm\s*\(|openCreateTemplateModal|openEditTemplateModal|_deleteTemplate|_saveTemplateForm/.test(source)) return true;

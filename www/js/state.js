@@ -142,6 +142,13 @@ var STOCK_ROLES = {
     icon: ICONS.worker,
     badgeClass: 'b-gray',
     description: 'Полевой интерфейс, наряды, списание ТМЦ'
+  },
+  contractor_admin: {
+    code: 'contractor_admin',
+    name: 'Кабинет подрядчика',
+    icon: ICONS.contractors,
+    badgeClass: 'b-orange',
+    description: 'Заявки организации-подрядчика, управление штатом и доступами монтажников'
   }
 };
 
@@ -160,6 +167,7 @@ var NAV_SECTIONS = [
     items: [
       { id: 'contracts',   icon: ICONS.contracts,   label: 'Контракты' },
       { id: 'tasks',       icon: ICONS.tasks,       label: 'Заявки' },
+      { id: 'my_team',     icon: ICONS.users,       label: 'Мои монтажники' },
       { id: 'kanban',      icon: ICONS.kanban,      label: 'Канбан' },
       { id: 'marches',     icon: ICONS.marches,     label: 'Маршруты' },
       { id: 'supply',      icon: ICONS.supply,      label: 'Цепи' }

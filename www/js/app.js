@@ -63,7 +63,7 @@ function init() {
       renderApp();
     }
 
-    var isWorkerRole = S.user && (S.user.role === 'worker' || S.user.role === 'installer' || S.user.role === 'contractor');
+    var isWorkerRole = S.user && (S.user.role === 'worker' || S.user.role === 'installer' || S.user.role === 'contractor' || S.user.role === 'contractor_admin');
     var requests = [
       api('/stats').catch(function(){ return {}; }),
       api('/tasks').catch(function(){ return []; }),
@@ -173,7 +173,7 @@ function init() {
 
 function getDefaultPageForRole(role) {
   var r = String(role || '').toLowerCase();
-  if (r === 'worker' || r === 'installer' || r === 'contractor') return 'tasks';
+  if (r === 'worker' || r === 'installer' || r === 'contractor' || r === 'contractor_admin') return 'tasks';
   if (r === 'to_engineer' || r === 'designer') return 'tasks';
   if (r === 'logistics') return 'supply';
   return 'dashboard';
@@ -184,6 +184,9 @@ function isPageAllowedForRole(page, role) {
   if (r === 'admin') return true;
   if (!page || page === 'profile') return true;
 
+  if (r === 'contractor_admin') {
+    return ['tasks', 'card', 'my_team', 'chat', 'help'].includes(page);
+  }
   if (r === 'worker' || r === 'installer' || r === 'contractor') {
     return ['tasks', 'card', 'chat', 'help'].includes(page);
   }
@@ -291,6 +294,7 @@ function go(page) {
     });
   }
 }
+window.go = go;
 
 // ─── SIDEBAR & NAV ───────────────────────────────────────────────────────────
 
@@ -343,6 +347,7 @@ function renderNav() {
     if (sb) sb.style.display = 'none';
     if (topbar) topbar.style.display = 'none';
     if (mobNav) mobNav.style.setProperty('display', 'none', 'important');
+    if (typeof window.syncProvenanceTopbar === 'function') window.syncProvenanceTopbar();
     return;
   }
 
@@ -352,6 +357,7 @@ function renderNav() {
   if (sb) sb.style.display = 'flex';
   if (topbar) topbar.style.display = 'flex';
   if (notifContainer) notifContainer.style.display = 'block';
+  if (typeof window.syncProvenanceTopbar === 'function') window.syncProvenanceTopbar();
   updateNetworkStatusUI();
 
   // Восстанавливаем сохраненное состояние сворачивания сайдбара
@@ -397,6 +403,10 @@ function renderNav() {
         var role = String(S.user.role || '').toLowerCase();
         if (role === 'admin') return true; // Администратор видит всё
 
+        // Кабинет организации-подрядчика
+        if (role === 'contractor_admin') {
+          return item.id === 'tasks' || item.id === 'my_team' || item.id === 'chat' || item.id === 'help';
+        }
         // Монтажник (полевой) и подрядчик
         if (role === 'worker' || role === 'installer' || role === 'contractor') {
           return item.id === 'tasks' || item.id === 'chat' || item.id === 'help';
@@ -533,7 +543,16 @@ function renderApp() {
     setApp(pageLogin());
     setTimeout(function() {
       var uEl = document.getElementById('luser');
-      if (uEl) uEl.focus();
+      var savedLogin = localStorage.getItem('saved_login');
+      if (uEl) {
+        if (savedLogin) {
+          uEl.value = savedLogin;
+          var pEl = document.getElementById('lpass');
+          if (pEl) pEl.focus();
+        } else {
+          uEl.focus();
+        }
+      }
     }, 50);
     return;
   }
@@ -581,34 +600,53 @@ function renderApp() {
     // Игнорируем, если элемент не поддерживает выбор (например, чекбоксы)
   }
 
-  // 2. Отрисовка страницы
-  if      (S.page === 'dashboard' || S.page.startsWith('dash-')) setApp(pageDash());
-  else if (S.page === 'users')     setApp(pageUsers());
-  else if (S.page === 'logs')      setApp(pageLogs());
-  else if (S.page === 'aichat')    go('tasks');
-  else if (S.page === 'chat')      setApp(pageChat());
-  else if (S.page === 'contracts') setApp(pageContracts());
-  else if (S.page === 'sub_contracts') setApp(pageSubContracts());
-  else if (S.page === 'sub_pricelists') setApp(pageSubPricelists());
-  else if (S.page === 'customer_tariffs') setApp(pageCustomerTariffs());
-  else if (S.page === 'templates') renderTemplatesPage();
-  else if (S.page === 'contractors') setApp(pageContractors());
-  else if (S.page === 'supply')    setApp(pageSupply());
-  else if (S.page === 'kanban')    setApp(pageKanban());
-  else if (S.page === 'tasks')     setApp(pageTasks());
-  else if (S.page === 'card') {
-    setApp(pageCard());
-    if (window.renderCardSmrCalculator && S.cardId) window.renderCardSmrCalculator(S.cardId);
-    if (window.renderSmrChecklist && S.cardId) window.renderSmrChecklist(S.cardId);
+  // 2. Отрисовка страницы (с защитой от падений интерфейса)
+  try {
+    if      (S.page === 'dashboard' || S.page.startsWith('dash-')) setApp(pageDash());
+    else if (S.page === 'users')     setApp(pageUsers());
+    else if (S.page === 'logs')      setApp(pageLogs());
+    else if (S.page === 'aichat')    go('tasks');
+    else if (S.page === 'chat')      setApp(pageChat());
+    else if (S.page === 'contracts') setApp(pageContracts());
+    else if (S.page === 'sub_contracts') setApp(pageSubContracts());
+    else if (S.page === 'sub_pricelists') setApp(pageSubPricelists());
+    else if (S.page === 'customer_tariffs') setApp(pageCustomerTariffs());
+    else if (S.page === 'templates') renderTemplatesPage();
+    else if (S.page === 'contractors') setApp(pageContractors());
+    else if (S.page === 'my_team')     setApp(pageMyTeam());
+    else if (S.page === 'supply')    setApp(pageSupply());
+    else if (S.page === 'kanban')    setApp(pageKanban());
+    else if (S.page === 'tasks')     setApp(pageTasks());
+    else if (S.page === 'card') {
+      setApp(pageCard());
+      if (S.cardId && typeof window.hydrateCardAsyncBlocks === 'function') {
+        window.hydrateCardAsyncBlocks(S.cardId);
+      } else {
+        if (window.renderCardSmrCalculator && S.cardId) window.renderCardSmrCalculator(S.cardId);
+        if (window.renderSmrChecklist && S.cardId) window.renderSmrChecklist(S.cardId);
+      }
+    }
+    else if (S.page === 'data')      setApp(pageData());
+    else if (S.page === 'marches')   setApp(pageMarches());
+    else if (S.page === 'march-detail') setApp(pageMarchDetail());
+    else if (S.page === 'profile')   setApp(pageProfile());
+    else if (S.page === 'help')      setApp(pageHelp());
+  } catch (renderErr) {
+    console.error('Ошибка рендеринга раздела ' + S.page + ':', renderErr);
+    setApp('<div class="banner banner-warn" style="margin:2rem;padding:1.5rem;background:#fef2f2;border:1.5px solid #f87171;border-radius:10px">' +
+      '<h3 style="color:#b91c1c;margin:0 0 .5rem 0">⚠️ Ошибка при открытии раздела «' + (typeof escHtml === 'function' ? escHtml(S.page) : S.page) + '»</h3>' +
+      '<p style="color:#7f1d1d;font-size:.9rem;margin:0 0 1rem 0">Текст ошибки: <b>' + (typeof escHtml === 'function' ? escHtml(renderErr.message) : renderErr.message) + '</b></p>' +
+      '<pre style="background:#fff;padding:.75rem;border-radius:6px;font-size:.78rem;overflow-x:auto;color:#991b1b">' + (renderErr.stack || '') + '</pre>' +
+      '<button class="btn btn-sm btn-primary" onclick="location.reload()" style="margin-top:1rem">🔄 Перезагрузить страницу</button>' +
+    '</div>');
   }
-  else if (S.page === 'data')      setApp(pageData());
-  else if (S.page === 'marches')   setApp(pageMarches());
-  else if (S.page === 'march-detail') setApp(pageMarchDetail());
-  else if (S.page === 'profile')   setApp(pageProfile());
-  else if (S.page === 'help')      setApp(pageHelp());
 
   // 3. Вешаем события заново
-  bindEvents();
+  try {
+    bindEvents();
+  } catch (evErr) {
+    console.warn('[bindEvents] Ошибка привязки событий:', evErr);
+  }
 
   // 3.1. Восстанавливаем скролл канбана (доска и колонки)
   if (S.page === 'kanban' && kanbanScrollState) {
@@ -805,6 +843,13 @@ function pageLogin() {
             </div>
           </div>
 
+          <div style="display:flex;align-items:center;justify-content:space-between;margin:2px 0 16px 0;font-size:.82rem;">
+            <label style="display:flex;align-items:center;gap:8px;color:var(--text-2);cursor:pointer;user-select:none;">
+              <input type="checkbox" id="lremember" name="remember" checked style="accent-color:var(--orange, #f97316);width:16px;height:16px;cursor:pointer;">
+              <span>Запомнить меня на этом устройстве</span>
+            </label>
+          </div>
+
           <button id="lbtn" type="submit" class="login-submit-btn">
             <span id="lbtn-text">Войти в систему</span>
           </button>
@@ -903,14 +948,6 @@ function bindEvents() {
     }
   }
   // add task
-  var tarch = document.getElementById('tarch');
-  if (tarch) tarch.addEventListener('change', function(){ S.taskArch = this.value; renderApp(); });
-  var tstage = document.getElementById('tstage');
-  if (tstage) tstage.addEventListener('change', function(){ S.taskStage = this.value; renderApp(); });
-  var tsort = document.getElementById('tsort');
-  if (tsort) tsort.addEventListener('change', function(){ S.taskSort = this.value; renderApp(); });
-  var tcontr = document.getElementById('tcontr');
-  if (tcontr) tcontr.addEventListener('change', function(){ S.taskContractor = this.value; renderApp(); });
   var addBtn = document.getElementById('addBtn');
   if (addBtn) addBtn.addEventListener('click', addTask);
   var ntask = document.getElementById('ntask');
@@ -925,6 +962,12 @@ function bindEvents() {
       var fieldName = el.name || el.dataset.key || el.getAttribute('data-field');
       if (!fieldName) return;
       var newVal = (el.type === 'checkbox') ? el.checked : el.value;
+      if (fieldName === 'smrActualEndDate') {
+        delete S.cardDraft[fieldName];
+        updateCardSaveBar();
+        window.updateField(S.cardId, fieldName, newVal);
+        return;
+      }
       var t = (S.tasks || []).find(function(x){ return String(x.id) === String(S.cardId); });
       if (!t) return;
       var origVal = t[fieldName];
@@ -946,6 +989,21 @@ function bindEvents() {
       } else {
         S.cardDraft[fieldName] = newVal;
       }
+
+      if (fieldName === 'amount' || fieldName === 'inOrder') {
+        var aInput = cardForm.querySelector('input[name="amount"]');
+        var oInput = cardForm.querySelector('input[name="inOrder"]');
+        var pInput = cardForm.querySelector('input[name="pricePerUnit"]');
+        if (aInput && oInput && pInput) {
+          var aVal = parseFloat(aInput.value) || 0;
+          var oVal = parseFloat(oInput.value) || 0;
+          if (aVal > 0 && oVal > 0) {
+            var calcUnitPrice = Math.round(aVal / oVal);
+            pInput.value = calcUnitPrice;
+            S.cardDraft['pricePerUnit'] = calcUnitPrice;
+          }
+        }
+      }
       updateCardSaveBar();
     });
 
@@ -953,7 +1011,7 @@ function bindEvents() {
     cardForm.addEventListener('input', function(e) {
       var el = e.target;
       if (el.closest && (el.closest('#portsBlock') || el.closest('#taskMaterialsBlock'))) return;
-      if (el.type === 'checkbox' || el.type === 'radio') return;
+      if (el.type === 'checkbox' || el.type === 'radio' || el.id === 'cardSmrActualEndDate') return;
       var fieldName = el.name || el.dataset.key || el.getAttribute('data-field');
       if (!fieldName) return;
       var t = (S.tasks || []).find(function(x){ return String(x.id) === String(S.cardId); });
@@ -977,12 +1035,6 @@ function bindEvents() {
       updateCardSaveBar();
     });
   }
-  var cardSaveBtn = document.getElementById('cardSaveBtn');
-  if (cardSaveBtn) cardSaveBtn.addEventListener('click', function(){ 
-    if (typeof window.saveCard === 'function') window.saveCard(false); 
-  });
-  var cardResetBtn = document.getElementById('cardResetBtn');
-  if (cardResetBtn) cardResetBtn.addEventListener('click', function(){ if (typeof window._resetCardDraft === 'function') window._resetCardDraft(); else { S.cardDraft = {}; S.cardConfirmOpen = false; renderApp(); } });
   var cardConfirmCancelBtn = document.getElementById('cardConfirmCancelBtn');
   if (cardConfirmCancelBtn) cardConfirmCancelBtn.addEventListener('click', function(){ S.cardConfirmOpen = false; renderApp(); });
   var cardConfirmOkBtn = document.getElementById('cardConfirmOkBtn');
@@ -1012,6 +1064,10 @@ function bindEvents() {
       e.preventDefault(); uzone.classList.remove('drag');
       if (e.dataTransfer.files[0]) doUpload(e.dataTransfer.files[0]);
     });
+  }
+
+  if (typeof window.bindTasksEvents === 'function') {
+    window.bindTasksEvents();
   }
 }
 
@@ -1054,10 +1110,13 @@ function doLogin() {
     if (btnText) btnText.textContent = 'Входим в систему...';
   }
 
+  var remEl = document.getElementById('lremember');
+  var remember = remEl ? remEl.checked : true;
+
   fetch('/api/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username: u, password: p })
+    body: JSON.stringify({ username: u, password: p, rememberMe: remember })
   })
   .then(function(r) { return r.json().then(function(data) { return { status: r.status, data: data }; }); })
   .then(function(res) {
@@ -1077,6 +1136,11 @@ function doLogin() {
       S.user = res.data.user;
       localStorage.setItem('token', S.token);
       localStorage.setItem('user', JSON.stringify(S.user));
+      if (remember) {
+        localStorage.setItem('saved_login', u);
+      } else {
+        localStorage.removeItem('saved_login');
+      }
       location.reload();
     }
   })

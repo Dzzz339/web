@@ -23,14 +23,20 @@
             '</div>' +
           '</div>' +
 
-          (isAdmin ? 
-            '<button type="button" class="btn btn-primary" onclick="window.openCreateTemplateModal()" style="display:inline-flex;align-items:center;gap:6px">' +
-              '<span>➕</span> Создать шаблон' +
-            '</button>' : '') +
+          (isAdmin ?
+            '<div class="tmpl-import-actions">' +
+              '<input type="file" id="tmplImportFileInput" class="tmpl-import-file-hidden" accept=".xlsx,.xls,.docx,.html,.htm" />' +
+              '<button type="button" class="btn btn-outline" id="btnImportTemplateFile">' +
+                '<span>📥</span> Импорт из Excel / Word' +
+              '</button>' +
+              '<button type="button" class="btn btn-primary" onclick="window.openCreateTemplateModal()" style="display:inline-flex;align-items:center;gap:6px">' +
+                '<span>➕</span> Создать шаблон' +
+              '</button>' +
+            '</div>' : '') +
         '</div>' +
 
         // Фильтры по категориям
-        '<div style="display:flex;gap:8px;margin-bottom:16px;overflow-x:auto;padding-bottom:4px">' +
+        '<div class="swipe-carousel-row" style="display:flex;gap:8px;margin-bottom:16px;overflow-x:auto;padding-bottom:4px">' +
           '<button type="button" class="btn btn-sm btn-primary tmpl-cat-btn" data-cat="all" onclick="window._filterTemplates(\'all\', this)">Все категории</button>' +
           '<button type="button" class="btn btn-sm btn-ghost tmpl-cat-btn" data-cat="orders" onclick="window._filterTemplates(\'orders\', this)">📋 Заявки и допуски</button>' +
           '<button type="button" class="btn btn-sm btn-ghost tmpl-cat-btn" data-cat="contracts" onclick="window._filterTemplates(\'contracts\', this)">📜 Договоры</button>' +
@@ -43,6 +49,59 @@
           '<div style="text-align:center;padding:40px;color:var(--text-3)"><div class="spin" style="margin:0 auto 10px"></div>Загрузка шаблонов документов...</div>' +
         '</div>' +
       '</div>';
+
+    var importBtn = document.getElementById('btnImportTemplateFile');
+    var importInput = document.getElementById('tmplImportFileInput');
+    if (importBtn && importInput) {
+      importBtn.addEventListener('click', function() {
+        importInput.value = '';
+        importInput.click();
+      });
+      importInput.addEventListener('change', function() {
+        var file = importInput.files && importInput.files[0];
+        if (!file) return;
+        importBtn.disabled = true;
+        var origLabel = importBtn.innerHTML;
+        importBtn.textContent = 'Импорт...';
+
+        var fd = new FormData();
+        fd.append('file', file);
+        var headers = {};
+        if (typeof S !== 'undefined' && S.token) headers.Authorization = 'Bearer ' + S.token;
+
+        fetch('/api/document-templates/import-file', {
+          method: 'POST',
+          headers: headers,
+          body: fd
+        }).then(function(resp) {
+          return resp.json().then(function(data) {
+            if (!resp.ok) throw new Error(data.error || ('HTTP ' + resp.status));
+            return data;
+          });
+        }).then(function(data) {
+          if (typeof window.openCreateTemplateModal === 'function') window.openCreateTemplateModal();
+          else if (typeof window.openEditTemplateModal === 'function') window.openEditTemplateModal();
+
+          var nameEl = document.getElementById('_tmpl_name');
+          var codeEl = document.getElementById('_tmpl_code');
+          var fmtEl = document.getElementById('_tmpl_format');
+          var bodyEl = document.getElementById('_tmpl_body');
+          if (nameEl && data.suggestedName) nameEl.value = data.suggestedName;
+          if (codeEl && data.suggestedCode) codeEl.value = data.suggestedCode;
+          if (fmtEl && data.docFormat) fmtEl.value = data.docFormat;
+          if (bodyEl && data.html) bodyEl.value = data.html;
+
+          if (typeof window.toast === 'function') window.toast('Файл импортирован — проверьте поля и сохраните шаблон', 'ok');
+        }).catch(function(err) {
+          if (typeof window.toast === 'function') window.toast('Ошибка импорта: ' + err.message, 'err');
+          else alert('Ошибка импорта файла: ' + err.message);
+        }).finally(function() {
+          importBtn.disabled = false;
+          importBtn.innerHTML = origLabel;
+          importInput.value = '';
+        });
+      });
+    }
 
     loadTemplatesList('all');
   };

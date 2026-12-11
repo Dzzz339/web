@@ -12,6 +12,7 @@
     subcontractContractId: null,
     templateCode: null,
     format: 'word',
+    readOnly: false,
     context: {},
     availableVariables: [],
     templatesList: [],
@@ -32,6 +33,7 @@
     _editorState.poaId = opts.poaId || null;
     _editorState.templateCode = opts.templateCode || null;
     _editorState.format = opts.format || 'word';
+    _editorState.readOnly = Boolean(opts.readOnly);
     _editorState.onSaved = opts.onSaved || null;
     _editorState.context = {};
 
@@ -55,7 +57,7 @@
             '<span style="font-size:1.4rem" title="Редактор документов">📄</span>' +
             '<div style="display:flex;flex-direction:column;min-width:0;flex:1">' +
               '<input type="text" id="_doc_edit_title" value="Загрузка документа..." style="font-weight:700;font-size:1rem;color:var(--text);border:1px solid transparent;border-radius:4px;padding:2px 6px;max-width:550px;background:transparent" title="Нажмите для редактирования названия документа" onfocus="this.style.background=\'#fff\';this.style.borderColor=\'var(--blue)\'" onblur="this.style.background=\'transparent\';this.style.borderColor=\'transparent\'" />' +
-              '<div style="display:flex;align-items:center;gap:8px;font-size:.74rem;color:var(--text-3);padding-left:6px">' +
+              '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.74rem;color:var(--text-3);padding-left:6px">' +
                 '<span id="_doc_edit_meta_info">Встроенный редактор Stockeasy</span>' +
                 '<span>·</span>' +
                 '<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer">' +
@@ -74,7 +76,7 @@
           '</div>' +
 
           // Центральный переключатель шаблонов
-          '<div style="display:flex;align-items:center;gap:8px">' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%">' +
             '<span style="font-size:.78rem;color:var(--text-2);white-space:nowrap">Шаблон:</span>' +
             '<select id="_doc_edit_template_sel" style="font-size:.8rem;padding:4px 8px;border-radius:6px;border:1px solid var(--border);max-width:260px;font-weight:500" onchange="window._onSwitchDocTemplate(this.value)">' +
               '<option value="">Выбор шаблона...</option>' +
@@ -82,7 +84,7 @@
           '</div>' +
 
           // Правые кнопки действий
-          '<div style="display:flex;align-items:center;gap:8px">' +
+          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%">' +
             '<button type="button" class="btn btn-sm btn-primary" id="_doc_save_btn" onclick="window._saveDocEditor()" style="display:inline-flex;align-items:center;gap:5px;font-weight:600">' +
               '<span>💾</span> Сохранить' +
             '</button>' +
@@ -109,7 +111,7 @@
               '</div>' +
             '</div>' +
 
-            '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_doc_editor_modal\').remove()" style="font-size:1.3rem;line-height:1;padding:2px 8px;color:var(--text-2)" title="Закрыть">&times;</button>' +
+            '<button type="button" id="_doc_close_btn" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_doc_editor_modal\').remove()" style="font-size:1.3rem;line-height:1;padding:2px 8px;color:var(--text-2)" title="Закрыть">&times;</button>' +
           '</div>' +
         '</header>' +
 
@@ -278,7 +280,11 @@
     cont.innerHTML = html;
   }
 
-  function _updateEditorLockState(isLocked, reasonText, statusVal) {
+  function _isWorkerEditorUser() {
+    return typeof S !== 'undefined' && S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
+  }
+
+  function _updateEditorLockState(isLocked, reasonText, statusVal, isReadOnly) {
     _editorState.contentIsLocked = Boolean(isLocked);
     _editorState.lockReason = reasonText || '';
     if (statusVal) _editorState.status = statusVal;
@@ -292,7 +298,6 @@
       isLocked = true;
       reasonText = 'Полное редактирование доступно в веб-версии';
     }
-
     var sheetEl = document.getElementById('_doc_sheet');
     var bannerEl = document.getElementById('_doc_locked_banner');
     var reasonEl = document.getElementById('_doc_locked_status_text');
@@ -304,36 +309,49 @@
     var toolbarEl = document.getElementById('_doc_toolbar');
     var scanBtn = document.getElementById('_doc_upload_scan_btn');
     var bannerScanBtn = document.getElementById('_doc_banner_scan_btn');
+    var workerMode = _isWorkerEditorUser();
+    var readOnlyMode = Boolean(isReadOnly || _editorState.readOnly);
 
-    _editorState.isLocked = Boolean(isLocked);
+    _editorState.isLocked = Boolean(isLocked || readOnlyMode);
 
     if (sheetEl) {
-      sheetEl.setAttribute('contenteditable', isLocked ? 'false' : 'true');
-      sheetEl.style.cursor = isLocked ? 'default' : 'text';
+      sheetEl.setAttribute('contenteditable', _editorState.isLocked ? 'false' : 'true');
+      sheetEl.style.cursor = _editorState.isLocked ? 'default' : 'text';
       sheetEl.style.userSelect = 'text';
     }
 
     if (bannerEl) {
-      bannerEl.style.display = isLocked ? 'flex' : 'none';
+      bannerEl.style.display = _editorState.isLocked ? 'flex' : 'none';
       if (reasonEl && reasonText) reasonEl.textContent = reasonText;
     }
 
-    if (titleEl) titleEl.readOnly = Boolean(isLocked);
-    if (selEl) selEl.disabled = Boolean(isLocked);
-    if (statusEl) statusEl.disabled = mobileView;
-    if (saveBtn) {
-      saveBtn.disabled = Boolean(isLocked);
-      saveBtn.style.opacity = isLocked ? '0.5' : '1';
-      saveBtn.title = isLocked ? 'Редактирование закрыто' : 'Сохранить документ в систему';
+    if (titleEl) titleEl.readOnly = Boolean(_editorState.isLocked);
+    if (selEl) {
+      selEl.disabled = Boolean(_editorState.isLocked || workerMode);
+      if (selEl.parentElement) selEl.parentElement.style.display = readOnlyMode ? 'none' : 'flex';
     }
-    if (refreshBtn) refreshBtn.disabled = Boolean(isLocked);
+    if (statusEl) {
+      statusEl.disabled = Boolean(readOnlyMode || workerMode || mobileView);
+      var statusLabel = statusEl.closest('label');
+      if (statusLabel) {
+        statusLabel.style.display = (readOnlyMode || workerMode) ? 'none' : 'inline-flex';
+      }
+    }
+    if (saveBtn) {
+      saveBtn.disabled = Boolean(_editorState.isLocked);
+      saveBtn.style.display = readOnlyMode ? 'none' : 'inline-flex';
+      saveBtn.style.opacity = _editorState.isLocked ? '0.5' : '1';
+      saveBtn.title = _editorState.isLocked ? 'Редактирование закрыто' : 'Сохранить документ в систему';
+    }
+    if (refreshBtn) refreshBtn.disabled = Boolean(_editorState.isLocked);
 
     // Блокировка тулбара форматирования
     if (toolbarEl) {
+      toolbarEl.style.display = readOnlyMode ? 'none' : 'flex';
       var formatBtns = toolbarEl.querySelectorAll('button:not(#_doc_btn_refresh):not([onclick*="_setDocZoom"])');
       formatBtns.forEach(function(b) {
-        b.disabled = Boolean(isLocked);
-        b.style.opacity = isLocked ? '0.35' : '1';
+        b.disabled = Boolean(_editorState.isLocked);
+        b.style.opacity = _editorState.isLocked ? '0.35' : '1';
       });
     }
 
@@ -341,6 +359,7 @@
     var isSigned = (statusVal === 'signed');
     if (scanBtn) {
       scanBtn.disabled = mobileView;
+      scanBtn.style.display = readOnlyMode ? 'none' : 'inline-flex';
       if (isSigned) {
         scanBtn.innerHTML = '<span>✅</span> Подписан';
         scanBtn.style.background = '#dcfce7';
@@ -354,7 +373,7 @@
       }
     }
     if (bannerScanBtn) {
-      bannerScanBtn.style.display = (isSigned || mobileView) ? 'none' : 'inline-flex';
+      bannerScanBtn.style.display = (isSigned || readOnlyMode || mobileView) ? 'none' : 'inline-flex';
     }
   }
 
@@ -410,7 +429,9 @@
       if (sel && res.template?.code) sel.value = res.template.code;
 
       // Обновляем режим блокировки
-      _updateEditorLockState(res.is_locked, res.lock_reason, res.status);
+      var effectiveReadOnly = Boolean(_editorState.readOnly || (_isWorkerEditorUser() && !['completion_act', 'invoice', 'tmc_act', 'equipment_acceptance_act'].includes(res.template?.code)));
+      var effectiveLocked = Boolean(res.is_locked || effectiveReadOnly);
+      _updateEditorLockState(effectiveLocked, effectiveReadOnly ? 'документ открыт только для просмотра' : res.lock_reason, res.status, effectiveReadOnly);
     })
     .catch(function(err) {
       if (sheetEl) {
@@ -460,6 +481,8 @@
         }
 
         var isLocked = ['agreed', 'sent', 'signed', 'terminated', 'cancelled', 'paid'].includes(doc.status);
+        var workerReadOnly = _isWorkerEditorUser() && !['completion_act', 'invoice', 'tmc_act', 'equipment_acceptance_act'].includes(doc.doc_type);
+        var effectiveReadOnly = Boolean(_editorState.readOnly || workerReadOnly);
         var statusLabels = {
           agreed: 'Согласован',
           sent: 'Передан на подпись',
@@ -468,8 +491,10 @@
           cancelled: 'Аннулирован',
           paid: 'Оплачен'
         };
-        var lockReason = isLocked ? ('Документ находится в статусе «' + (statusLabels[doc.status] || doc.status) + '». Редактирование закрыто.') : '';
-        _updateEditorLockState(isLocked, lockReason, doc.status);
+        var lockReason = effectiveReadOnly
+          ? 'документ открыт только для просмотра'
+          : (isLocked ? ('Документ находится в статусе «' + (statusLabels[doc.status] || doc.status) + '». Редактирование закрыто.') : '');
+        _updateEditorLockState(Boolean(isLocked || effectiveReadOnly), lockReason, doc.status, effectiveReadOnly);
       })
       .catch(function(err) {
         if (sheetEl) {
@@ -753,8 +778,11 @@
       '<style>' +
       '@page { size: A4 portrait; margin: 15mm 15mm 15mm 20mm; }' +
       'body { font-family: "Times New Roman", Times, serif; font-size: 13px; line-height: 1.35; color: #000; margin: 0; padding: 0; background: #fff; }' +
-      'table { width: 100%; border-collapse: collapse; }' +
-      'td, th { border: 1px solid #000; padding: 5px 6px; }' +
+      'table { width: 100% !important; min-width: 0 !important; max-width: 100% !important; border-collapse: collapse; box-sizing: border-box; }' +
+      'table:not(.grid-table):not([border="1"]) td, table:not(.grid-table):not([border="1"]) th { border: none; padding: 3px 5px; vertical-align: top; }' +
+      'table.grid-table, table[border="1"], .grid-table { border: 1px solid #000 !important; border-collapse: collapse !important; width: 100% !important; }' +
+      'table.grid-table td, table.grid-table th, table[border="1"] td, table[border="1"] th, .grid-table td, .grid-table th { border: 1px solid #000 !important; padding: 4px 6px; }' +
+      'table.grid-table th, table[border="1"] th, .grid-table th { background: #f3f4f6; font-weight: 700; text-align: center; }' +
       'ol, ul { padding-left: 22px; }' +
       'p { margin: 0 0 8px 0; }' +
       '</style></head><body>' + htmlContent + '</body></html>');
@@ -838,28 +866,38 @@
     if (!sheet) return;
 
     var title = (titleEl && titleEl.value.trim()) || 'Документ';
-    var cleanFilename = title.replace(/[^a-zA-Zа-яА-Я0-9_ -]/g, '_') + '.doc';
+    var cleanFilename = title.replace(/[^a-zA-Zа-яА-Я0-9_ -]/g, '_') + '.docx';
 
-    var header = "<html xmlns:o='urn:schemas-microsoft-com:office:office' " +
-      "xmlns:w='urn:schemas-microsoft-com:office:word' " +
-      "xmlns='http://www.w3.org/TR/REC-html40'>" +
-      "<head><meta charset='utf-8'><title>" + escHtml(title) + "</title>" +
-      "<style>" +
-      "@page Section1 { size: 595.3pt 841.9pt; margin: 42.5pt 28.3pt 42.5pt 56.7pt; mso-header-margin: 35.4pt; mso-footer-margin: 35.4pt; mso-paper-source: 0; }" +
-      "div.Section1 { page: Section1; font-family: 'Times New Roman', serif; font-size: 11pt; color: #000; }" +
-      "table { width: 100%; border-collapse: collapse; margin: 10pt 0; }" +
-      "td, th { border: 1pt solid #000; padding: 4pt 6pt; font-size: 10pt; }" +
-      "p { margin: 0 0 6pt 0; text-align: justify; }" +
-      "</style></head><body><div class='Section1'>" + sheet.innerHTML + "</div></body></html>";
-
-    var blob = new Blob(['\ufeff', header], { type: 'application/msword;charset=utf-8' });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = cleanFilename;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(function() { a.remove(); URL.revokeObjectURL(url); }, 500);
+    fetch('/api/documents/export-docx', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + (S && S.token ? S.token : '')
+      },
+      body: JSON.stringify({ content_html: sheet.innerHTML, title: title })
+    })
+    .then(function(res) {
+      if (!res.ok) throw new Error('Ошибка сервера: ' + res.status);
+      return res.blob();
+    })
+    .then(function(blob) {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = cleanFilename;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function() { a.remove(); URL.revokeObjectURL(url); }, 500);
+    })
+    .catch(function(err) {
+      console.error('Export DOCX error:', err);
+      var msg = 'Ошибка экспорта DOCX: ' + (err.message || err);
+      if (typeof showToast === 'function') {
+        showToast(msg, 'error');
+      } else {
+        alert(msg);
+      }
+    });
 
     var dd = document.getElementById('_doc_download_dropdown');
     if (dd) dd.style.display = 'none';

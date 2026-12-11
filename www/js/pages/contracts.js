@@ -441,24 +441,9 @@ function pageContracts() {
       <div id="contract_create_task_modal" class="card" style="width:100%; max-width:780px; max-height:92vh; overflow-y:auto; background:#fff; border-radius:12px; box-shadow:0 20px 45px rgba(0,0,0,0.3); position:relative"></div>
     </div>
 
-    <!-- МОДАЛЬНОЕ ОКНО БЫСТРОГО ПРИОРИТЕТА И ПЛАНА ЗАКРЫТИЯ -->
-    <div id="contract_quick_priority_modal_backdrop" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:10005; align-items:center; justify-content:center; padding:16px" onclick="if(event.target===this) closeContractPriorityQuickModal()">
-      <div id="contract_quick_priority_modal" class="card" style="width:100%; max-width:440px; background:#fff; border-radius:12px; box-shadow:0 20px 45px rgba(0,0,0,0.3); overflow:hidden"></div>
-    </div>
-
-    <!-- МОДАЛЬНОЕ ОКНО БЫСТРОГО ТИПА КОНТРАКТА (ЗАКОН) -->
-    <div id="contract_quick_law_modal_backdrop" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:10005; align-items:center; justify-content:center; padding:16px" onclick="if(event.target===this) closeContractLawTypeQuickModal()">
-      <div id="contract_quick_law_modal" class="card" style="width:100%; max-width:400px; background:#fff; border-radius:12px; box-shadow:0 20px 45px rgba(0,0,0,0.3); overflow:hidden"></div>
-    </div>
-
     <!-- МОДАЛЬНОЕ ОКНО ПРИКРЕПЛЕНИЯ ДОКУМЕНТА К ЧЕК-ЛИСТУ -->
     <div id="contract_checklist_attach_modal_backdrop" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:10006; align-items:center; justify-content:center; padding:16px" onclick="if(event.target===this) closeChecklistAttachmentModal()">
       <div id="contract_checklist_attach_modal" class="card" style="width:100%; max-width:520px; background:#fff; border-radius:12px; box-shadow:0 20px 45px rgba(0,0,0,0.3); overflow:hidden"></div>
-    </div>
-
-    <!-- МОДАЛЬНОЕ ОКНО ДОБАВЛЕНИЯ ПЛАТЕЖА -->
-    <div id="contract_add_payment_modal_backdrop" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.55); z-index:10006; align-items:center; justify-content:center; padding:16px" onclick="if(event.target===this) closeAddContractPaymentModal()">
-      <div id="contract_add_payment_modal" class="card" style="width:100%; max-width:480px; background:#fff; border-radius:12px; box-shadow:0 20px 45px rgba(0,0,0,0.3); overflow:hidden"></div>
     </div>
 
     <!-- МОДАЛЬНОЕ ОКНО ДОБАВЛЕНИЯ МАТЕРИАЛОВ (ПРОВОДНИК / БРАУЗЕР) -->
@@ -1021,11 +1006,11 @@ function renderContractsTable() {
     // Совмещенный номер и действие подробностей спереди (только сам чистый номер без префикса Вн. №)
     var numberHtml = `
       <div style="display:flex; flex-direction:column; gap:4px">
-        <button class="btn-link" onclick="openContractModal(${c.id})" style="font-weight:800; font-family:monospace; font-size:.92rem; text-align:left; padding:0; color:var(--blue); border:none; background:none; cursor:pointer" title="Открыть подробности договора">
+        <button class="btn-link" data-prov="contract:${c.id}:internal_number" onclick="openContractModal(${c.id})" style="font-weight:800; font-family:monospace; font-size:.92rem; text-align:left; padding:0; color:var(--blue); border:none; background:none; cursor:pointer" title="Открыть подробности договора">
           ${highlight(escHtml(c.internal_number || '—'), S.contractSearch)}
         </button>
         ${c.contract_number ? `
-          <div style="font-size:.73rem; color:var(--text-3)">
+          <div data-prov="contract:${c.id}:contract_number" style="font-size:.73rem; color:var(--text-3)">
             № ${highlight(escHtml(cleanContractNumber(c.contract_number)), S.contractSearch)}
           </div>
         ` : ''}
@@ -1069,10 +1054,10 @@ function renderContractsTable() {
     `;
 
     var customerHtml = `
-      <div style="font-weight:700; font-size:.88rem; color:var(--text)">
+      <div data-prov="contract:${c.id}:customer_name" style="font-weight:700; font-size:.88rem; color:var(--text)">
         ${highlight(escHtml(c.customer_name || 'Не указан'), S.contractSearch)}
       </div>
-      <div style="font-size:.72rem; color:var(--text-3); margin-top:2px">
+      <div data-prov="contract:${c.id}:our_entity_name" style="font-size:.72rem; color:var(--text-3); margin-top:2px">
         ${highlight(escHtml(c.our_entity_name || 'ООО «Ультима»'), S.contractSearch)} ${c.our_entity_region ? '· ' + highlight(escHtml(c.our_entity_region), S.contractSearch) : ''}
       </div>
       ${managerChip}
@@ -1081,11 +1066,11 @@ function renderContractsTable() {
     // Предмет и место
     var subjectShort = c.subject ? (c.subject.length > 75 ? c.subject.slice(0, 75) + '…' : c.subject) : '—';
     var subjectHtml = `
-      <div style="font-size:.82rem; font-weight:500; color:var(--text)" title="${escHtml(c.subject || '')}">
+      <div data-prov="contract:${c.id}:subject" style="font-size:.82rem; font-weight:500; color:var(--text)" title="${escHtml(c.subject || '')}">
         ${highlight(escHtml(subjectShort), S.contractSearch)}
       </div>
       ${c.delivery_place ? `
-        <div style="font-size:.72rem; color:var(--text-3); margin-top:3px; display:flex; align-items:center; gap:3px" title="${escHtml(c.delivery_place)}">
+        <div data-prov="contract:${c.id}:delivery_place" style="font-size:.72rem; color:var(--text-3); margin-top:3px; display:flex; align-items:center; gap:3px" title="${escHtml(c.delivery_place)}">
           <span>📍</span> <span>${highlight(escHtml(c.delivery_place.length > 55 ? c.delivery_place.slice(0, 55) + '…' : c.delivery_place), S.contractSearch)}</span>
         </div>
       ` : ''}
@@ -1093,7 +1078,7 @@ function renderContractsTable() {
 
     // Финансы
     var amountHtml = `
-      <div style="font-weight:700; font-size:.88rem; color:var(--text); white-space:nowrap">
+      <div data-prov="contract:${c.id}:amount" style="font-weight:700; font-size:.88rem; color:var(--text); white-space:nowrap">
         ${fmtMoney(c.amount)}
       </div>
       ${c.payment_status ? `<span class="badge ${c.payment_status === 'paid' ? 'b-green' : 'b-yellow'}" style="font-size:.68rem; margin-top:2px; display:inline-block">${c.payment_status === 'paid' ? '✓ Оплачен' : 'Ожидает оплаты'}</span>` : ''}
@@ -1102,7 +1087,7 @@ function renderContractsTable() {
 
     // Обеспечение (если 0 — выводим прочерк без лишнего визуального шума)
     var securityHtml = Number(c.security_amount) > 0 ? `
-      <div style="font-size:.82rem; font-weight:600; color:#3b82f6; white-space:nowrap">
+      <div data-prov="contract:${c.id}:security_amount" style="font-size:.82rem; font-weight:600; color:#3b82f6; white-space:nowrap">
         ${fmtMoney(c.security_amount)}
       </div>
       ${c.security_condition ? `<div style="font-size:.68rem; color:var(--text-3); margin-top:1px">${escHtml(c.security_condition.slice(0, 30))}</div>` : ''}
@@ -1217,6 +1202,9 @@ window._onContractFieldChange = function(contractId, fieldName, value) {
         var inList = (S.contracts || []).find(function(x){ return x.id === contractId; });
         if (inList) inList[fieldName] = value;
         renderContractsTable();
+        if (typeof window.loadEntityProvenance === 'function') {
+          window.loadEntityProvenance('contract', contractId, true);
+        }
       }
     }).catch(function(err) {
       showToast('Ошибка сохранения: ' + err.message, 'error');
@@ -1250,6 +1238,9 @@ window.saveContractDraft = function(contractId) {
       if (bar) bar.style.display = 'none';
       if (typeof showToast === 'function') showToast('✅ Изменения в договоре успешно сохранены', 'success');
       fetchContracts();
+      if (typeof window.loadEntityProvenance === 'function') {
+        window.loadEntityProvenance('contract', contractId, true);
+      }
       openContractModal(contractId, S.contractActiveTab || 'main');
     }
   }).catch(function(err) {
@@ -1325,9 +1316,9 @@ function openContractModal(id, activeTab) {
       <div class="modal-header" style="padding:20px 24px; padding-right:200px; border-bottom:1px solid var(--border); position:relative">
         <div>
           <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
-            <span class="badge b-orange" style="font-size:.85rem; font-weight:800; font-family:monospace">${escHtml(c.internal_number || '—')}</span>
-            ${hasAgreements ? `<span class="badge b-yellow" style="font-size:.82rem; font-weight:700">📑 ${c.agreements.length} допсоглашений</span>` : (c.contract_number ? `<span class="badge b-gray" style="font-size:.85rem; font-weight:700">№ ${escHtml(cleanContractNumber(c.contract_number))}</span>` : '')}
-            ${c.purchase_id ? `<span class="badge b-gray" style="font-size:.80rem; font-family:monospace; background:#f1f5f9; color:#334155; border:1px solid #cbd5e1" title="Идентификатор закупки (ИКЗ / ЕИС / Номер извещения)">🆔 ИКЗ: ${escHtml(c.purchase_id)}</span>` : ''}
+            <span class="badge b-orange" data-prov="contract:${c.id}:internal_number" style="font-size:.85rem; font-weight:800; font-family:monospace">${escHtml(c.internal_number || '—')}</span>
+            ${hasAgreements ? `<span class="badge b-yellow" style="font-size:.82rem; font-weight:700">📑 ${c.agreements.length} допсоглашений</span>` : (c.contract_number ? `<span class="badge b-gray" data-prov="contract:${c.id}:contract_number" style="font-size:.85rem; font-weight:700">№ ${escHtml(cleanContractNumber(c.contract_number))}</span>` : '')}
+            ${c.purchase_id ? `<span class="badge b-gray" data-prov="contract:${c.id}:purchase_id" style="font-size:.80rem; font-family:monospace; background:#f1f5f9; color:#334155; border:1px solid #cbd5e1" title="Идентификатор закупки (ИКЗ / ЕИС / Номер извещения)">🆔 ИКЗ: ${escHtml(c.purchase_id)}</span>` : ''}
             <span class="badge b-blue">${escHtml(c.contract_type_summary || 'Договор')}</span>
 
             <div style="display:inline-flex; align-items:center; gap:6px; background:#f8fafc; padding:3px 8px; border-radius:8px; border:1px solid var(--border)">
@@ -1424,6 +1415,9 @@ function openContractModal(id, activeTab) {
       if (typeof window.loadContractDocuments === 'function') {
         window.loadContractDocuments(c.id);
       }
+      if (typeof window.loadEntityProvenance === 'function') {
+        window.loadEntityProvenance('contract', c.id);
+      }
     }, 60);
   });
 }
@@ -1476,7 +1470,7 @@ function renderContractTabMain(c, dDate, dEnd) {
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px">
           <div class="card p" style="background:#fcfcfc; padding:12px">
             <div style="font-size:.7rem; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px">🏛️ Сторона 1 (Заказчик)</div>
-            <div style="font-weight:700; font-size:.88rem; color:var(--text); line-height:1.3">${escHtml(c.customer_name || 'Не указан')}</div>
+            <div data-prov="contract:${c.id}:customer_name" style="font-weight:700; font-size:.88rem; color:var(--text); line-height:1.3">${escHtml(c.customer_name || 'Не указан')}</div>
             ${c.customer_inn ? `<div style="font-size:.75rem; color:var(--text-3); margin-top:3px">ИНН: ${escHtml(c.customer_inn)}</div>` : ''}
             ${c.contacts_raw ? `
               <div style="font-size:.75rem; color:var(--text-2); margin-top:6px; background:#fff; padding:6px 8px; border-radius:6px; border:1px solid var(--border); display:flex; justify-content:space-between; align-items:flex-start; gap:6px">
@@ -1494,7 +1488,7 @@ function renderContractTabMain(c, dDate, dEnd) {
 
           <div class="card p" style="background:#fcfcfc; padding:12px">
             <div style="font-size:.7rem; text-transform:uppercase; font-weight:700; color:var(--text-3); margin-bottom:4px">🏢 Сторона 2 (Исполнитель)</div>
-            <div style="font-weight:700; font-size:.88rem; color:var(--text)">${escHtml(c.our_entity_name || 'ООО «Ультима»')}</div>
+            <div data-prov="contract:${c.id}:our_entity_name" style="font-weight:700; font-size:.88rem; color:var(--text)">${escHtml(c.our_entity_name || 'ООО «Ультима»')}</div>
             <div style="font-size:.78rem; color:var(--text-2); margin-top:3px">Филиал: <b>${escHtml(c.our_entity_region || 'Не указан')}</b></div>
           </div>
         </div>
@@ -1502,23 +1496,23 @@ function renderContractTabMain(c, dDate, dEnd) {
         <!-- АДРЕС / МЕСТО ПОСТАВКИ -->
         <div class="card p" style="padding:12px">
           <div style="font-size:.7rem; color:var(--text-3); font-weight:700; text-transform:uppercase">📍 Место поставки / выполнения работ</div>
-          <div style="font-size:.9rem; font-weight:600; color:var(--text); margin-top:3px; line-height:1.35">${escHtml(c.delivery_place || 'По региону')}</div>
+          <div data-prov="contract:${c.id}:delivery_place" style="font-size:.9rem; font-weight:600; color:var(--text); margin-top:3px; line-height:1.35">${escHtml(c.delivery_place || 'По региону')}</div>
         </div>
 
         <!-- ДАТЫ И СУММА -->
         <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px">
           <div class="card p" style="padding:10px">
             <div style="font-size:.68rem; color:var(--text-3); font-weight:700">📅 Заключение</div>
-            <div style="font-size:.85rem; font-weight:700; color:var(--text); margin-top:3px">${dDate}</div>
+            <div data-prov="contract:${c.id}:contract_date" style="font-size:.85rem; font-weight:700; color:var(--text); margin-top:3px">${dDate}</div>
           </div>
           <div class="card p" style="padding:10px">
             <div style="font-size:.68rem; color:var(--text-3); font-weight:700">⏳ Окончание</div>
-            <div style="font-size:.85rem; font-weight:700; color:var(--text); margin-top:3px">${dEnd}</div>
+            <div data-prov="contract:${c.id}:deadline_date" style="font-size:.85rem; font-weight:700; color:var(--text); margin-top:3px">${dEnd}</div>
             ${c.deadline_raw && dEnd.startsWith('до ') ? `<div style="font-size:.68rem; color:var(--text-3); margin-top:2px">${escHtml(c.deadline_raw)}</div>` : ''}
           </div>
           <div class="card p" style="padding:10px">
             <div style="font-size:.68rem; color:var(--text-3); font-weight:700">💰 Сумма</div>
-            <div style="font-size:.95rem; font-weight:800; color:var(--green); margin-top:2px">${fmtMoney(c.amount)}</div>
+            <div data-prov="contract:${c.id}:amount" style="font-size:.95rem; font-weight:800; color:var(--green); margin-top:2px">${fmtMoney(c.amount)}</div>
             ${c.platform ? `<div style="font-size:.66rem; color:var(--text-3)">${escHtml(c.platform)}</div>` : ''}
           </div>
         </div>
@@ -2729,29 +2723,44 @@ function openContractForm(id) {
     managerOptions += `<option value="${u.id}" data-name="${escHtml(name)}" ${isSel}>${escHtml(name + (roleName ? ' (' + roleName + ')' : ''))}</option>`;
   });
 
-  var custSet = new Set();
-  custSet.add('ОСФР по Новосибирской области');
-  custSet.add('ПАО Ростелеком');
-  custSet.add('СФР');
-  if (Array.isArray(S.contractors)) {
-    S.contractors.forEach(function(k) {
-      if (k.name_short) custSet.add(k.name_short.trim());
-      if (k.name_full) custSet.add(k.name_full.trim());
+  var activeContractors = (S.contractors || []).filter(function(k) {
+    var isOwn = k.is_own === true || k.is_own === 'true' || k.type === 'own';
+    var isArchived = k.status === 'archived' || k.status === 'inactive';
+    return !isOwn && !isArchived;
+  });
+
+  var selectedCustomerId = c ? (c.customer_id || null) : null;
+  if (!selectedCustomerId && c && c.customer_name) {
+    var matchedCust = (S.contractors || []).find(function(k) {
+      return (k.name_short && k.name_short.trim().toLowerCase() === c.customer_name.trim().toLowerCase()) ||
+             (k.name_full && k.name_full.trim().toLowerCase() === c.customer_name.trim().toLowerCase());
     });
+    if (matchedCust) selectedCustomerId = matchedCust.id;
   }
-  if (Array.isArray(S.contracts)) {
-    S.contracts.forEach(function(k) {
-      if (k.customer_name) custSet.add(k.customer_name.trim());
+
+  var foundInActive = activeContractors.some(function(k) { return Number(k.id) === Number(selectedCustomerId); });
+  if (selectedCustomerId && !foundInActive) {
+    var existingCust = (S.contractors || []).find(function(k) { return Number(k.id) === Number(selectedCustomerId); });
+    if (existingCust) activeContractors.unshift(existingCust);
+  }
+
+  var custOptionsHtml = '<option value="">-- Выберите организацию-заказчика --</option>' + activeContractors.map(function(k) {
+    var isSel = (selectedCustomerId && Number(selectedCustomerId) === Number(k.id)) ? 'selected' : '';
+    var name = k.name_short || k.name_full || ('Контрагент #' + k.id);
+    var innPart = k.inn ? ' (ИНН ' + k.inn + ')' : '';
+    return '<option value="' + k.id + '" ' + isSel + '>' + escHtml(name + innPart) + '</option>';
+  }).join('');
+
+  var ownCompanies = Array.isArray(S.ownCompanies) ? S.ownCompanies : [];
+  var selectedOwnCompanyId = c && c.own_company_id ? Number(c.own_company_id) : null;
+  if (!selectedOwnCompanyId && c && c.our_entity_name) {
+    var matchedOwnCompany = ownCompanies.find(function(oc) {
+      return oc.name_short === c.our_entity_name || oc.name_full === c.our_entity_name;
     });
+    if (matchedOwnCompany) selectedOwnCompanyId = Number(matchedOwnCompany.id);
   }
-  if (Array.isArray(S.tasks)) {
-    S.tasks.forEach(function(k) {
-      if (k.customer) custSet.add(k.customer.trim());
-    });
-  }
-  if (c && c.customer_name) custSet.add(c.customer_name.trim());
-  var custDatalistHtml = Array.from(custSet).filter(Boolean).sort().map(function(name) {
-    return `<option value="${escHtml(name)}">`;
+  var ownCompanyOptions = '<option value="">' + (ownCompanies.length ? 'Выберите собственное юрлицо' : 'Настройте собственные юрлица в справочнике') + '</option>' + ownCompanies.map(function(oc) {
+    return '<option value="' + Number(oc.id) + '"' + (Number(oc.id) === selectedOwnCompanyId ? ' selected' : '') + '>' + escHtml(oc.name_short || oc.name_full || '') + '</option>';
   }).join('');
 
   modalEl.innerHTML = `
@@ -2806,19 +2815,17 @@ function openContractForm(id) {
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px">
         <div>
           <label style="font-size:.78rem; font-weight:700">Заказчик (Сторона 1) *</label>
-          <div style="position:relative">
-            <input type="text" id="cf_customer_name" required list="cf_customer_datalist" value="${escHtml(c ? c.customer_name : '')}" placeholder="Выберите из списка или введите название" style="width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:6px; font-size:.85rem">
-            <datalist id="cf_customer_datalist">
-              ${custDatalistHtml}
-            </datalist>
+          <div style="display:flex; gap:8px; align-items:center">
+            <select class="select" id="cf_customer_id" required aria-label="Организация-заказчик договора" style="flex:1">
+              ${custOptionsHtml}
+            </select>
+            <button type="button" class="btn btn-sm btn-ghost" id="btnOpenNewCustomerOrgModal" title="Создать организацию-заказчика в справочнике" style="white-space:nowrap; border:1px dashed var(--border)">+ Создать организацию</button>
           </div>
         </div>
         <div>
           <label style="font-size:.78rem; font-weight:700">Наша компания / Филиал (Сторона 2)</label>
-          <select id="cf_own_company_id" style="width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:6px; font-size:.85rem; font-weight:600">
-            <option value="1" ${(c && (c.own_company_id === 1 || (c.our_entity_name && c.our_entity_name.includes('Кабельн')))) || (!c) ? 'selected' : ''}>ООО «Кабельные Системы»</option>
-            <option value="2" ${(c && (c.own_company_id === 2 || (c.our_entity_name && c.our_entity_name.includes('К10')))) ? 'selected' : ''}>ООО «К10»</option>
-            <option value="3" ${(c && (c.own_company_id === 3 || (c.our_entity_name && c.our_entity_name.includes('Ультима')))) ? 'selected' : ''}>ООО «Ультима»</option>
+          <select class="select" id="cf_own_company_id" aria-label="Собственное юрлицо договора">
+            ${ownCompanyOptions}
           </select>
         </div>
       </div>
@@ -2943,6 +2950,15 @@ function openContractForm(id) {
 
   modalEl.style.display = 'block';
   modalBackdrop.style.display = 'flex';
+
+  var btnOpenOrg = modalEl.querySelector('#btnOpenNewCustomerOrgModal');
+  if (btnOpenOrg) {
+    btnOpenOrg.addEventListener('click', function() {
+      if (typeof window.openNewCustomerOrgModal === 'function') {
+        window.openNewCustomerOrgModal();
+      }
+    });
+  }
 }
 
 function handleContractFormFilesSelect(input) {
@@ -2999,6 +3015,19 @@ function handleContractFormSubmit(e, id) {
   var selMgr = document.getElementById('cf_manager_id');
   var mgrId = (selMgr && selMgr.value) ? parseInt(selMgr.value, 10) : null;
   var mgrName = (mgrId && selMgr && selMgr.selectedIndex >= 0) ? selMgr.options[selMgr.selectedIndex].getAttribute('data-name') : null;
+  var ownCompanySelect = document.getElementById('cf_own_company_id');
+  var selectedOwnCompany = ownCompanySelect && ownCompanySelect.value
+    ? (S.ownCompanies || []).find(function(oc){ return String(oc.id) === String(ownCompanySelect.value); })
+    : null;
+
+  var custSelect = document.getElementById('cf_customer_id');
+  var custId = custSelect && custSelect.value ? parseInt(custSelect.value, 10) : null;
+  if (!custId) {
+    showToast('Необходимо выбрать организацию-заказчика из справочника', 'error');
+    return;
+  }
+  var selectedCust = (S.contractors || []).find(function(k) { return Number(k.id) === Number(custId); });
+  var custName = selectedCust ? (selectedCust.name_short || selectedCust.name_full) : '';
 
   var payload = {
     internal_number: document.getElementById('cf_internal_number').value.trim(),
@@ -3006,9 +3035,11 @@ function handleContractFormSubmit(e, id) {
     contract_date: document.getElementById('cf_contract_date').value || null,
     contract_type_summary: document.getElementById('cf_type').value,
     status: document.getElementById('cf_status') ? document.getElementById('cf_status').value : 'играется',
-    customer_name: document.getElementById('cf_customer_name').value.trim(),
-    own_company_id: document.getElementById('cf_own_company_id') ? parseInt(document.getElementById('cf_own_company_id').value, 10) : 1,
-    our_entity_name: (document.getElementById('cf_own_company_id') && document.getElementById('cf_own_company_id').options[document.getElementById('cf_own_company_id').selectedIndex]) ? document.getElementById('cf_own_company_id').options[document.getElementById('cf_own_company_id').selectedIndex].text.trim() : 'ООО «Кабельные Системы»',
+    customer_id: custId,
+    contractor_id: custId,
+    customer_name: custName,
+    own_company_id: selectedOwnCompany ? Number(selectedOwnCompany.id) : null,
+    our_entity_name: selectedOwnCompany ? selectedOwnCompany.name_short : null,
     purchase_id: document.getElementById('cf_purchase_id') ? document.getElementById('cf_purchase_id').value.trim() : '',
     contacts_raw: document.getElementById('cf_contacts_raw') ? document.getElementById('cf_contacts_raw').value.trim() : '',
     manager_id: mgrId,
@@ -3078,6 +3109,171 @@ function handleContractFormSubmit(e, id) {
     showToast('Ошибка: ' + err.message, 'error');
   });
 }
+
+window.openNewCustomerOrgModal = function() {
+  var old = document.getElementById('new_customer_org_modal');
+  if (old) old.remove();
+
+  var modal = document.createElement('div');
+  modal.id = 'new_customer_org_modal';
+  modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:99999;padding:16px';
+  modal.innerHTML = `
+    <div style="background:#fff;border-radius:10px;width:100%;max-width:720px;max-height:90vh;overflow-y:auto;box-shadow:0 12px 36px rgba(0,0,0,0.25);display:flex;flex-direction:column">
+      <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
+        <h3 style="margin:0;font-size:1.1rem;color:var(--text)">🏛️ Новая организация-заказчик</h3>
+        <button type="button" class="btn btn-sm btn-ghost" id="nco_btn_close" style="font-size:1.2rem;line-height:1">✕</button>
+      </div>
+      <div style="padding:20px;display:flex;flex-direction:column;gap:12px;font-size:.85rem">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div>
+            <label style="font-weight:700;font-size:.78rem">Краткое наименование *</label>
+            <input type="text" id="nco_name_short" required placeholder="ПАО Ростелеком, ООО Заказчик" style="width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;margin-top:3px">
+          </div>
+          <div>
+            <label style="font-weight:700;font-size:.78rem">Полное наименование</label>
+            <input type="text" id="nco_name_full" placeholder="Публичное акционерное общество «...»" style="width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;margin-top:3px">
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+          <div>
+            <label style="font-weight:700;font-size:.78rem">ИНН *</label>
+            <input type="text" id="nco_inn" required placeholder="10 или 12 цифр" style="width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;margin-top:3px">
+          </div>
+          <div>
+            <label style="font-weight:700;font-size:.78rem">КПП</label>
+            <input type="text" id="nco_kpp" placeholder="9 цифр" style="width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;margin-top:3px">
+          </div>
+          <div>
+            <label style="font-weight:700;font-size:.78rem">ОГРН</label>
+            <input type="text" id="nco_ogrn" placeholder="13 или 15 цифр" style="width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;margin-top:3px">
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div>
+            <label style="font-weight:700;font-size:.78rem">Руководитель (ФИО)</label>
+            <input type="text" id="nco_director" placeholder="Иванов И.И." style="width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;margin-top:3px">
+          </div>
+          <div>
+            <label style="font-weight:700;font-size:.78rem">Действует на основании</label>
+            <input type="text" id="nco_acting_basis" value="Устава" placeholder="Устава, Доверенности №..." style="width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;margin-top:3px">
+          </div>
+        </div>
+        <div>
+          <label style="font-weight:700;font-size:.78rem">Юридический адрес</label>
+          <input type="text" id="nco_address_legal" placeholder="Индекс, город, улица, дом, офис" style="width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;margin-top:3px">
+        </div>
+        <div>
+          <label style="font-weight:700;font-size:.78rem">Фактический / почтовый адрес</label>
+          <input type="text" id="nco_address_actual" placeholder="Адрес для корреспонденции" style="width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;margin-top:3px">
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div>
+            <label style="font-weight:700;font-size:.78rem">Телефон</label>
+            <input type="text" id="nco_phone" placeholder="+7 (999) 000-00-00" style="width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;margin-top:3px">
+          </div>
+          <div>
+            <label style="font-weight:700;font-size:.78rem">Email</label>
+            <input type="email" id="nco_email" placeholder="mail@org.ru" style="width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;margin-top:3px">
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div>
+            <label style="font-weight:700;font-size:.78rem">Расчетный счет (р/с)</label>
+            <input type="text" id="nco_rs" placeholder="40702810..." style="width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;margin-top:3px">
+          </div>
+          <div>
+            <label style="font-weight:700;font-size:.78rem">БИК банка</label>
+            <input type="text" id="nco_bik" placeholder="044525..." style="width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;margin-top:3px">
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div>
+            <label style="font-weight:700;font-size:.78rem">Банк</label>
+            <input type="text" id="nco_bank" placeholder="ПАО Сбербанк, АО Альфа-Банк..." style="width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;margin-top:3px">
+          </div>
+          <div>
+            <label style="font-weight:700;font-size:.78rem">Корр. счет (к/с)</label>
+            <input type="text" id="nco_ks" placeholder="30101810..." style="width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:6px;margin-top:3px">
+          </div>
+        </div>
+      </div>
+      <div style="padding:14px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:10px;background:#f8fafc">
+        <button type="button" class="btn btn-sm btn-ghost" id="nco_btn_cancel">Отмена</button>
+        <button type="button" class="btn btn-sm btn-primary" id="nco_btn_save" style="font-weight:700">💾 Сохранить и выбрать</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+  var btnClose = modal.querySelector('#nco_btn_close');
+  if (btnClose) btnClose.addEventListener('click', function() { modal.remove(); });
+
+  var btnCancel = modal.querySelector('#nco_btn_cancel');
+  if (btnCancel) btnCancel.addEventListener('click', function() { modal.remove(); });
+
+  var btnSave = modal.querySelector('#nco_btn_save');
+  if (btnSave) btnSave.addEventListener('click', function() { window.saveNewCustomerOrgModal(); });
+
+  modal.addEventListener('click', function(e) { if (e.target === modal) modal.remove(); });
+
+  var firstInp = document.getElementById('nco_name_short');
+  if (firstInp) firstInp.focus();
+};
+
+window.saveNewCustomerOrgModal = function() {
+  var nameShort = (document.getElementById('nco_name_short')?.value || '').trim();
+  var inn = (document.getElementById('nco_inn')?.value || '').trim();
+  if (!nameShort || !inn) {
+    return alert('Краткое наименование и ИНН обязательны для заполнения!');
+  }
+
+  var data = {
+    name_short: nameShort,
+    name_full: (document.getElementById('nco_name_full')?.value || '').trim() || null,
+    inn: inn,
+    kpp: (document.getElementById('nco_kpp')?.value || '').trim() || null,
+    ogrn: (document.getElementById('nco_ogrn')?.value || '').trim() || null,
+    director: (document.getElementById('nco_director')?.value || '').trim() || null,
+    acting_basis: (document.getElementById('nco_acting_basis')?.value || '').trim() || 'Устава',
+    address_legal: (document.getElementById('nco_address_legal')?.value || '').trim() || null,
+    address_actual: (document.getElementById('nco_address_actual')?.value || '').trim() || null,
+    phone: (document.getElementById('nco_phone')?.value || '').trim() || null,
+    email: (document.getElementById('nco_email')?.value || '').trim() || null,
+    rs: (document.getElementById('nco_rs')?.value || '').trim() || null,
+    bik: (document.getElementById('nco_bik')?.value || '').trim() || null,
+    bank: (document.getElementById('nco_bank')?.value || '').trim() || null,
+    ks: (document.getElementById('nco_ks')?.value || '').trim() || null,
+    type: 'customer',
+    is_own: false
+  };
+
+  api('/contractors', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  }).then(function(newOrg) {
+    if (newOrg && newOrg.error) return alert('Ошибка создания организации: ' + newOrg.error);
+    if (!Array.isArray(S.contractors)) S.contractors = [];
+    S.contractors.push(newOrg);
+
+    var custSelect = document.getElementById('cf_customer_id');
+    if (custSelect) {
+      var opt = document.createElement('option');
+      opt.value = newOrg.id;
+      opt.textContent = (newOrg.name_short || newOrg.name_full) + (newOrg.inn ? ' (ИНН ' + newOrg.inn + ')' : '');
+      opt.selected = true;
+      custSelect.appendChild(opt);
+      custSelect.value = newOrg.id;
+    }
+    var m = document.getElementById('new_customer_org_modal');
+    if (m) m.remove();
+    if (typeof showToast === 'function') {
+      showToast('Организация «' + newOrg.name_short + '» создана и выбрана!', 'success');
+    }
+  }).catch(function(err) {
+    alert('Ошибка создания организации: ' + (err.message || err));
+  });
+};
 
 async function deleteContract(id) {
   if (!await confirmAction('Вы уверены, что хотите удалить этот договор?')) return;
@@ -4179,6 +4375,11 @@ function toggleContractChecklistItem(contractId, key, isChecked) {
   toggleContractDocRequired(contractId, key, isChecked);
 }
 
+function closeChecklistAttachmentModal() {
+  var backdrop = document.getElementById('contract_checklist_attach_modal_backdrop');
+  if (backdrop) backdrop.style.display = 'none';
+}
+
 function openChecklistAttachmentModal(contractId, key) {
   var c = window._activeContract && window._activeContract.id === contractId ? window._activeContract : null;
   var cl = {};
@@ -4198,7 +4399,7 @@ function openChecklistAttachmentModal(contractId, key) {
     backdrop = document.createElement('div');
     backdrop.id = 'contract_checklist_attach_modal_backdrop';
     backdrop.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.55);z-index:10005;display:flex;align-items:center;justify-content:center;padding:16px';
-    backdrop.onclick = function(e) { if (e.target === backdrop) backdrop.style.display = 'none'; };
+    backdrop.onclick = function(e) { if (e.target === backdrop) closeChecklistAttachmentModal(); };
     document.body.appendChild(backdrop);
   }
 
@@ -4207,7 +4408,7 @@ function openChecklistAttachmentModal(contractId, key) {
     <div class="card p" style="max-width:500px; width:100%; border-radius:12px; background:#fff; box-shadow:0 20px 40px rgba(0,0,0,0.25)">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px">
         <div style="font-weight:700; font-size:1.05rem">📎 Прикрепление документа</div>
-        <button class="btn btn-xs btn-ghost" onclick="document.getElementById('contract_checklist_attach_modal_backdrop').style.display='none'" style="font-size:1.2rem; line-height:1">&times;</button>
+        <button class="btn btn-xs btn-ghost" onclick="closeChecklistAttachmentModal()" style="font-size:1.2rem; line-height:1">&times;</button>
       </div>
       <div style="font-size:.85rem; color:var(--text); font-weight:600; margin-bottom:14px; background:#f8fafc; padding:8px 12px; border-radius:6px; border:1px solid #e2e8f0">
         ${escHtml(itemDef.label)}
@@ -4220,7 +4421,7 @@ function openChecklistAttachmentModal(contractId, key) {
             <div style="font-size:.82rem; font-weight:700; color:#1e40af">⚡ Сформировать в редакторе Stockeasy</div>
             <div style="font-size:.72rem; color:#3b82f6; margin-top:2px">Автозаполнение реквизитов, объемов и материалов из договора и заявки</div>
           </div>
-          <button type="button" class="btn btn-sm btn-primary" onclick="document.getElementById('contract_checklist_attach_modal_backdrop').style.display='none'; openClosingDocEditor(${contractId}, '${key}', '${escHtml(itemDef.label)}')" style="font-weight:700">
+          <button type="button" class="btn btn-sm btn-primary" onclick="closeChecklistAttachmentModal(); openClosingDocEditor(${contractId}, '${key}', '${escHtml(itemDef.label)}')" style="font-weight:700">
             Открыть в редакторе
           </button>
         </div>
@@ -4241,7 +4442,7 @@ function openChecklistAttachmentModal(contractId, key) {
       </div>
 
       <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px">
-        <button class="btn btn-sm btn-ghost" onclick="document.getElementById('contract_checklist_attach_modal_backdrop').style.display='none'">Отмена</button>
+        <button class="btn btn-sm btn-ghost" onclick="closeChecklistAttachmentModal()">Отмена</button>
         <button class="btn btn-sm" onclick="saveChecklistAttachmentLink(${contractId}, '${key}')">Сохранить ссылку</button>
       </div>
     </div>
@@ -5493,7 +5694,13 @@ function submitCreateTaskForContract(contractId) {
   var agId = (agIdEl && agIdEl.value) ? parseInt(agIdEl.value, 10) : null;
 
   var c = (window._activeContract && window._activeContract.id === contractId) ? window._activeContract : {};
-  var ownCoId = c.own_company_id || (c.our_entity_name && c.our_entity_name.includes('К10') ? 2 : (c.our_entity_name && c.our_entity_name.includes('Кабельн') ? 1 : 3));
+  var ownCoId = c.own_company_id || null;
+  if (!ownCoId && c.our_entity_name) {
+    var ownCompany = (S.ownCompanies || []).find(function(oc) {
+      return oc.name_short === c.our_entity_name || oc.name_full === c.our_entity_name;
+    });
+    ownCoId = ownCompany ? ownCompany.id : null;
+  }
 
   var data = {
     id:                   idEl.value.trim(),

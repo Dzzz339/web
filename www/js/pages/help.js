@@ -13,7 +13,92 @@ function setHelpTab(tabId) {
   });
 }
 
+function renderWorkerHelpPage() {
+  return '<div id="workerHelpPage" style="max-width:1000px;margin:0 auto">' +
+    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:8px">' +
+      '<div>' +
+        '<h1 style="margin:0;font-size:1.35rem">📖 Помощь монтажнику</h1>' +
+        '<div style="font-size:.82rem;color:var(--text-3);margin-top:2px">Пошаговый справочник работы в программе, монтажа, приёмки ТМЦ и фотоотчёта</div>' +
+      '</div>' +
+    '</div>' +
+
+    '<div class="card p mb" style="border-left:4px solid var(--orange);background:linear-gradient(to right, #fff7ed, #ffffff)">' +
+      '<div style="font-size:1.05rem;font-weight:700;color:var(--orange-dark);margin-bottom:.35rem">Порядок работы с заявкой от выезда до сдачи</div>' +
+      '<div style="font-size:.84rem;color:var(--text-2);line-height:1.5">' +
+        'Используйте этот справочник как памятку на объекте: здесь собраны правила работы в Stockeasy, требования к кабельному журналу, приёмке ТМЦ и чек-лист фотоотчёта.' +
+      '</div>' +
+    '</div>' +
+
+    '<div style="display:flex;flex-direction:column;gap:1rem">' +
+
+      '<div class="card p" style="border-top:3px solid #2563eb">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem;flex-wrap:wrap;gap:6px">' +
+          '<div style="font-weight:700;font-size:1rem;color:#1e40af">1. Работа с программой Stockeasy (пошагово)</div>' +
+          '<span class="badge b-blue">Шаг за шагом</span>' +
+        '</div>' +
+        '<ol style="font-size:.84rem;padding-left:1.3rem;margin:0;color:var(--text);line-height:1.6">' +
+          '<li><b>Заявки → «Информация»:</b> проверьте адрес объекта, контакты ответственного, дату выезда и откройте папку ТЗ (входящие материалы и схемы Заказчика).</li>' +
+          '<li><b>«Исполнение / СМР»:</b> проверьте смету СМР и перечень материалов/оборудования, примите отгрузку ТМЦ (если есть), заполните Кабельный журнал (КЖ) и прикрепите фото по чек-листу ФО.</li>' +
+          '<li><b>«Закрытие и учет ТМЦ»:</b> подайте отчёт по использованию ТМЦ, укажите фактический расход, серийные номера и место установки смонтированного оборудования.</li>' +
+          '<li><b>Сдача СМР:</b> выполните все 5 пунктов чек-листа готовности и нажмите <b>«📤 Заявить на приёмку»</b>.</li>' +
+          '<li><b>«Документы»:</b> сформируйте и скачайте «Акт вып. работ», «Счёт», «Отчет монтажника (ТМЦ)», при необходимости нарисуйте схему СКС.</li>' +
+        '</ol>' +
+      '</div>' +
+
+      '<div class="card p" style="border-top:3px solid #0f766e">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem;flex-wrap:wrap;gap:6px">' +
+          '<div style="font-weight:700;font-size:1rem;color:#0f766e">2. Инструкция по монтажу, маркировке и КЖ</div>' +
+          '<span class="badge b-green">Монтаж и КЖ</span>' +
+        '</div>' +
+        '<ul style="font-size:.84rem;padding-left:1.3rem;margin:0 0 .65rem 0;color:var(--text);line-height:1.55">' +
+          '<li><b>Маркировка:</b> маркируйте оба конца каждого кабеля (в шкафу/патч-панели и на розетке РМ) в едином формате по ТЗ.</li>' +
+          '<li><b>Кабельный журнал (КЖ):</b> основной рабочий инструмент монтажника. Вы можете редактировать строки прямо в таблице, отмечать смонтированные линии галочкой <b>«Монт.✓»</b> и фиксировать статус проверки портов.</li>' +
+          '<li><b>Работа через Excel:</b> нажмите <b>«📤 Выгрузить КЖ (Excel)»</b>, заполните длины кабелей, маркировку и статусы проверки на компьютере/планшете и загрузите файл обратно через <b>«📥 Загрузить КЖ из Excel»</b>.</li>' +
+        '</ul>' +
+        '<div style="background:#f0fdf4;border:1px solid #bbf7d0;padding:8px 12px;border-radius:6px;font-size:.78rem;color:#166534">' +
+          '📎 <b>Типовые инструкции и файлы по объектам:</b> актуальные схемы, ТЗ и регламенты по конкретной заявке прикладываются в папке ТЗ внутри карточки (вкладка «Исполнение / СМР»).' +
+        '</div>' +
+      '</div>' +
+
+      '<div class="card p" style="border-top:3px solid #d97706">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem;flex-wrap:wrap;gap:6px">' +
+          '<div style="font-weight:700;font-size:1rem;color:#b45309">3. Приёмка материалов и отчёт по использованию ТМЦ</div>' +
+          '<span class="badge b-orange">ТМЦ и оборудование</span>' +
+        '</div>' +
+        '<ul style="font-size:.84rem;padding-left:1.3rem;margin:0;color:var(--text);line-height:1.55">' +
+          '<li><b>Отгрузки:</b> при получении материалов проверьте состав и количество во вкладке «Исполнение / СМР» (блок «Отгрузки материалов») и нажмите <b>«✍️ Принять»</b> (при нехватке укажите расхождение).</li>' +
+          '<li><b>Подотчёт и факт расхода:</b> перейдите на вкладку <b>«Закрытие и учет ТМЦ»</b>, внесите фактический расход по каждой позиции и нажмите «Сохранить факт».</li>' +
+          '<li><b>Оборудование:</b> для позиций со знаком «Оборудование» обязательно заполните заводской/серийный номер (S/N) и место установки — они попадут в «Акт смонтированного оборудования».</li>' +
+          '<li><b>Докупил сам:</b> если вы приобрели расходники самостоятельно на месте, добавьте их кнопкой <b>«+ Докупил сам (ТМЦ)»</b> с ценой и количеством по чеку.</li>' +
+        '</ul>' +
+      '</div>' +
+
+      '<div class="card p" style="border-top:3px solid #7c3aed">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem;flex-wrap:wrap;gap:6px">' +
+          '<div style="font-weight:700;font-size:1rem;color:#6d28d9">4. Чек-лист фотоотчёта (ФО) на объекте</div>' +
+          '<span class="badge" style="background:#f5f3ff;color:#6d28d9;border:1px solid #ddd6fe">5 обязательных ракурсов</span>' +
+        '</div>' +
+        '<div style="font-size:.82rem;color:var(--text-2);margin-bottom:.6rem">' +
+          'В пункте 4 чек-листа готовности СМР загрузите фото с телефона или компьютера по каждому пункту (доступна кнопка съёмки сразу на камеру):' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:8px;font-size:.8rem">' +
+          '<div style="background:#faf5ff;border:1px solid #e9d5ff;border-radius:6px;padding:8px 10px"><b>1. ДО монтажа</b><br><span class="t3">Общий вид помещения / зоны работ до начала монтажа</span></div>' +
+          '<div style="background:#faf5ff;border:1px solid #e9d5ff;border-radius:6px;padding:8px 10px"><b>2. Шкаф и патч-панель</b><br><span class="t3">Телекоммуникационный шкаф, общий вид и расшивка портов</span></div>' +
+          '<div style="background:#faf5ff;border:1px solid #e9d5ff;border-radius:6px;padding:8px 10px"><b>3. Трассы и кабель-канал</b><br><span class="t3">Проложенные трассы, лотки, укладка кабеля</span></div>' +
+          '<div style="background:#faf5ff;border:1px solid #e9d5ff;border-radius:6px;padding:8px 10px"><b>4. Розетки и маркировка</b><br><span class="t3">Установленные розетки и читаемая маркировка портов крупным планом</span></div>' +
+          '<div style="background:#faf5ff;border:1px solid #e9d5ff;border-radius:6px;padding:8px 10px"><b>5. ПОСЛЕ монтажа</b><br><span class="t3">Итоговый вид рабочего места и чистота после завершения работ</span></div>' +
+        '</div>' +
+      '</div>' +
+
+    '</div>' +
+  '</div>';
+}
+
 function pageHelp() {
+  var isWorker = typeof S !== 'undefined' && S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
+  if (isWorker) {
+    return renderWorkerHelpPage();
+  }
   var curTab = S.helpTab || 'quickstart';
 
   var tabsNav = '<div class="card-tabs-nav swipe-carousel-row" style="margin-bottom:1.25rem">' +
@@ -450,7 +535,23 @@ var STAGE_HELP_DATA = {
 };
 
 function showStageHelpModal(stageNum) {
-  var s = STAGE_HELP_DATA[stageNum] || STAGE_HELP_DATA[0];
+  var isWorker = typeof S !== 'undefined' && S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
+  var s = isWorker
+    ? {
+        title: 'Памятка монтажника по объекту',
+        role: 'Монтажник / Бригада',
+        goal: 'Выполнить СМР по ТЗ, заполнить Кабельный журнал (КЖ), приложить фотоотчёт, отчитаться по ТМЦ и заявить объект на приёмку.',
+        tasks: [
+          'Проверьте материалы и примите отгрузки во вкладке «Исполнение / СМР».',
+          'Заполните Кабельный журнал (КЖ) и отметьте смонтированные порты («Монт.✓»).',
+          'Укажите фактическую дату завершения СМР и загрузите/снимите фото по чек-листу ФО.',
+          'На вкладке «Закрытие и учет ТМЦ» подайте отчёт по использованию ТМЦ и серийные номера оборудования.',
+          'Нажмите «📤 Заявить на приёмку».'
+        ],
+        rule: 'Для сдачи объекта на проверку куратору должны быть заполнены 5 пунктов чек-листа готовности.',
+        pitfall: 'Не забудьте указать серийный номер (S/N) и место установки для смонтированного оборудования.'
+      }
+    : (STAGE_HELP_DATA[stageNum] || STAGE_HELP_DATA[0]);
   var existing = document.getElementById('stageHelpModalOverlay');
   if (existing) existing.remove();
 
@@ -473,7 +574,7 @@ function showStageHelpModal(stageNum) {
       '</div>' +
       
       '<div style="background:#f8fafc;padding:10px 12px;border-radius:8px;font-size:.84rem;color:var(--text);margin-bottom:.75rem;line-height:1.4">' +
-        '<b>🎯 Цель этапа:</b> ' + escHtml(s.goal) +
+        '<b>🎯 Цель:</b> ' + escHtml(s.goal) +
       '</div>' +
 
       '<div style="font-size:.82rem;font-weight:700;color:var(--text-2);margin-bottom:4px">Что необходимо сделать:</div>' +
@@ -482,16 +583,16 @@ function showStageHelpModal(stageNum) {
       '</ul>' +
 
       '<div style="background:#eff6ff;border-left:3px solid var(--blue);padding:8px 12px;border-radius:4px;font-size:.8rem;color:#1e40af;margin-bottom:.75rem">' +
-        '🛡️ <b>Условие для перехода к следующему шагу:</b><br>' + escHtml(s.rule) +
+        '🛡️ <b>Условие:</b><br>' + escHtml(s.rule) +
       '</div>' +
 
       '<div style="background:#fffbeb;border-left:3px solid #f59e0b;padding:8px 12px;border-radius:4px;font-size:.78rem;color:#92400e;margin-bottom:1.25rem">' +
-        '⚠️ <b>Частая ошибка / блокер:</b> ' + escHtml(s.pitfall) +
+        '⚠️ <b>Важно:</b> ' + escHtml(s.pitfall) +
       '</div>' +
 
       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
-        '<button type="button" class="btn btn-sm btn-ghost" onclick="closeStageHelpModal();go(\'help\');setHelpTab(\'stages\');">' +
-          '📖 Открыть полный регламент' +
+        '<button type="button" class="btn btn-sm btn-ghost" id="btnStageHelpOpenGuide">' +
+          (isWorker ? '📖 Открыть помощь монтажнику' : '📖 Открыть полный регламент') +
         '</button>' +
         '<button type="button" class="btn btn-sm btn-primary" onclick="closeStageHelpModal()">' +
           'Понятно' +
@@ -500,6 +601,14 @@ function showStageHelpModal(stageNum) {
     '</div>';
 
   document.body.appendChild(overlay);
+  var openGuideBtn = overlay.querySelector('#btnStageHelpOpenGuide');
+  if (openGuideBtn) {
+    openGuideBtn.addEventListener('click', function() {
+      closeStageHelpModal();
+      go('help');
+      if (!isWorker) setHelpTab('stages');
+    });
+  }
 }
 
 function closeStageHelpModal() {
