@@ -1,4 +1,5 @@
 import { pool } from '../config/db.js';
+import { sendPushToUser } from './fcmPush.js';
 
 export async function createNotification(userId, title, body, link) {
   try {
@@ -6,6 +7,9 @@ export async function createNotification(userId, title, body, link) {
       'INSERT INTO notifications (user_id, title, body, link) VALUES ($1, $2, $3, $4)',
       [userId, title, body || '', link || null]
     );
+    sendPushToUser(userId, { title, body: body || '', link: link || '' }).catch(err => {
+      console.warn('[FCM Push] skip/error:', err.message);
+    });
   } catch(e) { console.error('Notification creation error:', e.message); }
 }
 

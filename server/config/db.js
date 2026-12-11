@@ -735,6 +735,18 @@ export async function initDB() {
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, is_read)`);
 
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS user_push_tokens (
+      id          SERIAL PRIMARY KEY,
+      user_id     INTEGER REFERENCES users(id) ON DELETE CASCADE,
+      token       TEXT NOT NULL UNIQUE,
+      platform    TEXT DEFAULT 'android',
+      app_version TEXT,
+      updated_at  TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_user_push_tokens_user_id ON user_push_tokens(user_id)`);
+
+  await pool.query(`
     CREATE TABLE IF NOT EXISTS task_attachments (
       id            SERIAL PRIMARY KEY,
       task_id       TEXT REFERENCES tasks(id) ON DELETE CASCADE,
