@@ -13,6 +13,9 @@ function init() {
   }
 
   loadNotifications();
+  if (window.StockeasyPush && window.StockeasyPush.init) {
+    window.StockeasyPush.init();
+  }
   if (!window.notifInterval) {
     window.notifInterval = setInterval(loadNotifications, 30000);
   }
@@ -740,6 +743,9 @@ function loadNotifications() {
   api('/notifications').then(function(list) {
     if (!Array.isArray(list)) return;
     S.notifications = list;
+    if (window.StockeasyPush && window.StockeasyPush.processServerNotifications) {
+      window.StockeasyPush.processServerNotifications(list);
+    }
     
     var unreadCount = list.filter(n => !n.is_read).length;
     var badge = document.getElementById('notif-badge');

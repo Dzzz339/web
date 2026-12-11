@@ -157,6 +157,13 @@ function pageProfile() {
           <span class="mob-profile-app-name">Stockeasy Mobile</span>
           <span class="mob-profile-app-ver" id="mob-profile-app-ver">${escHtml(appVerLabel)}</span>
         </div>
+        <div class="mob-profile-notif-card">
+          <label class="mob-profile-notif-toggle">
+            <input type="checkbox" id="mob_push_enabled_toggle" ${(!window.StockeasyPush || window.StockeasyPush.isEnabled()) ? 'checked' : ''} onchange="window.StockeasyPush && window.StockeasyPush.setEnabled(this.checked)">
+            <span>Уведомления (заявки, чат, отгрузки)</span>
+          </label>
+          <button type="button" class="btn btn-xs btn-ghost mob-profile-notif-test-btn" onclick="window.StockeasyPush && window.StockeasyPush.sendTestNotification()">Тест</button>
+        </div>
         <div class="mob-profile-logout-actions">
           <button type="button" class="btn btn-sm btn-ghost mob-profile-check-upd-btn" onclick="if(window.checkForAppUpdate) window.checkForAppUpdate(false)">Проверить обновления</button>
           <button type="button" class="btn mob-profile-logout-btn" onclick="doLogout()">Выйти из аккаунта</button>

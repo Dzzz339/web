@@ -34,22 +34,52 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
+      - name: Decode Optional Release Keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
+            echo "ANDROID_KEYSTORE_PATH=release.keystore" >> "$GITHUB_ENV"
+            echo "Release keystore decoded."
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret found, falling back to debug keystore."
+          fi
+
+      - name: Decode Optional Firebase Config
+        env:
+          ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$ANDROID_GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$ANDROID_GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "google-services.json written for FCM."
+          else
+            echo "No ANDROID_GOOGLE_SERVICES_JSON secret found; local notifications work without FCM."
+          fi
+
       - name: Sync Capacitor
         run: npx cap sync android
 
       - name: Make Gradlew Executable
         run: chmod +x android/gradlew
 
-      - name: Build Debug APK
+      - name: Build Release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
-          ./gradlew assembleDebug -PappVersionCode=${{ github.run_number }} -PappVersionName="1.0.${{ github.run_number }}" --stacktrace
+          ./gradlew assembleRelease -PappVersionCode=${{ github.run_number }} -PappVersionName="1.4.${{ github.run_number }}" --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/app-debug.apk
 
-      - name: Upload Debug APK Artifact
+      - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: stockeasy-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: stockeasy-release-apk
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/apk/release/app-debug.apk
           retention-days: 14
 
       - name: Create or Update Latest Release
@@ -59,7 +89,8 @@ jobs:
           tag_name: latest
           name: "Stockeasy Latest Mobile Build"
           body: "Автоматическая стабильная сборка мобильного приложения (ветка phone-master)."
-          files: android/app/build/outputs/apk/debug/app-debug.apk
+          files: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/apk/release/app-debug.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-

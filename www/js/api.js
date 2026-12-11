@@ -3,6 +3,33 @@
 var pendingAuthQueue = [];
 var isReauthActive = false;
 
+function getApiCacheKey(url) {
+  var clean = String(url || '').replace(/^\/+/, '').split('?')[0];
+  try {
+    return decodeURIComponent(clean);
+  } catch (e) {
+    return clean;
+  }
+}
+
+function shouldCacheApiKey(cleanKey) {
+  var staticKeys = [
+    'tasks', 'stats', 'chains', 'import-info', 'marches', 'users',
+    'contractors', 'contracts', 'subcontract-contracts',
+    'subcontract-pricelists', 'notifications', 'chats'
+  ];
+  if (staticKeys.indexOf(cleanKey) !== -1) return true;
+  if (/^tasks\/[^\/]+(\/(ports|materials|items|attachments|shipments))?$/.test(cleanKey)) return true;
+  if (/^chats\/[^\/]+\/messages$/.test(cleanKey)) return true;
+  if (/^chats\/task\/[^\/]+$/.test(cleanKey)) return true;
+  return false;
+}
+
+if (typeof window !== 'undefined') {
+  window.getApiCacheKey = getApiCacheKey;
+  window.shouldCacheApiKey = shouldCacheApiKey;
+}
+
 function showReauthModal() {
   if (isReauthActive) return;
   isReauthActive = true;
@@ -203,7 +230,7 @@ function api(url, opts) {
 
   // Если оффлайн и GET-запрос: читаем из IndexedDB кэша
   if (!S.isOnline && method === 'GET') {
-    var cacheKey = url.replace(/^\//, '').split('?')[0];
+    var cacheKey = getApiCacheKey(url);
     return idbGet(cacheKey).then(function(cached) {
       if (cached !== null && cached !== undefined) {
         return cached;
@@ -284,8 +311,8 @@ function api(url, opts) {
         throw httpError;
       }
       if (method === 'GET') {
-        var cleanKey = url.replace(/^\//, '').split('?')[0];
-        if (['tasks', 'stats', 'chains', 'import-info', 'marches', 'users', 'contractors', 'contracts', 'subcontract-contracts', 'subcontract-pricelists'].indexOf(cleanKey) !== -1) {
+        var cleanKey = getApiCacheKey(url);
+        if (shouldCacheApiKey(cleanKey)) {
           var toStore = cleanKey === 'contracts' && data && data.contracts ? data.contracts : data;
           idbSet(cleanKey, toStore);
         }
@@ -305,7 +332,7 @@ function api(url, opts) {
     if (method !== 'GET') {
       return handleOfflineMutation(url, method, opts);
     } else {
-      var cacheKey = url.replace(/^\//, '').split('?')[0];
+      var cacheKey = getApiCacheKey(url);
       return idbGet(cacheKey).then(function(cached) {
         if (cached !== null && cached !== undefined) {
           return cached;

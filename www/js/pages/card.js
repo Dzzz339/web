@@ -8069,8 +8069,7 @@ function loadCardMaterials(taskId) {
     }
   }).catch(function(){});
 
-  fetch('/api/tasks/' + encodeURIComponent(taskId) + '/materials', { headers: { 'Authorization': 'Bearer ' + S.token } })
-    .then(function(r){ return r.json(); })
+  api('/tasks/' + encodeURIComponent(taskId) + '/materials')
   .then(function(materials) {
     materials = Array.isArray(materials) ? materials : [];
 
@@ -8792,12 +8791,10 @@ window.deleteTaskMaterial = async function(taskId, itemId) {
 };
 
 window.updateMaterialSupplier = function(taskId, materialId, supplier) {
-  fetch('/api/tasks/' + encodeURIComponent(taskId) + '/materials/save-fact', {
+  api('/tasks/' + encodeURIComponent(taskId) + '/materials/save-fact', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + S.token },
     body: JSON.stringify({ items: [{ material_id: materialId, supplier: supplier }] })
   })
-  .then(function(r){ return r.json(); })
   .then(function(res) {
     if (res && res.success) {
       if (typeof showToast === 'function') showToast('Поставщик сохранен: ' + (supplier || 'не выбран'));
@@ -12105,17 +12102,20 @@ function sendTaskChatMessage(taskId, source) {
   renderTaskChatPendingAttachments('tab');
   renderTaskChatPendingAttachments('drawer');
 
-  if (S.socket && S.socket.connected) {
+  if (S.isOnline !== false && S.socket && S.socket.connected) {
     S.socket.emit('send-message', payload);
   } else {
     api('/chats/' + encodeURIComponent(S.taskChatRoom.id) + '/messages', {
       method: 'POST',
       body: JSON.stringify({ text: text, attachments: pendingAttachments })
     }).then(function(msg) {
-      if (msg && !S.taskChatMessages.some(function(m){ return m.id === msg.id; })) {
-        S.taskChatMessages.push(msg);
-        renderTaskChatMessages(id);
-        scrollTaskChatToBottom();
+      if (msg && !msg.offline && msg.id) {
+        S.taskChatMessages = S.taskChatMessages || [];
+        if (!S.taskChatMessages.some(function(m){ return m.id === msg.id; })) {
+          S.taskChatMessages.push(msg);
+          renderTaskChatMessages(id);
+          scrollTaskChatToBottom();
+        }
       }
     }).catch(function(e) {
       alert('Ошибка отправки: ' + e.message);

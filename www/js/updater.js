@@ -10,8 +10,8 @@
   var MIN_CHECK_GAP_MS = 60 * 1000;      // Не чаще раза в минуту на focus / visibilitychange
 
   // Текущая встроенная версия и детерминированный ключ релиза (совпадает с www/version.json)
-  var EMBEDDED_VERSION = '1.3.2';
-  var EMBEDDED_BUILD_ID = '1.3.2-modals-and-tabs';
+  var EMBEDDED_VERSION = '1.4.0';
+  var EMBEDDED_BUILD_ID = '1.4.0-mobile-prod';
   var EMBEDDED_RELEASE_KEY = EMBEDDED_VERSION + '@' + EMBEDDED_BUILD_ID;
   var RELEASE_STORAGE_KEY = 'app_installed_release';
   var COMMIT_STORAGE_KEY = 'app_installed_commit_sha';
@@ -123,7 +123,7 @@
 
     var isNative = typeof window.Capacitor !== 'undefined' && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
     if (isNative) {
-      var apkUrl = (latestUpdateData && latestUpdateData.apkUrl) || 'https://github.com/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/releases/download/latest/app-debug.apk';
+      var apkUrl = (latestUpdateData && latestUpdateData.apkUrl) || 'https://github.com/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/releases/download/latest/app-release.apk';
       window.open(apkUrl, '_system');
       setTimeout(function() {
         window.location.reload(true);
@@ -182,7 +182,7 @@
       version: ver.version || '',
       message: (ver.message || '').split('\n')[0],
       date: ver.updatedAt || new Date().toISOString(),
-      apkUrl: ver.apkUrl || ('https://github.com/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/releases/download/latest/app-debug.apk')
+      apkUrl: ver.apkUrl || ('https://github.com/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/releases/download/latest/app-release.apk')
     };
 
     renderUpdateTopbarButton(latestUpdateData);
@@ -214,7 +214,7 @@
         commitSha: remoteSha,
         message: (message || '').split('\n')[0],
         date: date || new Date().toISOString(),
-        apkUrl: 'https://github.com/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/releases/download/latest/app-debug.apk'
+        apkUrl: 'https://github.com/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/releases/download/latest/app-release.apk'
       };
 
       renderUpdateTopbarButton(latestUpdateData);

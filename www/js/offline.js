@@ -217,6 +217,7 @@ function updateNetworkStatusUI() {
 
 function applyOptimisticMutation(url, method, body) {
   if (!body) body = {};
+  if (typeof S !== 'undefined' && !Array.isArray(S.tasks)) S.tasks = [];
 
   // 1. Продвижение / откат шага ИД: /tasks/:id/advance, /tasks/:id/revert, /tasks/:id/step
   var advMatch = url.match(/^\/tasks\/([^\/]+)\/advance$/);
@@ -348,8 +349,128 @@ function applyOptimisticMutation(url, method, body) {
     var newC = Object.assign({}, body, { id: 'temp_' + Date.now() });
     if (!Array.isArray(S.contractors)) S.contractors = [];
     S.contractors.push(newC);
-    idbSet('contractors', S.contractors);
+    if (typeof idbSet === 'function') idbSet('contractors', S.contractors);
   }
+
+  var asyncUpdates = [];
+
+  // 7. Кабельный журнал: PUT /ports/:id
+  var portMatch = url.match(/^\/ports\/([^\/]+)$/);
+  if (portMatch && method === 'PUT' && typeof idbGet === 'function' && typeof idbSet === 'function') {
+    var portId = portMatch[1];
+    var cardKey = (typeof S !== 'undefined' && S.cardId) ? String(S.cardId) : null;
+    if (cardKey) {
+      var portsCacheKey = 'tasks/' + cardKey + '/ports';
+      asyncUpdates.push(
+        Promise.resolve(idbGet(portsCacheKey)).then(function(ports) {
+          if (!Array.isArray(ports)) return;
+          var changed = false;
+          var next = ports.map(function(p) {
+            if (String(p.id) !== String(portId)) return p;
+            changed = true;
+            var updated = Object.assign({}, p);
+            if ('notes' in body) updated.notes = body.notes;
+            if ('cableLength' in body) updated.cable_length = body.cableLength;
+            if ('cable_length' in body) updated.cable_length = body.cable_length;
+            if ('testResult' in body) updated.test_result = body.testResult;
+            if ('test_result' in body) updated.test_result = body.test_result;
+            if ('cabinet' in body) updated.cabinet = body.cabinet;
+            if ('unit' in body) updated.unit = body.unit;
+            if ('patch_panel' in body) updated.patch_panel = body.patch_panel;
+            if ('pp_port' in body) updated.pp_port = body.pp_port;
+            if ('marking' in body) updated.marking = body.marking;
+            if ('cable_type' in body) updated.cable_type = body.cable_type;
+            if ('floor' in body) updated.floor = body.floor;
+            if ('room' in body) updated.room = body.room;
+            if ('outlet' in body) updated.outlet = body.outlet;
+            return updated;
+          });
+          if (changed) return idbSet(portsCacheKey, next);
+        }).catch(function() {})
+      );
+    }
+  }
+
+  // 8. Факт ТМЦ: POST /tasks/:id/materials/save-fact
+  var matFactMatch = url.match(/^\/tasks\/([^\/]+)\/materials\/save-fact$/);
+  if (matFactMatch && method === 'POST' && Array.isArray(body.items) && typeof idbGet === 'function' && typeof idbSet === 'function') {
+    var mTaskId;
+    try { mTaskId = decodeURIComponent(matFactMatch[1]); } catch (e) { mTaskId = matFactMatch[1]; }
+    var matsCacheKey = 'tasks/' + mTaskId + '/materials';
+    asyncUpdates.push(
+      Promise.resolve(idbGet(matsCacheKey)).then(function(materials) {
+        if (!Array.isArray(materials)) return;
+        var incoming = body.items;
+        var nextMats = materials.map(function(m) {
+          var hit = incoming.find(function(it) {
+            return (it.id != null && String(it.id) === String(m.id)) ||
+                   (it.material_id != null && String(it.material_id) === String(m.material_id));
+          });
+          if (!hit) return m;
+          var copy = Object.assign({}, m);
+          if ('fact_qty' in hit) copy.fact_qty = hit.fact_qty;
+          if ('price' in hit) copy.price = hit.price;
+          if ('total_price' in hit) copy.total_price = hit.total_price;
+          if ('note' in hit) copy.note = hit.note;
+          if ('supplier' in hit) copy.supplier = hit.supplier;
+          return copy;
+        });
+        return idbSet(matsCacheKey, nextMats);
+      }).catch(function() {})
+    );
+  }
+
+  // 9. Сообщения чата (заявка / общий мессенджер): POST /chats/:roomId/messages
+  var chatMsgMatch = url.match(/^\/chats\/([^\/]+)\/messages$/);
+  if (chatMsgMatch && method === 'POST') {
+    var cRoomId;
+    try { cRoomId = decodeURIComponent(chatMsgMatch[1]); } catch (e) { cRoomId = chatMsgMatch[1]; }
+    var curUser = (typeof S !== 'undefined' && S.user) ? S.user : null;
+    var cUid = curUser ? (curUser.id || curUser.username || null) : null;
+    var cUname = curUser ? (curUser.fullName || curUser.full_name || curUser.username || 'Вы') : 'Вы';
+    var optMsg = {
+      id: 'temp_msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      room_id: cRoomId,
+      sender_id: cUid,
+      sender_name: cUname,
+      text: body.text ? String(body.text) : '',
+      attachments: Array.isArray(body.attachments) ? body.attachments : [],
+      created_at: new Date().toISOString(),
+      _offlinePending: true
+    };
+    if (typeof S !== 'undefined' && S.taskChatRoom && String(S.taskChatRoom.id) === String(cRoomId)) {
+      if (!Array.isArray(S.taskChatMessages)) S.taskChatMessages = [];
+      S.taskChatMessages.push(optMsg);
+      if (typeof window !== 'undefined' && typeof window.renderTaskChatMessages === 'function') {
+        window.renderTaskChatMessages(S.taskChatRoom.task_id || S.cardId);
+      }
+      if (typeof window !== 'undefined' && typeof window.scrollTaskChatToBottom === 'function') {
+        window.scrollTaskChatToBottom();
+      }
+    }
+    if (typeof S !== 'undefined' && String(S.activeRoomId) === String(cRoomId)) {
+      if (!Array.isArray(S.chatMessages)) S.chatMessages = [];
+      S.chatMessages.push(optMsg);
+      if (typeof window !== 'undefined' && typeof window.renderChatMessages === 'function') {
+        window.renderChatMessages();
+      }
+      if (typeof window !== 'undefined' && typeof window.scrollChatToBottom === 'function') {
+        window.scrollChatToBottom();
+      }
+    }
+    if (typeof idbGet === 'function' && typeof idbSet === 'function') {
+      var chatCacheKey = 'chats/' + cRoomId + '/messages';
+      asyncUpdates.push(
+        Promise.resolve(idbGet(chatCacheKey)).then(function(list) {
+          var nextList = Array.isArray(list) ? list.slice() : [];
+          nextList.push(optMsg);
+          return idbSet(chatCacheKey, nextList);
+        }).catch(function() {})
+      );
+    }
+  }
+
+  return asyncUpdates.length ? Promise.all(asyncUpdates) : Promise.resolve();
 }
 
 function handleOfflineMutation(url, method, opts) {
@@ -369,12 +490,18 @@ function handleOfflineMutation(url, method, opts) {
     createdAt: Date.now()
   };
 
+  var isInlineMutation = /^\/ports\/|^\/tasks\/[^\/]+\/materials\/save-fact$|^\/chats\/[^\/]+\/messages$/.test(url);
+
   return idbAddOutbox(outboxItem).then(function() {
-    applyOptimisticMutation(url, method, parsedBody);
-    idbSet('tasks', S.tasks);
-    renderApp();
-    showToast('💾 Действие сохранено локально (в очереди: ' + S.outboxCount + ')', 'warning');
-    return { ok: true, offline: true, message: 'Saved offline' };
+    return applyOptimisticMutation(url, method, parsedBody);
+  }).then(function() {
+    if (typeof idbSet === 'function' && typeof S !== 'undefined') idbSet('tasks', S.tasks);
+    if (typeof updateNetworkStatusUI === 'function') updateNetworkStatusUI();
+    if (!isInlineMutation && typeof renderApp === 'function') renderApp();
+    if (typeof showToast === 'function') {
+      showToast('💾 Действие сохранено локально (в очереди: ' + S.outboxCount + ')', 'warning');
+    }
+    return { ok: true, success: true, offline: true, message: 'Saved offline' };
   });
 }
 
@@ -428,11 +555,15 @@ function syncOutbox(options) {
         'Content-Type': 'application/json'
       };
 
-      return fetch('/api' + item.url, {
+      var fetchOpts = {
         method: item.method,
-        headers: headers,
-        body: item.body
-      }).then(function(res) {
+        headers: headers
+      };
+      if (item.method !== 'GET' && item.method !== 'HEAD' && item.body !== null && item.body !== undefined && item.body !== 'null') {
+        fetchOpts.body = item.body;
+      }
+
+      return fetch('/api' + item.url, fetchOpts).then(function(res) {
         if (res.ok) {
           return idbRemoveOutbox(item.id).then(function() {
             return processNext(idx + 1);
@@ -585,6 +716,13 @@ function setupOfflineListeners() {
   }, 20000);
 
   refreshOutboxCount();
+}
+
+if (typeof window !== 'undefined') {
+  window._offlineSyncOutbox = syncOutbox;
+  window.idbGetOutbox = idbGetOutbox;
+  window.handleOfflineMutation = handleOfflineMutation;
+  window.applyOptimisticMutation = applyOptimisticMutation;
 }
 
 // ─── API ──────────────────────────────────────────────────────────────────────

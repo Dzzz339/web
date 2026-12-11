@@ -365,6 +365,9 @@ function initChatSocket() {
     if (window.reloadChatList) {
       window.reloadChatList();
     }
+    if (window.StockeasyPush && window.StockeasyPush.notifyIncomingChatMessage) {
+      window.StockeasyPush.notifyIncomingChatMessage(msg);
+    }
   });
   S.socket.on('ai-log', function(data) {
     var content = document.getElementById('ai_log_content');
@@ -901,21 +904,40 @@ function sendChatMessage() {
   if (!input) return;
   var text = input.value.trim();
   var pending = (S.mainChatPendingAttachments || []).slice();
-  if ((!text && !pending.length) || !S.activeRoomId || !S.socket) return;
+  if ((!text && !pending.length) || !S.activeRoomId) return;
 
   var currentUserId = S.user ? (S.user.id || S.user.username) : null;
-
-  S.socket.emit('send-message', {
-    roomId: S.activeRoomId,
-    senderId: currentUserId,
-    text: text,
-    attachments: pending
-  });
 
   input.value = '';
   S.mainChatPendingAttachments = [];
   renderMainChatPendingAttachments();
-  input.focus();
+
+  if (S.isOnline !== false && S.socket && S.socket.connected) {
+    S.socket.emit('send-message', {
+      roomId: S.activeRoomId,
+      senderId: currentUserId,
+      text: text,
+      attachments: pending
+    });
+    input.focus();
+  } else {
+    api('/chats/' + encodeURIComponent(S.activeRoomId) + '/messages', {
+      method: 'POST',
+      body: JSON.stringify({ text: text, attachments: pending })
+    }).then(function(msg) {
+      if (msg && !msg.offline && msg.id) {
+        S.chatMessages = S.chatMessages || [];
+        if (!S.chatMessages.some(function(m){ return m.id === msg.id; })) {
+          S.chatMessages.push(msg);
+          renderChatMessages();
+          scrollChatToBottom();
+        }
+      }
+      input.focus();
+    }).catch(function(e) {
+      alert('Ошибка отправки: ' + e.message);
+    });
+  }
 }
 
 function scrollChatToBottom() {
