@@ -1,8 +1,8 @@
 {
-  "version": "1.3.1",
+  "version": "1.3.2",
   "branch": "phone-master",
-  "commit": "1.3.1-shipment-fix",
-  "updatedAt": "2026-12-11T15:00:00Z",
-  "message": "Исправлены кнопки «Отгрузить» и таблица позиций в мобильном окне отгрузок",
+  "commit": "1.3.2-modals-and-tabs",
+  "updatedAt": "2026-12-11T08:55:00Z",
+  "message": "Адаптированы все модальные окна на 360px и мобильные вкладки карточки (СМР, КЖ, ТМЦ, фотоотчёт + сжатие фото)",
   "apkUrl": "https://github.com/Dzzz339/web/releases/download/latest/app-debug.apk"
 }
