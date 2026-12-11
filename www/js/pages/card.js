@@ -1053,6 +1053,13 @@ function setCardTab(tabName) {
       btns[i].classList.remove('active');
     }
   }
+  var mobCardBtns = document.querySelectorAll('.mob-card-bnav-btn, .mob-card-subtab-pill');
+  for (var m = 0; m < mobCardBtns.length; m++) {
+    var dt = mobCardBtns[m].getAttribute('data-card-tab');
+    var isMatch = (dt === tabName) || (dt === 'files' && tabName === 'docs') || (dt === 'finance' && tabName === 'fin');
+    mobCardBtns[m].classList.toggle('active', isMatch);
+  }
+  document.body.classList.toggle('mob-card-chat-active', tabName === 'chat');
   var panes = document.querySelectorAll('.card-tab-pane');
   for (var j = 0; j < panes.length; j++) {
     if (panes[j].id === 'cardTabPane-' + tabName) {
@@ -1090,6 +1097,9 @@ function setCardTab(tabName) {
   }
   if (typeof window.updateCardSaveBar === 'function') {
     window.updateCardSaveBar();
+  }
+  if (document.body.classList.contains('mobile-layout-active')) {
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }
 }
 window.setCardTab = setCardTab;
@@ -2472,12 +2482,73 @@ function pageCard() {
     '</div>'
   ) : '';
 
+  var mobCardHeroHtml = (function() {
+    var rawSt = (t.status ? String(t.status) : 'pending').toLowerCase();
+    var effSt = (typeof resolveMobileTaskStatus === 'function')
+      ? resolveMobileTaskStatus(t)
+      : ((rawSt === 'in_progress' || rawSt === 'assigned')
+          ? 'progress'
+          : ((rawSt === 'pending' && !t._manualStatus && ((t.contractor && String(t.contractor).trim()) || (t.assignee && String(t.assignee).trim()))) ? 'progress' : (['pending', 'progress', 'done', 'paid', 'cancelled'].includes(rawSt) ? rawSt : 'pending')));
+    var fallbackStLabels = { pending: 'Не распределено', progress: 'В работе', done: 'Готово', paid: 'Оплачен', cancelled: 'Отменен' };
+    var stLbl = (typeof getMobileStatusLabel === 'function') ? getMobileStatusLabel(effSt) : (fallbackStLabels[effSt] || 'Не распределено');
+    var statusPill = isManagerOrAdmin
+      ? '<button type="button" class="mob-status-pill mob-st-' + effSt + ' is-interactive" onclick="if(window.openMobileStatusPopover)window.openMobileStatusPopover(this, \'' + eid + '\')" title="Сменить статус">' +
+          '<span>' + escHtml(stLbl) + '</span><span class="mob-status-caret">▾</span>' +
+        '</button>'
+      : '<span class="mob-status-pill mob-st-' + effSt + '">' + escHtml(stLbl) + '</span>';
+    var splitLinks = (!isWorker && splitGroup.length > 1)
+      ? ('<div class="mob-card-hero-splits swipe-carousel-row">' +
+          splitGroup.map(function(part, idx) {
+            var isCur = String(part.id) === String(t.id);
+            var partNum = part.splitPart || part.split_part || (idx + 1);
+            return '<button type="button" class="mob-card-split-chip carousel-card' + (isCur ? ' active' : '') + '" onclick="openCard(\'' + String(part.id).replace(/'/g, "\\'") + '\')">' +
+              escHtml(partNum + '. ' + part.id) +
+            '</button>';
+          }).join('') +
+        '</div>')
+      : '';
+    return '<section class="mob-card-hero">' +
+      '<div class="mob-task-card-head">' +
+        '<div class="mob-task-id-group">' +
+          '<span class="mob-task-dot st-' + effSt + '"></span>' +
+          '<span class="mob-task-id-pill">№ ' + escHtml(t.id) + '</span>' +
+          (edoNumVal ? '<span class="badge b-blue" style="font-size:.66rem;padding:2px 6px">ЭДО: ' + escHtml(edoNumVal) + '</span>' : '') +
+        '</div>' +
+        '<div class="mob-card-hero-right">' +
+          statusPill +
+          '<button type="button" class="mob-hero-ic-btn" onclick="openQuickRouteMapModal(\'' + eid + '\')" title="Маршрут / карта">🗺️</button>' +
+          '<button type="button" class="mob-hero-ic-btn" onclick="exportTask(\'' + eid + '\')" title="Скачать XLSX">' + ICONS.download + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="mob-card-hero-title-row">' +
+        '<div class="mob-card-hero-title">' + escHtml(t.workType || 'СКС') + (t.title && t.title !== t.address ? (' — ' + escHtml(t.title)) : '') + '</div>' +
+        (!isWorker ? '<button type="button" class="mob-hero-edit-btn" onclick="window.openCardSectionModal(\'object\', \'' + eid + '\')" title="Редактировать объект">✏️</button>' : '') +
+      '</div>' +
+      '<button type="button" class="mob-card-hero-addr" onclick="openQuickRouteMapModal(\'' + eid + '\')">' +
+        '<svg class="mob-task-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>' +
+        '<span>' + escHtml(t.address || 'Адрес не указан') + '</span>' +
+        '<span class="mob-card-hero-dl">' + escHtml(deadlineStr) + (overdueBadge ? ' ⚠️' : '') + '</span>' +
+      '</button>' +
+      splitLinks +
+    '</section>';
+  })();
+
+  var mobCardSubtabBar = '<div class="mob-card-subtab-bar swipe-carousel-row">' +
+    '<button type="button" class="mob-card-subtab-pill carousel-card' + (curTab === 'main' ? ' active' : '') + '" data-card-tab="main" onclick="setCardTab(\'main\')">Обзор</button>' +
+    '<button type="button" class="mob-card-subtab-pill carousel-card' + (curTab === 'items' ? ' active' : '') + '" data-card-tab="items" onclick="setCardTab(\'items\')">СМР и спека</button>' +
+    '<button type="button" class="mob-card-subtab-pill carousel-card' + (curTab === 'supply' ? ' active' : '') + '" data-card-tab="supply" onclick="setCardTab(\'supply\')">Снабжение / ТМЦ</button>' +
+    '<button type="button" class="mob-card-subtab-pill carousel-card' + ((curTab === 'files' || curTab === 'docs') ? ' active' : '') + '" data-card-tab="files" onclick="setCardTab(\'files\')">Документы' + (openRemCount > 0 ? ' (' + openRemCount + ')' : '') + '</button>' +
+    (!isWorker ? '<button type="button" class="mob-card-subtab-pill carousel-card' + ((curTab === 'finance' || curTab === 'fin') ? ' active' : '') + '" data-card-tab="finance" onclick="setCardTab(\'finance\')">Экономика</button>' : '') +
+    '<button type="button" class="mob-card-subtab-pill carousel-card' + (curTab === 'chat' ? ' active' : '') + '" data-card-tab="chat" onclick="setCardTab(\'chat\')">Чат</button>' +
+    '<button type="button" class="mob-card-subtab-pill carousel-card' + (curTab === 'history' ? ' active' : '') + '" data-card-tab="history" onclick="setCardTab(\'history\')">История</button>' +
+  '</div>';
+
   var stickyHeader = '<div class="card-sticky-topbar">' +
     hdr +
     splitGroupBarHtml +
     compactActionBar +
     tabsNav +
-  '</div>';
+  '</div>' + mobCardHeroHtml + mobCardSubtabBar;
 
   var rawExtraRows = (function() {
     var knownKeys = [
@@ -2649,7 +2720,170 @@ function pageCard() {
     '</div>' +
   '</div>';
 
+  var mobCardMainView = (function() {
+    var contractLabel = curContract ? (curContract.number || curContract.title || ('Договор #' + curContract.id)) : (t.contractNumber || 'Не привязан');
+    var factDisplay = (t.fact !== null && t.fact !== undefined && t.fact !== '') ? t.fact : '—';
+    var orderDisplay = (t.inOrder != null ? t.inOrder : (t.in_order != null ? t.in_order : 0));
+    var smrStCur = String(t.statusSmr || t.status_smr || 'in_progress').toLowerCase();
+    var smrLblCur = smrStCur === 'done' ? 'СМР приняты' : (smrStCur === 'review' ? 'На приёмке' : (smrStCur === 'issues' ? 'Доработки' : 'В работе'));
+    var supView = (typeof window.getTaskSupplyView === 'function') ? window.getTaskSupplyView(t) : null;
+    var supStLbl = supView
+      ? (supView.status === 'delivered' ? 'Доставлено' : (supView.status === 'shipped' ? 'В пути / отгружено' : (supView.status === 'pending' ? 'Ожидает отгрузки' : 'Нет ТМЦ')))
+      : 'Нет данных';
+    var idDynSt = (typeof window.computeTaskDynamicIdStatus === 'function') ? window.computeTaskDynamicIdStatus(t) : { label: curStg.name, badgeClass: 'b-blue' };
+
+    var slides = [];
+    // Слайд 1: Основная информация
+    slides.push(
+      '<div class="mob-card-slide">' +
+        '<div class="mob-card-slide-hdr">' +
+          '<span class="mob-card-slide-title">Основная информация</span>' +
+          '<button type="button" class="mob-slide-action-ic" onclick="window.openCardSectionModal(\'object\', \'' + eid + '\')" title="Открыть секцию в подокне">✏️</button>' +
+        '</div>' +
+        '<div class="mob-slide-kv">' +
+          '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.contractors + ' Клиент</span><span class="mob-slide-v">' + escHtml(t.customer || 'ПАО Сбербанк') + '</span></div>' +
+          (!isWorker ? '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.contracts + ' Договор</span><span class="mob-slide-v is-link">' + escHtml(contractLabel) + '</span></div>' : '') +
+          '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.box + ' Объект</span><span class="mob-slide-v">' + escHtml((t.vsp ? ('ВСП ' + t.vsp + ' · ') : '') + (t.region || '—')) + '</span></div>' +
+          '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.clock + ' Сроки</span><span class="mob-slide-v">' + escHtml(dateZayavkiStr + ' → ' + deadlineStr) + overdueBadge + '</span></div>' +
+          '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.tasks + ' Объём</span><span class="mob-slide-v"><b>' + escHtml(factDisplay + ' / ' + orderDisplay) + ' п.</b></span></div>' +
+        '</div>' +
+      '</div>'
+    );
+    // Слайд 2: Исполнение и СМР
+    slides.push(
+      '<div class="mob-card-slide">' +
+        '<div class="mob-card-slide-hdr">' +
+          '<span class="mob-card-slide-title">Исполнение и СМР</span>' +
+          '<button type="button" class="mob-slide-pill-btn" onclick="setCardTab(\'items\')">Открыть →</button>' +
+        '</div>' +
+        '<div class="mob-slide-kv">' +
+          '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.worker + ' Подрядчик</span><span class="mob-slide-v">' + escHtml(t.contractor || 'Не назначен') + '</span></div>' +
+          '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.spark + ' Статус СМР</span><span class="mob-slide-v"><span class="badge b-orange">' + escHtml(smrLblCur) + '</span></span></div>' +
+          '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.tasks + ' Смонтировано</span><span class="mob-slide-v"><b>' + escHtml(factDisplay + ' / ' + orderDisplay) + ' портов</b></span></div>' +
+          '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.clock + ' Этап ИД</span><span class="mob-slide-v">' + escHtml((curStageNum) + '. ' + curStg.name) + '</span></div>' +
+        '</div>' +
+      '</div>'
+    );
+    // Слайд 3: Снабжение и ТМЦ
+    slides.push(
+      '<div class="mob-card-slide">' +
+        '<div class="mob-card-slide-hdr">' +
+          '<span class="mob-card-slide-title">Снабжение и ТМЦ</span>' +
+          '<button type="button" class="mob-slide-pill-btn" onclick="setCardTab(\'supply\')">ТМЦ →</button>' +
+        '</div>' +
+        '<div class="mob-slide-kv">' +
+          '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.box + ' Статус</span><span class="mob-slide-v"><span class="badge b-blue">' + escHtml(supStLbl) + '</span></span></div>' +
+          '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.truck + ' ТК / Поставщик</span><span class="mob-slide-v">' + escHtml((supView && (supView.suppliers.length ? supView.suppliers.join(', ') : supView.carriers.join(', '))) || 'Не указаны') + '</span></div>' +
+          (!isWorker ? '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.calc + ' Стоимость ТМЦ</span><span class="mob-slide-v"><b>' + escHtml(supView ? fmtMoney(supView.tmcSum) : fmtMoney(t.tmc || 0)) + '</b></span></div>' : '') +
+        '</div>' +
+      '</div>'
+    );
+    // Слайд 4: Документы и ИД
+    slides.push(
+      '<div class="mob-card-slide">' +
+        '<div class="mob-card-slide-hdr">' +
+          '<span class="mob-card-slide-title">Документы и ИД</span>' +
+          '<button type="button" class="mob-slide-pill-btn" onclick="setCardTab(\'files\')">Файлы →</button>' +
+        '</div>' +
+        '<div class="mob-slide-kv">' +
+          '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.fileText + ' Статус ИД</span><span class="mob-slide-v"><span class="badge ' + escHtml(idDynSt.badgeClass || 'b-gray') + '">' + escHtml(idDynSt.label) + '</span></span></div>' +
+          '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.alert + ' Замечания</span><span class="mob-slide-v">' + (openRemCount > 0 ? '<span class="badge b-red">' + openRemCount + ' открытых</span>' : '<span style="color:#16A34A;font-weight:600">Замечаний нет</span>') + '</span></div>' +
+        '</div>' +
+        '<div class="mob-slide-btns">' +
+          '<button type="button" class="mob-card-btn" onclick="window.openSchemeEditor(\'' + eid + '\')">📐 Схема СКС</button>' +
+          '<button type="button" class="mob-card-btn" onclick="window.openCardSectionModal(\'files\', \'' + eid + '\')">📁 Материалы</button>' +
+        '</div>' +
+      '</div>'
+    );
+    // Слайд 5 (только для офисных ролей): Экономика и вход
+    if (!isWorker) {
+      slides.push(
+        '<div class="mob-card-slide">' +
+          '<div class="mob-card-slide-hdr">' +
+            '<span class="mob-card-slide-title">Экономика и вход</span>' +
+            '<button type="button" class="mob-slide-pill-btn" onclick="setCardTab(\'finance\')">Подробнее →</button>' +
+          '</div>' +
+          '<div class="mob-slide-kv">' +
+            '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.calc + ' Договор (Вход)</span><span class="mob-slide-v"><b>' + fmtMoney(t.amount || 0) + '</b></span></div>' +
+            '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.fileText + ' № в ЭДО</span><span class="mob-slide-v">' + escHtml(edoNumVal || '—') + '</span></div>' +
+            '<div class="mob-slide-kv-row"><span class="mob-slide-k">' + ICONS.truck + ' Удалённость</span><span class="mob-slide-v">' + fmtMoney(t.distanceKm || 0) + '</span></div>' +
+          '</div>' +
+          '<div class="mob-slide-btns">' +
+            '<button type="button" class="mob-card-btn is-primary" onclick="window.openCardSectionModal(\'inflow\', \'' + eid + '\')">Параметры входа</button>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+
+    var dotsHtml = slides.map(function(_, idx) {
+      return '<button type="button" class="mob-card-dot' + (idx === 0 ? ' active' : '') + '" onclick="window._scrollMobCardCarousel(' + idx + ')" aria-label="Секция ' + (idx + 1) + '"></button>';
+    }).join('');
+
+    var pmInitial = (t.assignee || '?').trim().charAt(0).toUpperCase();
+    var contrInitial = (t.contractor || '?').trim().charAt(0).toUpperCase();
+
+    var teamAccordion = '<details class="mob-card-accordion" open>' +
+      '<summary>' +
+        '<span class="mob-acc-left"><span class="mob-acc-ic is-green">' + ICONS.users + '</span><span><span class="mob-acc-title">Ответственные</span><span class="mob-acc-sub">ПМ и подрядчик по заявке</span></span></span>' +
+        '<span class="mob-acc-chev">⌄</span>' +
+      '</summary>' +
+      '<div class="mob-acc-body">' +
+        '<div class="mob-person-row">' +
+          '<span class="mob-person-av is-blue">' + escHtml(pmInitial) + '</span>' +
+          '<div class="mob-person-info"><div class="mob-person-lbl">Проект-менеджер</div><div class="mob-person-val">' + escHtml(t.assignee || 'Не назначен') + '</div></div>' +
+        '</div>' +
+        '<div class="mob-person-row">' +
+          '<span class="mob-person-av is-orange">' + escHtml(contrInitial) + '</span>' +
+          '<div class="mob-person-info"><div class="mob-person-lbl">Подрядчик СМР</div><div class="mob-person-val">' + escHtml(t.contractor || 'Не назначен') + '</div></div>' +
+          (!isWorker ? '<button type="button" class="mob-card-btn" onclick="openContractorPicker(\'' + eid + '\')">' + (t.contractor ? 'Сменить' : 'Назначить') + '</button>' : '') +
+        '</div>' +
+        (t.contact ? '<div class="mob-person-row"><div class="mob-person-info"><div class="mob-person-lbl">Контакт на объекте</div><div class="mob-person-val">' + escHtml(t.contact) + '</div></div>' + (cleanPhone ? '<a href="tel:' + cleanPhone + '" class="mob-card-btn is-green">📞 Позвонить</a>' : '') + '</div>' : '') +
+        '<div class="mob-acc-actions">' +
+          '<button type="button" class="mob-card-btn" onclick="window.openCardSectionModal(\'team\', \'' + eid + '\')">Сроки и команда в подокне →</button>' +
+        '</div>' +
+      '</div>' +
+    '</details>';
+
+    var routeAccordion = '<details class="mob-card-accordion">' +
+      '<summary>' +
+        '<span class="mob-acc-left"><span class="mob-acc-ic is-blue">' + ICONS.marches + '</span><span><span class="mob-acc-title">Навигатор и карта</span><span class="mob-acc-sub">' + escHtml((t.realDistanceKm ? (t.realDistanceKm + ' км · ') : '') + (t.region || 'Геолокация объекта')) + '</span></span></span>' +
+        '<span class="mob-acc-chev">⌄</span>' +
+      '</summary>' +
+      '<div class="mob-acc-body">' +
+        '<div class="mob-slide-btns">' +
+          '<a href="https://yandex.ru/maps/?rtext=~' + encodeURIComponent('Россия, ' + mapFullAddr) + '&rtt=auto" target="_blank" rel="noopener noreferrer" class="mob-card-btn">📍 Яндекс.Карты</a>' +
+          '<a href="https://2gis.ru/search/' + encodeURIComponent('Россия, ' + mapFullAddr) + '" target="_blank" rel="noopener noreferrer" class="mob-card-btn">🗺️ 2ГИС</a>' +
+          '<button type="button" class="mob-card-btn is-primary" onclick="window.openCardSectionModal(\'map\', \'' + eid + '\')">Карта в подокне →</button>' +
+        '</div>' +
+      '</div>' +
+    '</details>';
+
+    var lineageAccordion = !isWorker ? (
+      '<details class="mob-card-accordion">' +
+        '<summary>' +
+          '<span class="mob-acc-left"><span class="mob-acc-ic is-slate">' + ICONS.clock + '</span><span><span class="mob-acc-title">Происхождение и история</span><span class="mob-acc-sub">' + escHtml(t.importSource || t.sheet || 'Excel-импорт') + '</span></span></span>' +
+          '<span class="mob-acc-chev">⌄</span>' +
+        '</summary>' +
+        '<div class="mob-acc-body">' +
+          '<div class="mob-slide-kv-row"><span class="mob-slide-k">Поступила:</span><span class="mob-slide-v">' + escHtml(dateZayavkiStr) + '</span></div>' +
+          '<div class="mob-slide-kv-row"><span class="mob-slide-k">Дата ПП:</span><span class="mob-slide-v">' + escHtml(datePpStr) + '</span></div>' +
+          '<div class="mob-acc-actions">' +
+            '<button type="button" class="mob-card-btn" onclick="window.openCardSectionModal(\'lineage\', \'' + eid + '\')">Data Lineage →</button>' +
+            '<button type="button" class="mob-card-btn is-primary" onclick="setCardTab(\'history\')">Журнал истории →</button>' +
+          '</div>' +
+        '</div>' +
+      '</details>'
+    ) : '';
+
+    return '<div class="mob-card-main-view">' +
+      '<div class="mob-card-carousel swipe-carousel-row" onscroll="window._syncMobCardCarouselDots(this)">' + slides.join('') + '</div>' +
+      '<div class="mob-card-carousel-dots" id="mobCardCarouselDots">' + dotsHtml + '</div>' +
+      '<div class="mob-card-accordions">' + teamAccordion + routeAccordion + lineageAccordion + '</div>' +
+    '</div>';
+  })();
+
   var paneMain = '<div id="cardTabPane-main" class="card-tab-pane" style="display:' + (curTab === 'main' ? 'block' : 'none') + '">' +
+    mobCardMainView +
     '<div class="card-info-dashboard">' +
       '<!-- ЛЕВАЯ КОЛОНКА -->' +
       '<div style="display:flex;flex-direction:column;gap:.75rem">' +
@@ -3692,6 +3926,28 @@ function pageCard() {
       '</div>'
     : '';
 
+  var chatMsgsCount = (S.taskChatRoom && String(S.taskChatRoom.task_id) === String(t.id) && Array.isArray(S.taskChatMessages))
+    ? S.taskChatMessages.length
+    : 0;
+
+  var mobCardBottomBar = '<nav class="mob-card-bottom-bar" id="mob-card-bottom-bar" aria-label="Навигация карточки заявки">' +
+    '<button type="button" class="mob-card-bnav-btn' + (curTab === 'main' ? ' active' : '') + '" data-card-tab="main" onclick="setCardTab(\'main\')">' +
+      '<span class="mob-card-bnav-ic">' + ICONS.tasks + '</span><span class="mob-card-bnav-lbl">Инфо</span>' +
+    '</button>' +
+    '<button type="button" class="mob-card-bnav-btn' + (curTab === 'items' ? ' active' : '') + '" data-card-tab="items" onclick="setCardTab(\'items\')">' +
+      '<span class="mob-card-bnav-ic">' + ICONS.worker + '</span><span class="mob-card-bnav-lbl">СМР</span>' +
+    '</button>' +
+    '<button type="button" class="mob-card-bnav-btn is-center-chat' + (curTab === 'chat' ? ' active' : '') + '" data-card-tab="chat" onclick="setCardTab(\'chat\')">' +
+      '<span class="mob-card-bnav-ic">' + ICONS.chat + (chatMsgsCount > 0 ? '<span class="mob-card-bnav-badge">' + chatMsgsCount + '</span>' : '') + '</span><span class="mob-card-bnav-lbl">Чат</span>' +
+    '</button>' +
+    '<button type="button" class="mob-card-bnav-btn' + ((curTab === 'files' || curTab === 'docs') ? ' active' : '') + '" data-card-tab="files" onclick="setCardTab(\'files\')">' +
+      '<span class="mob-card-bnav-ic">' + ICONS.clip + (openRemCount > 0 ? '<span class="mob-card-bnav-badge is-red">' + openRemCount + '</span>' : '') + '</span><span class="mob-card-bnav-lbl">Файлы</span>' +
+    '</button>' +
+    '<button type="button" class="mob-card-bnav-btn' + (curTab === 'supply' ? ' active' : '') + '" data-card-tab="supply" onclick="setCardTab(\'supply\')">' +
+      '<span class="mob-card-bnav-ic">' + ICONS.box + '</span><span class="mob-card-bnav-lbl">ТМЦ</span>' +
+    '</button>' +
+  '</nav>';
+
   var mobileActionBar = '';
 
   var confirmModal = S.cardConfirmOpen
@@ -3715,6 +3971,8 @@ function pageCard() {
       '</div>'
     : '';
 
+  document.body.classList.toggle('mob-card-chat-active', curTab === 'chat');
+
   return stickyHeader +
     cancelledBanner +
     '<form id="cardForm" onsubmit="return false;">' +
@@ -3727,6 +3985,7 @@ function pageCard() {
       paneChat +
     '</form>' +
     mobileActionBar +
+    mobCardBottomBar +
     unsavedBar +
     confirmModal +
     taskChatDrawerHtml;
@@ -11500,16 +11759,112 @@ window._removeExtraExpense = async function(taskId, idx) {
 
 // ─── ВСТРОЕННЫЙ ЧАТ ЗАЯВКИ (ТАБ + ВЫДВИЖНАЯ ШТОРКА) ──────────────────────────
 
+window._syncMobCardCarouselDots = function(carouselEl) {
+  var dotsBox = document.getElementById('mobCardCarouselDots');
+  if (!carouselEl || !dotsBox) return;
+  var slides = carouselEl.querySelectorAll('.mob-card-slide');
+  var dots = dotsBox.querySelectorAll('.mob-card-dot');
+  if (!slides.length || !dots.length) return;
+  var bestIdx = 0;
+  var bestDist = Infinity;
+  var baseLeft = carouselEl.scrollLeft;
+  for (var i = 0; i < slides.length; i++) {
+    var d = Math.abs((slides[i].offsetLeft - carouselEl.offsetLeft) - baseLeft);
+    if (d < bestDist) {
+      bestDist = d;
+      bestIdx = i;
+    }
+  }
+  for (var j = 0; j < dots.length; j++) {
+    dots[j].classList.toggle('active', j === bestIdx);
+  }
+};
+
+window._scrollMobCardCarousel = function(idx) {
+  var carousel = document.querySelector('.mob-card-carousel');
+  if (!carousel) return;
+  var slides = carousel.querySelectorAll('.mob-card-slide');
+  var slide = slides[idx];
+  if (!slide) return;
+  carousel.scrollTo({ left: Math.max(0, slide.offsetLeft - carousel.offsetLeft), behavior: 'smooth' });
+  window._syncMobCardCarouselDots(carousel);
+};
+
+window.renderOkdeskChatAttachments = function(attachments) {
+  if (!Array.isArray(attachments) || !attachments.length) return '';
+  var imgs = [];
+  var files = [];
+  attachments.forEach(function(att) {
+    if (!att) return;
+    var isImg = att.type && String(att.type).indexOf('image/') === 0;
+    if (!isImg && att.url) {
+      var low = String(att.url).toLowerCase();
+      if (low.match(/\.(png|jpe?g|gif|webp|bmp|svg)(\?|#|$)/)) isImg = true;
+    }
+    if (isImg) imgs.push(att);
+    else files.push(att);
+  });
+
+  var out = '<div class="chat-att-wrap">';
+  if (imgs.length >= 2) {
+    out += '<div class="chat-photo-grid">' +
+      imgs.map(function(img) {
+        return '<a href="' + escHtml(img.url) + '" target="_blank" rel="noopener" class="chat-photo-cell">' +
+          '<img src="' + escHtml(img.url) + '" alt="' + escHtml(img.name || 'Фото') + '">' +
+        '</a>';
+      }).join('') +
+    '</div>';
+  } else if (imgs.length === 1) {
+    out += '<a href="' + escHtml(imgs[0].url) + '" target="_blank" rel="noopener" class="chat-single-photo">' +
+      '<img src="' + escHtml(imgs[0].url) + '" alt="' + escHtml(imgs[0].name || 'Изображение') + '">' +
+    '</a>';
+  }
+
+  if (files.length) {
+    out += '<div class="chat-file-list">' +
+      files.map(function(att) {
+        var name = String(att.name || 'Вложение');
+        var extMatch = name.match(/\.([a-z0-9]{1,6})$/i);
+        var ext = extMatch ? extMatch[1].toUpperCase() : 'ФАЙЛ';
+        var tone = 'is-slate';
+        if (ext === 'PDF') tone = 'is-red';
+        else if (['XLSX', 'XLS', 'CSV'].includes(ext)) tone = 'is-green';
+        else if (['DOC', 'DOCX'].includes(ext)) tone = 'is-blue';
+        else if (['ZIP', 'RAR', '7Z'].includes(ext)) tone = 'is-orange';
+        var metaText = ext + (att.size ? (' · ' + (att.size > 1048576 ? (att.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(att.size / 1024)) + ' KB')) : ' · Файл');
+        return '<a href="' + escHtml(att.url) + '" target="_blank" download="' + escHtml(name) + '" class="chat-file-card">' +
+          '<span class="chat-file-ic ' + tone + '">' + ICONS.fileText + '</span>' +
+          '<span class="chat-file-info">' +
+            '<span class="chat-file-name">' + escHtml(name) + '</span>' +
+            '<span class="chat-file-meta">' + escHtml(metaText) + '</span>' +
+          '</span>' +
+          '<span class="chat-file-dl">' + ICONS.download + '</span>' +
+        '</a>';
+      }).join('') +
+    '</div>';
+  }
+  out += '</div>';
+  return out;
+};
+
+window.toggleTaskChatFilesFilter = function(taskId) {
+  S._taskChatOnlyFiles = !S._taskChatOnlyFiles;
+  document.querySelectorAll('[data-task-chat-files-btn]').forEach(function(btn) {
+    btn.classList.toggle('is-active', !!S._taskChatOnlyFiles);
+  });
+  renderTaskChatMessages(taskId || S.cardId);
+};
+
 function renderTaskChatComponent(taskId, isDrawer) {
   var id = escHtml(String(taskId));
   var source = isDrawer ? 'drawer' : 'tab';
-  var title = isDrawer ? ('Чат заявки #' + id) : ('Обсуждение заявки #' + id);
+  var title = isDrawer ? ('Чат заявки #' + id) : ('Комментарии и чат #' + id);
 
   var topBar = isDrawer
     ? '<div class="task-chat-header">' +
-        '<div style="display:flex;align-items:center;gap:8px">' +
+        '<div style="display:flex;align-items:center;gap:8px;min-width:0">' +
           '<span style="font-size:1.15rem">💬</span>' +
-          '<div>' +
+          '<div style="min-width:0">' +
             '<div style="font-weight:700;font-size:.88rem;color:var(--text)">' + title + '</div>' +
             '<div style="font-size:.72rem;color:var(--text-3)">Онлайн чат участников</div>' +
           '</div>' +
@@ -11521,16 +11876,17 @@ function renderTaskChatComponent(taskId, isDrawer) {
         '</div>' +
       '</div>'
     : '<div class="task-chat-header">' +
-        '<div style="display:flex;align-items:center;gap:8px">' +
-          '<span style="font-size:1.15rem">💬</span>' +
-          '<div>' +
+        '<div style="display:flex;align-items:center;gap:8px;min-width:0">' +
+          '<span class="mob-hide-on-mobile" style="font-size:1.15rem">💬</span>' +
+          '<div style="min-width:0">' +
             '<div style="font-weight:700;font-size:.92rem;color:var(--text)">' + title + '</div>' +
-            '<div style="font-size:.74rem;color:var(--text-3)">Сообщения и файлы доступны ответственным и руководству</div>' +
+            '<div style="font-size:.72rem;color:var(--text-3)">Обсуждение и файлы по объекту</div>' +
           '</div>' +
         '</div>' +
-        '<div style="display:flex;align-items:center;gap:6px">' +
-          '<button type="button" class="btn btn-xs btn-ghost chat-members-btn" onclick="openChatMembersModal(null, \'' + id + '\')" title="Управление участниками" style="font-size:.76rem">👥 Участники</button>' +
-          '<button type="button" class="btn btn-xs btn-ghost" onclick="toggleTaskChatDrawer(\'' + id + '\',true)" title="Открыть в боковой шторке" style="font-size:.76rem">Открыть сбоку ◨</button>' +
+        '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0">' +
+          '<button type="button" class="btn btn-xs btn-ghost mob-chat-files-btn' + (S._taskChatOnlyFiles ? ' is-active' : '') + '" data-task-chat-files-btn="1" onclick="window.toggleTaskChatFilesFilter(\'' + id + '\')" title="Показать только вложения">Файлы</button>' +
+          '<button type="button" class="btn btn-xs btn-ghost chat-members-btn" onclick="openChatMembersModal(null, \'' + id + '\')" title="Управление участниками" style="font-size:.74rem">👥</button>' +
+          '<button type="button" class="btn btn-xs btn-ghost mob-hide-on-mobile" onclick="toggleTaskChatDrawer(\'' + id + '\',true)" title="Открыть в боковой шторке" style="font-size:.76rem">Открыть сбоку ◨</button>' +
         '</div>' +
       '</div>';
 
@@ -11544,27 +11900,38 @@ function renderTaskChatComponent(taskId, isDrawer) {
     '</div>' +
     '<div id="taskChatPendingAttachments_' + source + '" class="task-chat-pending-bar" style="display:none"></div>' +
     '<div class="task-chat-input-bar">' +
-      '<button type="button" class="btn btn-sm btn-ghost" onclick="triggerTaskChatUpload(\'' + source + '\')" title="Прикрепить файл или фото" style="padding:6px 10px;font-size:1rem">📎</button>' +
+      '<button type="button" class="btn btn-sm btn-ghost mob-chat-attach-btn" onclick="triggerTaskChatUpload(\'' + source + '\')" title="Прикрепить файл или фото">+</button>' +
       '<input type="file" id="taskChatFileInput_' + source + '" multiple style="display:none" onchange="handleTaskChatFileUpload(event, \'' + id + '\', \'' + source + '\')">' +
-      '<input type="text" id="taskChatInput_' + source + '" class="input" placeholder="Напишите сообщение... (Enter для отправки)" onkeydown="if(event.key===\'Enter\') sendTaskChatMessage(\'' + id + '\', \'' + source + '\')" style="flex:1;font-size:.85rem;padding:7px 10px">' +
-      '<button type="button" class="btn btn-sm btn-primary" onclick="sendTaskChatMessage(\'' + id + '\', \'' + source + '\')" style="padding:6px 12px;font-weight:600">Отправить ➔</button>' +
+      '<input type="text" id="taskChatInput_' + source + '" class="input mob-chat-input" placeholder="Комментарий..." onkeydown="if(event.key===\'Enter\') sendTaskChatMessage(\'' + id + '\', \'' + source + '\')">' +
+      '<button type="button" class="btn btn-sm btn-primary mob-chat-send-btn" onclick="sendTaskChatMessage(\'' + id + '\', \'' + source + '\')" title="Отправить">' + ICONS.chat + '<span class="mob-chat-send-label">Отправить</span></button>' +
     '</div>' +
   '</div>';
 }
 window.renderTaskChatComponent = renderTaskChatComponent;
 
 function renderTaskChatMessages(taskId) {
-  var msgs = S.taskChatMessages || [];
+  var allMsgs = S.taskChatMessages || [];
+  var parseAtts = function(m) {
+    if (!m || !m.attachments) return [];
+    if (Array.isArray(m.attachments)) return m.attachments;
+    if (typeof m.attachments === 'string') {
+      try { var p = JSON.parse(m.attachments); return Array.isArray(p) ? p : []; } catch(e){ return []; }
+    }
+    return [];
+  };
+  var msgs = S._taskChatOnlyFiles ? allMsgs.filter(function(m) { return parseAtts(m).length > 0; }) : allMsgs;
   var currentUserId = S.user ? S.user.id : null;
   var currentUsername = S.user ? S.user.username : null;
 
   var html = '';
   if (!msgs.length) {
-    html = '<div style="text-align:center;color:var(--text-3);margin:auto;padding:2rem 1rem">' +
-      '<div style="font-size:2rem;margin-bottom:8px">💬</div>' +
-      '<div style="font-weight:600;color:var(--text-2);margin-bottom:4px">В этой заявке пока нет сообщений</div>' +
-      '<div style="font-size:.78rem">Задайте вопрос коллегам, согласуйте материалы или прикрепите фото с объекта!</div>' +
-    '</div>';
+    html = S._taskChatOnlyFiles
+      ? '<div style="text-align:center;color:var(--text-3);margin:auto;padding:2rem 1rem"><div style="font-size:1.8rem;margin-bottom:6px">📎</div><div style="font-weight:600;color:var(--text-2);margin-bottom:4px">Файлов в этом чате пока нет</div></div>'
+      : '<div style="text-align:center;color:var(--text-3);margin:auto;padding:2rem 1rem">' +
+          '<div style="font-size:2rem;margin-bottom:8px">💬</div>' +
+          '<div style="font-weight:600;color:var(--text-2);margin-bottom:4px">В этой заявке пока нет сообщений</div>' +
+          '<div style="font-size:.78rem">Задайте вопрос коллегам, согласуйте материалы или прикрепите фото с объекта!</div>' +
+        '</div>';
   } else {
     html = msgs.map(function(m) {
       var isMe = (m.sender_id === currentUserId) || (currentUsername && m.username === currentUsername);
@@ -11589,48 +11956,20 @@ function renderTaskChatMessages(taskId) {
         avatarHtml = '<div style="width:28px;height:28px;border-radius:50%;background:' + bgCol + ';color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.75rem;flex-shrink:0">' + escHtml(initial) + '</div>';
       }
 
-      var attachments = [];
-      if (m.attachments) {
-        if (Array.isArray(m.attachments)) attachments = m.attachments;
-        else if (typeof m.attachments === 'string') {
-          try { attachments = JSON.parse(m.attachments); } catch(e){}
-        }
-      }
-
-      var attHtml = '';
-      if (attachments && attachments.length) {
-        attHtml = '<div style="margin-top:6px;display:flex;flex-direction:column;gap:5px">' +
-          attachments.map(function(att) {
-            var isImg = att.type && att.type.indexOf('image/') === 0;
-            if (!isImg && att.url) {
-              var lowUrl = att.url.toLowerCase();
-              if (lowUrl.match(/\.(png|jpe?g|gif|webp|bmp|svg)$/)) isImg = true;
-            }
-            if (isImg) {
-              return '<a href="' + escHtml(att.url) + '" target="_blank" rel="noopener">' +
-                '<img src="' + escHtml(att.url) + '" style="max-width:240px;max-height:180px;border-radius:8px;display:block;border:1px solid var(--border);object-fit:cover" alt="Изображение">' +
-              '</a>';
-            } else {
-              return '<a href="' + escHtml(att.url) + '" target="_blank" download="' + escHtml(att.name || 'файл') + '" class="task-chat-file-chip">' +
-                '📄 <span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escHtml(att.name || 'Вложение') + '</span>' +
-              '</a>';
-            }
-          }).join('') +
-        '</div>';
-      }
-
+      var attachments = parseAtts(m);
+      var attHtml = window.renderOkdeskChatAttachments ? window.renderOkdeskChatAttachments(attachments) : '';
       var textHtml = m.message_text ? ('<div style="white-space:pre-wrap">' + escHtml(m.message_text) + '</div>') : '';
 
       return '<div class="task-chat-msg-row ' + (isMe ? 'mine' : 'theirs') + '">' +
         avatarHtml +
         '<div class="task-chat-bubble ' + (isMe ? 'mine' : 'theirs') + '">' +
-          '<div style="display:flex;align-items:center;gap:6px;margin-bottom:3px">' +
+          '<div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;flex-wrap:wrap">' +
             '<span style="font-weight:700;font-size:.74rem;color:' + (isMe ? 'var(--orange-dark)' : 'var(--blue)') + '">' + (isMe ? 'Вы' : senderName) + '</span>' +
             roleBadge +
           '</div>' +
           textHtml +
           attHtml +
-          '<div style="font-size:.64rem;color:var(--text-3);text-align:right;margin-top:3px">' + time + '</div>' +
+          '<div style="font-size:.64rem;color:var(--text-3);text-align:right;margin-top:4px">' + time + '</div>' +
         '</div>' +
       '</div>';
     }).join('');

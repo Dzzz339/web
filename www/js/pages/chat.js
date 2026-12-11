@@ -55,7 +55,7 @@ function pageChat() {
   var taskCount = (S.chatList && S.chatList.taskChats) ? S.chatList.taskChats.length : '';
 
   return `
-    <h1 class="page-title">Мессенджер</h1>
+    <h1 class="page-title mob-hide-page-title">Мессенджер</h1>
     <div class="card chat-main-container" id="chat-main-container">
       
       <!-- Левая колонка: Вкладки и Список чатов -->
@@ -176,13 +176,14 @@ function pageChat() {
         ` : `
         <!-- Шапка активного чата -->
         <div style="padding:10px 16px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; min-height:52px; background:#fafafa" id="chat-title-box">
-          <div style="display:flex; align-items:center; gap:8px; width:100%">
+          <div style="display:flex; align-items:center; gap:8px; width:100%; min-width:0">
             <button type="button" class="btn btn-sm btn-ghost chat-back-btn" onclick="closeMobileChat()" style="margin-right:4px;">
               <span class="btn-svg-icon">${ICONS.chevronLeft}</span><span>Чаты</span>
             </button>
-            <div style="font-weight:700; font-size:1rem; display:flex; align-items:center; gap:10px; flex:1; min-width:0" id="chat-title">
+            <div style="font-weight:700; font-size:1rem; display:flex; align-items:center; gap:10px; flex:1; min-width:0; overflow:hidden" id="chat-title">
               <span>Выберите чат слева</span>
             </div>
+            <button type="button" id="mainChatFilesFilterBtn" class="btn btn-xs btn-ghost mob-chat-files-btn${S._mainChatOnlyFiles ? ' is-active' : ''}" onclick="window.toggleMainChatFilesFilter()" title="Показать только сообщения с файлами">Файлы</button>
           </div>
         </div>
 
@@ -195,11 +196,11 @@ function pageChat() {
         <div id="mainChatPendingAttachments" class="task-chat-pending-bar" style="display:none"></div>
 
         <!-- Поле ввода (ВСЕГДА прижато к низу) -->
-        <div id="chat-input-area" style="padding:10px 14px; border-top:1px solid var(--border); display:none; gap:8px; background:#fff; align-items:center;">
-          <button type="button" class="btn btn-sm btn-ghost" onclick="triggerMainChatUpload()" title="Прикрепить файл или фото" style="padding:6px 10px; font-size:1rem;">📎</button>
+        <div id="chat-input-area" class="mob-chat-composer" style="padding:10px 14px; border-top:1px solid var(--border); display:none; gap:8px; background:#fff; align-items:center;">
+          <button type="button" class="btn btn-sm btn-ghost mob-chat-attach-btn" onclick="triggerMainChatUpload()" title="Прикрепить файл или фото">+</button>
           <input type="file" id="mainChatFileInput" multiple style="display:none" onchange="handleMainChatFileUpload(event)">
-          <input id="chat_text_input" type="text" class="input" placeholder="Напишите сообщение..." style="flex:1; font-size:.85rem; padding:7px 10px;" onkeydown="if(event.key==='Enter') sendChatMessage()">
-          <button class="btn btn-sm btn-primary" onclick="sendChatMessage()" style="padding:7px 14px; font-weight:600; display:inline-flex; align-items:center; gap:6px;"><span class="btn-svg-icon">${ICONS.chat}</span><span>Отправить</span></button>
+          <input id="chat_text_input" type="text" class="input mob-chat-input" placeholder="Комментарий..." style="flex:1; font-size:.85rem; padding:7px 10px;" onkeydown="if(event.key==='Enter') sendChatMessage()">
+          <button class="btn btn-sm btn-primary mob-chat-send-btn" onclick="sendChatMessage()" style="padding:7px 14px; font-weight:600; display:inline-flex; align-items:center; gap:6px;"><span class="btn-svg-icon">${ICONS.chat}</span><span class="mob-chat-send-label">Отправить</span></button>
         </div>
         `}
       </div>
@@ -711,18 +712,38 @@ function formatChatTime(isoString) {
   return d.toLocaleDateString('ru', { day: '2-digit', month: '2-digit' });
 }
 
+window.toggleMainChatFilesFilter = function() {
+  S._mainChatOnlyFiles = !S._mainChatOnlyFiles;
+  var btn = document.getElementById('mainChatFilesFilterBtn');
+  if (btn) btn.classList.toggle('is-active', !!S._mainChatOnlyFiles);
+  renderChatMessages();
+};
+
 function renderChatMessages() {
   var box = document.getElementById('chat-messages');
   if (!box) return;
 
-  if (!S.chatMessages || !S.chatMessages.length) {
-    box.innerHTML = '<div style="text-align:center; color:var(--text-3); margin-top:2rem">Нет сообщений. Напишите первым!</div>';
+  var allMsgs = S.chatMessages || [];
+  var parseAtts = function(m) {
+    if (!m || !m.attachments) return [];
+    if (Array.isArray(m.attachments)) return m.attachments;
+    if (typeof m.attachments === 'string') {
+      try { var p = JSON.parse(m.attachments); return Array.isArray(p) ? p : []; } catch(e){ return []; }
+    }
+    return [];
+  };
+  var list = S._mainChatOnlyFiles ? allMsgs.filter(function(m) { return parseAtts(m).length > 0; }) : allMsgs;
+
+  if (!list.length) {
+    box.innerHTML = S._mainChatOnlyFiles
+      ? '<div style="text-align:center; color:var(--text-3); margin-top:2rem">В этом чате пока нет файлов</div>'
+      : '<div style="text-align:center; color:var(--text-3); margin-top:2rem">Нет сообщений. Напишите первым!</div>';
     return;
   }
 
   var currentUserId = S.user ? S.user.id : null;
 
-  var html = S.chatMessages.map(function(m) {
+  var html = list.map(function(m) {
     if (m.role === 'system' || m.full_name === 'Система') {
       return `
         <div style="align-self:center; font-size:.74rem; color:var(--text-3); background:#f1f5f9; padding:4px 12px; border-radius:12px; margin:4px 0; border:1px solid var(--border)">
@@ -747,39 +768,12 @@ function renderChatMessages() {
     else if (r === 'contractor') roleBadge = '<span class="badge b-yellow" style="font-size:.62rem;padding:0 5px">Подрядчик</span>';
     else if (r === 'designer') roleBadge = '<span class="badge b-cyan" style="font-size:.62rem;padding:0 5px">Проектировщик</span>';
 
-    var attachments = [];
-    if (m.attachments) {
-      if (Array.isArray(m.attachments)) attachments = m.attachments;
-      else if (typeof m.attachments === 'string') {
-        try { attachments = JSON.parse(m.attachments); } catch(e){}
-      }
-    }
-
-    var attHtml = '';
-    if (attachments && attachments.length) {
-      attHtml = '<div style="margin-top:6px;display:flex;flex-direction:column;gap:5px">' +
-        attachments.map(function(att) {
-          var isImg = att.type && att.type.indexOf('image/') === 0;
-          if (!isImg && att.url) {
-            var lowUrl = att.url.toLowerCase();
-            if (lowUrl.match(/\.(png|jpe?g|gif|webp|bmp|svg)$/)) isImg = true;
-          }
-          if (isImg) {
-            return '<a href="' + escHtml(att.url) + '" target="_blank" rel="noopener">' +
-              '<img src="' + escHtml(att.url) + '" style="max-width:240px;max-height:180px;border-radius:8px;display:block;border:1px solid var(--border);object-fit:cover" alt="Изображение">' +
-            '</a>';
-          } else {
-            return '<a href="' + escHtml(att.url) + '" target="_blank" download="' + escHtml(att.name || 'файл') + '" class="task-chat-file-chip">' +
-              '📄 <span style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escHtml(att.name || 'Вложение') + '</span>' +
-            '</a>';
-          }
-        }).join('') +
-      '</div>';
-    }
+    var attachments = parseAtts(m);
+    var attHtml = window.renderOkdeskChatAttachments ? window.renderOkdeskChatAttachments(attachments) : '';
 
     return `
-      <div style="align-self:${align}; max-width:75%; background:${bg}; border:${border}; border-radius:10px; padding:8px 12px; box-shadow:var(--shadow)">
-        <div style="display:flex; align-items:center; gap:6px; margin-bottom:3px">
+      <div class="chat-msg-bubble ${isMe ? 'is-mine' : 'is-theirs'}" style="align-self:${align}; max-width:75%; background:${bg}; border:${border}; border-radius:10px; padding:8px 12px; box-shadow:var(--shadow)">
+        <div style="display:flex; align-items:center; gap:6px; margin-bottom:3px; flex-wrap:wrap">
           <span style="font-size:.72rem; font-weight:700; color:${isMe ? 'var(--orange-dark)' : 'var(--blue)'}">
             ${isMe ? 'Вы' : senderName}
           </span>

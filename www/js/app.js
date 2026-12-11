@@ -359,6 +359,8 @@ function renderNav() {
   if (!S.token) {
     document.body.classList.add('not-authenticated');
     document.body.classList.remove('mob-subpage-active');
+    document.body.classList.remove('mob-card-page-active');
+    document.body.classList.remove('mob-card-chat-active');
     if (sb) sb.style.display = 'none';
     if (topbar) topbar.style.display = 'none';
     if (mobNav) mobNav.style.setProperty('display', 'none', 'important');
@@ -393,6 +395,10 @@ function renderNav() {
 
   // Контекстная кнопка «Назад» в мобильной шапке для вложенных экранов
   document.body.classList.toggle('mob-subpage-active', S.page === 'card' || S.page === 'march-detail');
+  document.body.classList.toggle('mob-card-page-active', S.page === 'card');
+  if (S.page !== 'card') {
+    document.body.classList.remove('mob-card-chat-active');
+  }
 
   // Обновляем заголовок в топбаре
   var curItem = NAV.find(function(it){ return it.id === S.page; });
