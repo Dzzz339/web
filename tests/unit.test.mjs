@@ -429,3 +429,150 @@ test('mobile-policy.js enforces per-role mobile capabilities across all 9 roles 
   assert.equal(context.mobileCanEditCardSection('inflow', { role: 'installer' }), true);
   assert.equal(context.mobileCanEditCardSection('team', { role: 'installer' }), true);
 });
+
+test('mobile-hub.js provides dynamic photo checklists, stage pipeline summary, and 1-screen hub metrics', () => {
+  const activeClasses = new Set(['mobile-layout-active']);
+  const context = {
+    console,
+    Date,
+    Math,
+    JSON,
+    Promise,
+    Array,
+    Object,
+    String,
+    Number,
+    Boolean,
+    RegExp,
+    Error,
+    setTimeout,
+    clearTimeout,
+    Intl,
+    Map,
+    Set,
+    navigator: { onLine: true, userAgent: 'Mozilla/5.0' },
+    location: { protocol: 'https:', host: 'app.stockeasy.ru', hostname: 'app.stockeasy.ru' },
+    innerWidth: 390,
+    innerHeight: 844,
+    localStorage: makeStorage(),
+    sessionStorage: makeStorage(),
+    matchMedia: () => ({ matches: true, addEventListener() {}, addListener() {} }),
+    document: {
+      visibilityState: 'visible',
+      readyState: 'complete',
+      body: { classList: { contains: (cls) => activeClasses.has(cls), toggle() {}, remove() {} } },
+      getElementById: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: () => ({ style: {}, addEventListener() {}, classList: { add() {}, remove() {}, toggle() {} } }),
+    },
+    ICONS: { camera: '📷', tasks: '🔌', marches: '🗺️', box: '📦', truck: '🚚', fileText: '📄', worker: '🛠️', calc: '💳' },
+    S: { tasks: [], user: { role: 'installer' } },
+  };
+  context.window = context;
+  context.globalThis = context;
+  vm.createContext(context);
+
+  for (const rel of ['www/js/state.js', 'www/js/helpers.js', 'www/js/mobile-policy.js', 'www/js/mobile-hub.js']) {
+    const code = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    vm.runInContext(code, context, { filename: rel });
+  }
+
+  // 1. Dynamic photo checklists across all 5 work types
+  const clSks = context.getPhotoChecklistForTask({ workType: 'Монтаж СКС и ЛВС' });
+  const clOpt = context.getPhotoChecklistForTask({ workType: 'Прокладка ВОЛС оптика' });
+  const clCctv = context.getPhotoChecklistForTask({ workType: 'Монтаж систем видеонаблюдения' });
+  const clSkud = context.getPhotoChecklistForTask({ workType: 'Установка СКУД и ОПС' });
+  const clSup = context.getPhotoChecklistForTask({ workType: 'Поставка оборудования' });
+
+  assert.equal(clSks.typeKey, 'sks');
+  assert.equal(clSks.items.length, 5);
+  assert.equal(clOpt.typeKey, 'optics');
+  assert.equal(clOpt.items[2].key, 'splice');
+  assert.equal(clCctv.typeKey, 'cctv');
+  assert.equal(clCctv.items[1].key, 'camera');
+  assert.equal(clSkud.typeKey, 'skud');
+  assert.equal(clSkud.items[2].key, 'panel');
+  assert.equal(clSup.typeKey, 'supply');
+  assert.equal(clSup.items.length, 3);
+
+  const prog = context.computePhotoChecklistProgress(
+    { id: '1', workType: 'СКС' },
+    [
+      { id: 1, type: 'photo_report', comment: '[ФО:before] До монтажа' },
+      { id: 2, type: 'photo_report', comment: '[ФО:cabinet] Шкаф' },
+    ]
+  );
+  assert.equal(prog.done, 2);
+  assert.equal(prog.total, 5);
+  assert.equal(prog.left, 3);
+  assert.equal(prog.pct, 40);
+
+  // 2. Dashboard stage pipeline summary
+  const dash = context.computeDashboardStagesSummary([
+    { id: '1', status: 'pending', stageNum: 0, amount: 100000, overdueDays: 0 },
+    { id: '2', status: 'progress', stageNum: 1, amount: 250000, overdueDays: 3 },
+    { id: '3', status: 'progress', stageNum: 4, amount: 150000, overdueDays: 0 },
+    { id: '4', status: 'done', stageNum: 8, amount: 80000, overdueDays: 0 },
+    { id: '5', status: 'paid', stageNum: 9, amount: 120000, overdueDays: 0 },
+  ]);
+  assert.equal(dash.total, 5);
+  assert.equal(dash.overdue, 1);
+  assert.equal(dash.revenue, 700000);
+  assert.equal(dash.doneCount, 2);
+  const byKey = Object.fromEntries(dash.stages.map((s) => [s.key, s]));
+  assert.equal(byKey.pending.count, 1);
+  assert.equal(byKey.smr.count, 1);
+  assert.equal(byKey.id.count, 1);
+  assert.equal(byKey.done.count, 1);
+  assert.equal(byKey.paid.count, 1);
+
+  // 3. One-screen Card Hub metrics
+  const sum = context.computeCardHubSummary(
+    {
+      id: '1126-01',
+      amount: 691222,
+      inOrder: 46,
+      contract_id: 501,
+      workType: 'СКС',
+      rawData: {
+        smrSpecification: [
+          { name: 'Монтаж СКС', qty: 46, price: 2500 },
+          { name: 'ТКШ', qty: 1, price: 15000 },
+        ],
+        smrThirdParty: [{ name: 'Проезд', payer_mode: 'through_contractor', amount: 20000 }],
+        subPayments: [{ amount: 50000, date: '2026-12-01' }],
+      },
+    },
+    {
+      ports: [
+        { id: 1, cable_length: 25, notes: 'confirmed' },
+        { id: 2, cable_length: 32, notes: 'confirmed' },
+        { id: 3, cable_length: 18, notes: '' },
+      ],
+      materials: [{ id: 10, plan_qty: 10, fact_qty: 10, price: 1000, total_price: 277883 }],
+      deliveryTotal: 19166,
+      shipments: [
+        { id: 1, status: 'shipped', waybill_number: '601/12012645' },
+        { id: 2, status: 'accepted', waybill_number: '588/11230412' },
+      ],
+      attachments: [{ id: 1, type: 'photo_report', comment: '[ФО:before] 1' }],
+      documents: [{ id: 9, title: 'Заказ-наряд № 1' }],
+    }
+  );
+  assert.equal(sum.kjMounted, 2);
+  assert.equal(sum.kjPlan, 46);
+  assert.equal(sum.kjTotalLen, 75);
+  assert.equal(sum.smrTotal, 150000);
+  assert.equal(sum.tmcTotal, 277883);
+  assert.equal(sum.deliveryTotal, 19166);
+  assert.equal(sum.shipmentsTotal, 2);
+  assert.equal(sum.shipmentsPending, 1);
+  assert.equal(sum.latestTtn, '601/12012645');
+  assert.equal(sum.paidSum, 50000);
+  assert.equal(sum.balanceLeft, 100000);
+  assert.equal(sum.margin, 244173);
+  assert.equal(sum.marginPct, 35);
+  assert.equal(sum.photo.done, 1);
+  assert.equal(sum.photo.total, 5);
+});

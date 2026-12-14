@@ -833,6 +833,8 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const finPill = document.querySelector('.mob-card-subtab-pill[data-card-tab="finance"], .card-tab-btn[data-tab="finance"]');
       const finPane = document.getElementById('cardTabPane-finance');
       const isElVis = (el) => Boolean(el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0);
+      const hubEl = document.getElementById('mobCardV2Hub');
+      const balTile = document.getElementById('mobHubBalanceTile');
       const heroEdits = Array.from(document.querySelectorAll('.mob-hero-edit-btn, .mob-slide-action-ic')).filter(isElVis).length;
       const modalBtns = Array.from(document.querySelectorAll('[onclick*="openCardSectionModal"]')).filter(el => {
         const oc = el.getAttribute('onclick') || '';
@@ -840,6 +842,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       }).length;
       return {
         navChecks,
+        hubVisible: isElVis(hubEl) && !balTile,
         finTabHidden: !isElVis(finPill) && !finPane,
         heroEdits,
         modalBtns,
@@ -851,6 +854,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     for (const nc of installerCardCheck.navChecks) {
       assert.equal(nc.visible, nc.allowed, `Installer bottom-nav tab ${nc.tab} visibility mismatch`);
     }
+    assert.equal(installerCardCheck.hubVisible, true, 'Installer must see 1-screen Mobile v2 Hub without Balance tile');
     assert.equal(installerCardCheck.finTabHidden, true, 'Installer must not see finance tab on mobile');
     assert.equal(installerCardCheck.heroEdits, 0, 'Installer must not see hero/object edit icons on mobile');
     assert.equal(installerCardCheck.modalBtns, 0, 'Installer must not see object/inflow section edit modal triggers on mobile');
@@ -947,22 +951,25 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.ok(directorUsersCheck.scrollWidth <= directorUsersCheck.innerWidth + 2);
     await cdp.screenshot('e2e_v16_director_users.png');
 
-    // 5b-4: Accountant on Card 1001 — sees finance tab pill & pane, does NOT see cancel task / SMR calc add
+    // 5b-4: Accountant on Card 1001 — sees Balance tile in Mobile v2 Hub + finance pill in full mode, does NOT see cancel task / SMR calc add
     await switchRoleMobile('accountant');
-    await cdp.eval(`openCard('1001')`);
-    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#cardTabPane-main') && document.querySelector('.mob-card-subtab-pill[data-card-tab="finance"]'))`), 6000);
+    await cdp.eval(`openCard('1001'); setCardTab('main'); if (typeof toggleMobileCardFullMode === 'function') toggleMobileCardFullMode(false);`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#mobCardV2Hub') && document.querySelector('#mobHubBalanceTile') && document.querySelector('.mob-card-subtab-pill[data-card-tab="finance"]'))`), 6000);
     const accountantCardCheck = await cdp.eval(`(() => {
       const isElVis = (el) => Boolean(el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0);
-      const finPill = document.querySelector('.mob-card-subtab-pill[data-card-tab="finance"]');
+      const balTile = document.getElementById('mobHubBalanceTile');
       const finPane = document.getElementById('cardTabPane-finance');
       const hasCancelBtn = Array.from(document.querySelectorAll('button')).some(b => isElVis(b) && b.textContent.includes('Отменить заявку'));
       return {
-        finTabVisible: isElVis(finPill) && Boolean(finPane),
+        finTabVisible: isElVis(balTile) && Boolean(finPane),
         hasCancelBtn,
       };
     })()`);
-    assert.equal(accountantCardCheck.finTabVisible, true, 'Accountant must see finance tab on mobile');
+    assert.equal(accountantCardCheck.finTabVisible, true, 'Accountant must see Balance tile & finance pane on mobile Hub');
     assert.equal(accountantCardCheck.hasCancelBtn, false, 'Accountant must not see cancel task button on mobile');
+    await cdp.eval(`toggleMobileCardFullMode(true)`);
+    await waitFor(() => cdp.eval(`(() => { const p = document.querySelector('.mob-card-subtab-pill[data-card-tab="finance"]'); return Boolean(p && getComputedStyle(p).display !== 'none' && p.getClientRects().length > 0); })()`), 4000);
+    await cdp.eval(`toggleMobileCardFullMode(false)`);
     await cdp.eval(`setCardTab('items')`);
     await waitFor(() => cdp.eval(`Boolean(document.querySelector('#cardTabPane-items'))`), 6000);
     const accountantSmrAdd = await cdp.eval(`Array.from(document.querySelectorAll('#cardTabPane-items button')).some(b => getComputedStyle(b).display !== 'none' && b.textContent.includes('Добавить позицию из прайса'))`);
@@ -979,8 +986,163 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     const logisticsCanCreateTask = await cdp.eval(`Boolean(document.getElementById('ntask') && getComputedStyle(document.getElementById('ntask')).display !== 'none' && document.getElementById('addBtn') && getComputedStyle(document.getElementById('addBtn')).display !== 'none')`);
     assert.equal(logisticsCanCreateTask, true, 'Logistics must keep task creation controls on mobile');
 
-    // Restore admin before Section 6
+    // 5c. Mobile v2 (v2.0.0) checks on 360x800: Сводка, 1-экранный Хаб, 1-тап шторки, динамический ФО, схема
     await switchRoleMobile('admin');
+    await cdp.eval(`document.getElementById('toast-container')?.replaceChildren(); go('dashboard');`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('mobDashV2') && document.getElementById('mobDashStagesGrid'))`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+    const dashV2Check = await cdp.eval(`(() => {
+      const isElVis = (el) => Boolean(el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0);
+      const dash = document.getElementById('mobDashV2');
+      const stages = document.querySelectorAll('#mobDashStagesGrid .mob-stage-tile').length;
+      const navDashLbl = document.querySelector('#mobile-bottom-nav .mob-nav-item[data-tab="dashboard"] .mob-nav-label')?.textContent?.trim() || '';
+      return {
+        dashVisible: isElVis(dash),
+        stages,
+        navDashLbl,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.equal(dashV2Check.dashVisible, true, 'Mobile v2 dashboard (#mobDashV2) must be visible');
+    assert.equal(dashV2Check.stages, 5, 'Summary stages grid must render 5 stage tiles');
+    assert.equal(dashV2Check.navDashLbl, 'Сводка', 'Mobile dashboard nav label must be Сводка');
+    assert.ok(dashV2Check.scrollWidth <= dashV2Check.innerWidth + 2, `Summary overflow: ${dashV2Check.scrollWidth}`);
+    await cdp.screenshot('e2e_v20_summary_stages.png');
+
+    // 5c-2: Installer 1-screen Hub + Dynamic FO Sheet + KJ Sheet + Docs Sheet
+    await switchRoleMobile('installer');
+    await cdp.eval(`document.getElementById('toast-container')?.replaceChildren(); openCard('1001'); setCardTab('main'); if (typeof toggleMobileCardFullMode === 'function') toggleMobileCardFullMode(false);`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('mobCardV2Hub') && document.querySelectorAll('#mobCardV2Hub .mob-hub-tile').length === 6)`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+    const hubInstallerCheck = await cdp.eval(`(() => {
+      const isElVis = (el) => Boolean(el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0);
+      const hub = document.getElementById('mobCardV2Hub');
+      const tiles = document.querySelectorAll('#mobCardV2Hub .mob-hub-tile').length;
+      const balTile = document.getElementById('mobHubBalanceTile');
+      const subbar = document.querySelector('.mob-card-subtab-bar');
+      return {
+        hubVisible: isElVis(hub),
+        tiles,
+        hasBalance: Boolean(balTile),
+        subbarHidden: !isElVis(subbar),
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.equal(hubInstallerCheck.hubVisible, true, 'Mobile v2 Hub must be visible for installer');
+    assert.equal(hubInstallerCheck.tiles, 6, 'Mobile v2 Hub must have 6 quick tiles');
+    assert.equal(hubInstallerCheck.hasBalance, false, 'Installer must not have Balance tile');
+    assert.equal(hubInstallerCheck.subbarHidden, true, 'Duplicate subtab bar must be hidden in Hub mode');
+    assert.ok(hubInstallerCheck.scrollWidth <= hubInstallerCheck.innerWidth + 2, `Hub installer overflow: ${hubInstallerCheck.scrollWidth}`);
+    await cdp.screenshot('e2e_v20_hub_installer.png');
+
+    // Photo sheet: default SKS vs dynamic Video surveillance template
+    await cdp.eval(`openMobileHubSheet('photo', '1001');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#mobV2SheetOverlay.is-open .mob-sh-fo-row'))`), 4000);
+    const sksFoCount = await cdp.eval(`document.querySelectorAll('#mobV2SheetOverlay .mob-sh-fo-row').length`);
+    assert.ok(sksFoCount >= 5, `Expected >=5 FO items for default SKS, got ${sksFoCount}`);
+
+    await cdp.eval(`(() => {
+      const t = S.tasks.find(x => String(x.id) === '1001');
+      if (t) {
+        window.__e2eOrigWorkType = t.workType;
+        t.workType = 'Видеонаблюдение';
+      }
+      document.getElementById('toast-container')?.replaceChildren();
+      openMobileHubSheet('photo', '1001');
+    })()`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#mobV2SheetOverlay.is-open')?.textContent?.includes('Камера и крепёж'))`), 4000);
+    await new Promise((r) => setTimeout(r, 150));
+    const cctvFoCheck = await cdp.eval(`({
+      rows: document.querySelectorAll('#mobV2SheetOverlay .mob-sh-fo-row').length,
+      hasCameraItem: Boolean(document.querySelector('#mobV2SheetOverlay')?.textContent?.includes('Камера и крепёж')),
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    })`);
+    assert.equal(cctvFoCheck.hasCameraItem, true, 'Dynamic FO sheet must switch items for Видеонаблюдение');
+    assert.ok(cctvFoCheck.scrollWidth <= cctvFoCheck.innerWidth + 2, `FO sheet overflow: ${cctvFoCheck.scrollWidth}`);
+    await cdp.screenshot('e2e_v20_sheet_photo.png');
+    await cdp.eval(`(() => {
+      const t = S.tasks.find(x => String(x.id) === '1001');
+      if (t) t.workType = window.__e2eOrigWorkType;
+      delete window.__e2eOrigWorkType;
+    })()`);
+
+    // KJ quick sheet
+    await cdp.eval(`document.getElementById('toast-container')?.replaceChildren(); openMobileHubSheet('kj', '1001');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#mobV2SheetOverlay.is-open .mob-sh-kj-row'))`), 4000);
+    await new Promise((r) => setTimeout(r, 150));
+    const kjSheetCheck = await cdp.eval(`({
+      rows: document.querySelectorAll('#mobV2SheetOverlay .mob-sh-kj-row').length,
+      lenInputs: document.querySelectorAll('#mobV2SheetOverlay .mob-sh-len-inp').length,
+      toggles: document.querySelectorAll('#mobV2SheetOverlay .mob-sh-kj-tog').length,
+      hasBuildBtn: Boolean(document.getElementById('mobSheetKjBuildBtn')),
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    })`);
+    assert.ok(kjSheetCheck.rows >= 1, 'KJ sheet must render cable lines');
+    assert.ok(kjSheetCheck.lenInputs >= 1, 'KJ sheet must render length inputs');
+    assert.ok(kjSheetCheck.toggles >= 1, 'KJ sheet must render mount toggles');
+    assert.equal(kjSheetCheck.hasBuildBtn, true, 'KJ sheet must render build journal button');
+    assert.ok(kjSheetCheck.scrollWidth <= kjSheetCheck.innerWidth + 2, `KJ sheet overflow: ${kjSheetCheck.scrollWidth}`);
+    await cdp.screenshot('e2e_v20_sheet_kj.png');
+
+    // Docs sheet & close
+    await cdp.eval(`openMobileHubSheet('docs', '1001');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#mobV2SheetOverlay.is-open .mob-sh-body')?.textContent?.trim())`), 4000);
+    await cdp.eval(`closeMobileHubSheet();`);
+    await new Promise((r) => setTimeout(r, 250));
+
+    // 5c-3: Director Hub with Balance tile + Full Mode toggle
+    await switchRoleMobile('director');
+    await cdp.eval(`document.getElementById('toast-container')?.replaceChildren(); openCard('1001'); setCardTab('main'); if (typeof toggleMobileCardFullMode === 'function') toggleMobileCardFullMode(false);`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('mobCardV2Hub') && document.getElementById('mobHubBalanceTile'))`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+    const hubDirectorCheck = await cdp.eval(`(() => {
+      const isElVis = (el) => Boolean(el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0);
+      return {
+        balVisible: isElVis(document.getElementById('mobHubBalanceTile')),
+        tiles: document.querySelectorAll('#mobCardV2Hub .mob-hub-tile').length,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.equal(hubDirectorCheck.balVisible, true, 'Director Hub must show Balance tile');
+    assert.equal(hubDirectorCheck.tiles, 6, 'Director Hub must show 6 quick tiles');
+    assert.ok(hubDirectorCheck.scrollWidth <= hubDirectorCheck.innerWidth + 2, `Director hub overflow: ${hubDirectorCheck.scrollWidth}`);
+    await cdp.screenshot('e2e_v20_hub_director.png');
+
+    await cdp.eval(`toggleMobileCardFullMode(true);`);
+    await waitFor(() => cdp.eval(`(() => { const bar = document.querySelector('.mob-card-subtab-bar'); return document.body.classList.contains('mob-v2-full-mode') && Boolean(bar && getComputedStyle(bar).display !== 'none'); })()`), 4000);
+    await cdp.eval(`toggleMobileCardFullMode(false);`);
+
+    // 5c-4: Mobile Scheme Editor Dock (Stage 1)
+    await switchRoleMobile('admin');
+    await cdp.eval(`document.getElementById('toast-container')?.replaceChildren(); openSchemeEditor('1001');`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('_scheme_editor_modal')?.classList.contains('mob-scheme-active') && document.querySelector('#_scheme_editor_modal .mob-scheme-dock'))`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+    const schemeMobCheck = await cdp.eval(`(() => {
+      const isElVis = (el) => Boolean(el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0);
+      return {
+        dockVisible: isElVis(document.querySelector('#_scheme_editor_modal .mob-scheme-dock')),
+        portBtn: isElVis(document.getElementById('_mob_scheme_port_btn')),
+        bgBtn: isElVis(document.getElementById('_mob_scheme_bg_btn')),
+        colorBtn: isElVis(document.getElementById('_mob_scheme_color_btn')),
+        moreBtn: isElVis(document.getElementById('_mob_scheme_more_btn')),
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.equal(schemeMobCheck.dockVisible, true, 'Mobile scheme dock must be visible');
+    assert.equal(schemeMobCheck.portBtn, true, 'Mobile scheme port button must be visible');
+    assert.equal(schemeMobCheck.bgBtn, true, 'Mobile scheme plan backdrop button must be visible');
+    assert.equal(schemeMobCheck.colorBtn, true, 'Mobile scheme color button must be visible');
+    assert.equal(schemeMobCheck.moreBtn, true, 'Mobile scheme more button must be visible');
+    assert.ok(schemeMobCheck.scrollWidth <= schemeMobCheck.innerWidth + 2, `Mobile scheme overflow: ${schemeMobCheck.scrollWidth}`);
+    await cdp.screenshot('e2e_v20_scheme_mobile.png');
+    await cdp.eval(`document.getElementById('_scheme_close_btn')?.click();`);
+    await waitFor(() => cdp.eval(`!document.getElementById('_scheme_editor_modal')`), 4000);
 
     // 6. Desktop 1280x800 regression check
     await cdp.send('Emulation.setDeviceMetricsOverride', {
@@ -1002,7 +1164,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     await new Promise((r) => setTimeout(r, 200));
 
     const desktopCheck = await cdp.eval(`(() => {
-      const hiddenSelectors = ['.kj-mounted-pill-lbl', '.mob-tmc-fill-plan', '.mob-office-fo-checklist', '#mob-ptr-indicator', '.id-mod-mob-tabs'];
+      const hiddenSelectors = ['.kj-mounted-pill-lbl', '.mob-tmc-fill-plan', '.mob-office-fo-checklist', '#mob-ptr-indicator', '.id-mod-mob-tabs', '#mobCardV2Hub', '#mobDashV2', '#mobV2SheetOverlay'];
       const hiddenStates = hiddenSelectors.map(sel => {
         const el = document.querySelector(sel);
         return { sel, exists: Boolean(el), display: el ? getComputedStyle(el).display : 'none' };
@@ -1026,6 +1188,28 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(desktopCheck.tmcDisplay, 'table');
     assert.equal(desktopCheck.smrDisplay, 'table');
     await cdp.screenshot('e2e_v14_desktop_1280.png');
+
+    // Desktop parity check for v2 containers on Card main tab & Dashboard: Hub/DashV2 stay hidden, desktop KPI stays visible
+    await cdp.eval(`setCardTab('main');`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('cardTabPane-main'))`), 4000);
+    const desktopCardV2Hidden = await cdp.eval(`(() => {
+      const h = document.getElementById('mobCardV2Hub');
+      return !h || getComputedStyle(h).display === 'none';
+    })()`);
+    assert.equal(desktopCardV2Hidden, true, '#mobCardV2Hub must remain hidden on desktop 1280x800 main tab');
+
+    await cdp.eval(`go('dashboard');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('.mob-dash-kpi-grid'))`), 4000);
+    const desktopDashCheck = await cdp.eval(`(() => {
+      const v2 = document.getElementById('mobDashV2');
+      const kpi = document.querySelector('.mob-dash-kpi-grid');
+      return {
+        v2Hidden: !v2 || getComputedStyle(v2).display === 'none',
+        kpiVisible: Boolean(kpi && getComputedStyle(kpi).display !== 'none'),
+      };
+    })()`);
+    assert.equal(desktopDashCheck.v2Hidden, true, '#mobDashV2 must remain hidden on desktop 1280x800');
+    assert.equal(desktopDashCheck.kpiVisible, true, 'Desktop KPI grid must remain visible on desktop 1280x800');
 
     // Desktop parity check for non-admin roles: all controls stay visible at 1280x800
     await cdp.eval(`(() => {
