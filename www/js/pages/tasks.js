@@ -1454,7 +1454,7 @@ function buildMobileTaskCardHtml(ctx) {
       extraRow +
     '</div>' +
     '<div class="mob-task-card-foot">' +
-      '<span class="mob-task-date">' + escHtml(dateFoot) + '</span>' +
+      '<span class="mob-task-date">' + escHtml(dateFoot) + (ctx.inOrderPorts ? (' · ' + (ctx.factPorts === null ? 0 : ctx.factPorts) + '/' + ctx.inOrderPorts + ' п.') : '') + '</span>' +
       '<div class="mob-task-actions">' +
         extraActionHtml +
         '<button type="button" class="mob-card-btn" onclick="S.cardTab=\'chat\';openCard(\'' + tid + '\')" title="Открыть чат по заявке">' +

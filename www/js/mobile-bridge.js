@@ -188,6 +188,12 @@
           return;
         }
 
+        var hubSheet = document.getElementById('mobV2SheetOverlay');
+        if (hubSheet && hubSheet.classList.contains('is-open')) {
+          if (typeof window.closeMobileHubSheet === 'function') window.closeMobileHubSheet();
+          return;
+        }
+
         var sheets = Array.from(document.querySelectorAll('.mobile-bottom-sheet-overlay')).filter(function(overlay) {
           return getComputedStyle(overlay).display !== 'none';
         });

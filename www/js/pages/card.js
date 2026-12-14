@@ -1059,6 +1059,8 @@ function setCardTab(tabName) {
     return;
   }
   S.cardTab = tabName;
+  document.body.classList.toggle('mob-v2-full-mode', Boolean(S.mobCardFullMode));
+  document.body.classList.toggle('mob-v2-hub-mode', S.page === 'card' && tabName === 'main' && !S.mobCardFullMode);
   var btns = document.querySelectorAll('.card-tab-btn');
   for (var i = 0; i < btns.length; i++) {
     if (btns[i].getAttribute('data-tab') === tabName) {
@@ -1149,8 +1151,10 @@ function openCard(id) {
     var targetId = (S._cardOriginPage === 'kanban') ? ('kcard_' + id) : ('task_row_' + id);
     if (window.savePageScroll) window.savePageScroll(targetId);
   }
+  var isSwitchingTask = String(S.cardId || '') !== String(id || '');
   S.cardId = id;
   S.lastOpenedTaskId = id;
+  if (isSwitchingTask) S.mobCardFullMode = false;
   if (!S.cardTab) S.cardTab = 'main';
   S.cardDraft = {};
   S.cardConfirmOpen = false;
@@ -2574,6 +2578,7 @@ function pageCard() {
   })();
 
   var mobCardSubtabBar = '<div class="mob-card-subtab-bar swipe-carousel-row">' +
+    '<button type="button" class="mob-card-subtab-pill mob-hub-return-pill carousel-card" onclick="if(window.toggleMobileCardFullMode)window.toggleMobileCardFullMode(false,\'main\')">← Пульт</button>' +
     '<button type="button" class="mob-card-subtab-pill carousel-card' + (curTab === 'main' ? ' active' : '') + '" data-card-tab="main" onclick="setCardTab(\'main\')">Обзор</button>' +
     '<button type="button" class="mob-card-subtab-pill carousel-card' + (curTab === 'items' ? ' active' : '') + '" data-card-tab="items" onclick="setCardTab(\'items\')">СМР и спека</button>' +
     '<button type="button" class="mob-card-subtab-pill carousel-card' + (curTab === 'supply' ? ' active' : '') + '" data-card-tab="supply" onclick="setCardTab(\'supply\')">Снабжение / ТМЦ</button>' +
@@ -2928,7 +2933,12 @@ function pageCard() {
     '</div>';
   })();
 
+  var mobCardV2HubHtml = (typeof window.renderMobileCardHub === 'function')
+    ? window.renderMobileCardHub(t, { isWorker: isWorker, deadlineStr: deadlineStr, overdueBadge: overdueBadge, cleanPhone: cleanPhone, curTab: curTab })
+    : '';
+
   var paneMain = '<div id="cardTabPane-main" class="card-tab-pane" style="display:' + (curTab === 'main' ? 'block' : 'none') + '">' +
+    mobCardV2HubHtml +
     mobCardMainView +
     '<div class="card-info-dashboard">' +
       '<!-- ЛЕВАЯ КОЛОНКА -->' +
@@ -4044,6 +4054,8 @@ function pageCard() {
     : '';
 
   document.body.classList.toggle('mob-card-chat-active', curTab === 'chat');
+  document.body.classList.toggle('mob-v2-full-mode', Boolean(S.mobCardFullMode));
+  document.body.classList.toggle('mob-v2-hub-mode', curTab === 'main' && !S.mobCardFullMode);
 
   return stickyHeader +
     cancelledBanner +
@@ -4777,6 +4789,9 @@ function updateItemsSummary(taskId, items) {
 
   window._cardItemsTotal = totalCont;
   window.updateTotalWithDelivery();
+  if (typeof window.updateMobileHubCache === 'function') {
+    window.updateMobileHubCache(taskId, { items: items || [], tmcTotal: totalCont, tmcCustTotal: totalCust });
+  }
 
   var margin = totalCust - totalCont;
   var marginPct = totalCust > 0 ? Math.round((margin / totalCust) * 100) : 0;
@@ -5028,6 +5043,9 @@ window.loadCardShipments = function(taskId) {
       window._cardDeliveryCost = totalDelivery;
       if (typeof window.updateTotalWithDelivery === 'function') {
         window.updateTotalWithDelivery();
+      }
+      if (typeof window.updateMobileHubCache === 'function') {
+        window.updateMobileHubCache(taskId, { shipments: list, deliveryTotal: totalDelivery });
       }
 
       if (!list.length) {
@@ -6751,6 +6769,9 @@ function refreshAttachmentsList(taskId) {
     window._curTaskPhotoAttachments[taskId] = list.filter(function(a){ return a.type === 'photo_report'; });
     window._curPhotoReportsCount = photoCount;
     if (window.renderSmrChecklist) window.renderSmrChecklist(taskId);
+    if (typeof window.updateMobileHubCache === 'function') {
+      window.updateMobileHubCache(taskId, { attachments: list });
+    }
 
     if (!el) return;
 
@@ -6893,6 +6914,9 @@ function refreshPortsList(taskId) {
     window._curTaskTotalCableLen[taskId] = totalLen;
 
     if (window.renderSmrChecklist) window.renderSmrChecklist(taskId);
+    if (typeof window.updateMobileHubCache === 'function') {
+      window.updateMobileHubCache(taskId, { ports: allRows });
+    }
 
     var badgeEl = document.getElementById('portsCountBadge');
     if (badgeEl) {
@@ -8158,6 +8182,9 @@ function loadCardMaterials(taskId) {
 
     window._curMaterialsWrittenOff = materials.some(function(m){ return m.is_written_off; });
     if (window.renderSmrChecklist) window.renderSmrChecklist(taskId);
+    if (typeof window.updateMobileHubCache === 'function') {
+      window.updateMobileHubCache(taskId, { materials: materials });
+    }
 
     var hasSpec = materials.length > 0;
     var hasEquipment = materials.some(function(m){ return Boolean(m.is_equipment); });
@@ -9149,13 +9176,15 @@ function renderSmrChecklist(taskId) {
   var checkTmc = (tmcAccepted || tmcWrittenOff);
   var formattedEndDate = rawEndDate ? String(rawEndDate).slice(0, 10) : '';
 
-  var PHOTO_CHECKLIST_ITEMS = [
-    { key: 'before',  label: '1. Общий вид зоны работ ДО монтажа' },
-    { key: 'cabinet', label: '2. Телекоммуникационный шкаф / патч-панель' },
-    { key: 'routes',  label: '3. Проложенные трассы / кабель-канал' },
-    { key: 'outlets', label: '4. Розетки и маркировка портов крупным планом' },
-    { key: 'after',   label: '5. Общий вид ПОСЛЕ монтажа (итог)' }
-  ];
+  var PHOTO_CHECKLIST_ITEMS = (typeof window.getPhotoChecklistForTask === 'function')
+    ? window.getPhotoChecklistForTask(t).items
+    : [
+        { key: 'before',  label: '1. Общий вид зоны работ ДО монтажа' },
+        { key: 'cabinet', label: '2. Телекоммуникационный шкаф / патч-панель' },
+        { key: 'routes',  label: '3. Проложенные трассы / кабель-канал' },
+        { key: 'outlets', label: '4. Розетки и маркировка портов крупным планом' },
+        { key: 'after',   label: '5. Общий вид ПОСЛЕ монтажа (итог)' }
+      ];
 
   var foRows = PHOTO_CHECKLIST_ITEMS.map(function(fo) {
     var tag = '[ФО:' + fo.key + ']';
@@ -10288,6 +10317,9 @@ function loadCardDocuments(taskId) {
   api('/tasks/' + encodeURIComponent(taskId) + '/documents')
     .then(function(docs) {
       window._cardDocsCache = Array.isArray(docs) ? docs : [];
+      if (typeof window.updateMobileHubCache === 'function') {
+        window.updateMobileHubCache(taskId, { documents: window._cardDocsCache });
+      }
       if (!Array.isArray(docs) || !docs.length) {
         cont.innerHTML = '<div style="color:var(--text-3);font-size:.82rem;padding:8px 0">' +
           (isWorker

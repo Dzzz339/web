@@ -408,7 +408,8 @@ function renderNav() {
   document.body.classList.toggle('mob-subpage-active', S.page === 'card' || S.page === 'march-detail');
   document.body.classList.toggle('mob-card-page-active', S.page === 'card');
   if (S.page !== 'card') {
-    document.body.classList.remove('mob-card-chat-active');
+    document.body.classList.remove('mob-card-chat-active', 'mob-v2-hub-mode', 'mob-v2-full-mode');
+    if (typeof window.closeMobileHubSheet === 'function') window.closeMobileHubSheet();
   }
 
   // Обновляем заголовок в топбаре
@@ -418,6 +419,8 @@ function renderNav() {
       topbarTitle.innerHTML = '<span class="topbar-title-icon">' + ICONS.profile + '</span><span>Мой профиль</span>';
     } else if (S.page === 'card' && S.cardId) {
       topbarTitle.innerHTML = '<span class="topbar-title-icon">' + ICONS.tasks + '</span><span>№ ' + escHtml(String(S.cardId)) + '</span>';
+    } else if (S.page === 'dashboard' && typeof window.isMobileLayoutActive === 'function' && window.isMobileLayoutActive()) {
+      topbarTitle.innerHTML = '<span class="topbar-title-icon">' + (curItem ? curItem.icon : ICONS.dashboard) + '</span><span>Сводка</span>';
     } else if (curItem) {
       topbarTitle.innerHTML = '<span class="topbar-title-icon">' + curItem.icon + '</span><span>' + escHtml(curItem.label) + '</span>';
     } else if (S.page.startsWith('dash-')) {

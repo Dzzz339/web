@@ -324,11 +324,16 @@ body.mobile-layout-active .sidebar {
 }
 
 body.mobile-layout-active .sidebar:not(.mobile-open) {
-  left: -320px;
+  left: -340px !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  box-shadow: none !important;
 }
 
 body.mobile-layout-active .sidebar.mobile-open {
   left: 0 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
 }
 
 body.mobile-layout-active .sidebar-backdrop.active {

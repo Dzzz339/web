@@ -1,8 +1,8 @@
 {
-  "version": "1.6.0",
+  "version": "2.0.0",
   "branch": "phone-master",
-  "commit": "1.6.0-mobile-role-ui",
-  "updatedAt": "2026-12-11T11:55:00Z",
-  "message": "Ролевое разграничение интерфейса на телефоне: скрытие недоступных вкладок и кнопок редактирования для всех 9 ролей без изменения десктопа",
+  "commit": "2.0.0-mobile-v2-hub",
+  "updatedAt": "2026-12-14T11:00:00Z",
+  "message": "Mobile v2: пульт объекта в 1 экран, шторки ФО/КЖ/ТМЦ/Документы, сводка по этапам и мобильный редактор схем",
   "apkUrl": "https://github.com/Dzzz339/web/releases/download/latest/app-release.apk"
 }

@@ -26,8 +26,18 @@
     redoStack: [],
     maxUndo: 25,
     outletCounter: 1,
-    taskData: null
+    taskData: null,
+    zoom: 1,
+    panX: 0,
+    panY: 0,
+    pinchDist: 0,
+    pinchMidX: 0,
+    pinchMidY: 0
   };
+
+  function _isMobScheme() {
+    return typeof window.isMobileLayoutActive === 'function' && window.isMobileLayoutActive();
+  }
 
   /**
    * Открыть графический редактор схемы СКС
@@ -41,7 +51,11 @@
     _state.backgroundImage = null;
     _state.outletCounter = 1;
     _state.mode = 'line';
-    _state.color = '#1d4ed8';
+    _state.color = '#ea580c';
+    _state.zoom = 1;
+    _state.panX = 0;
+    _state.panY = 0;
+    var isMob = _isMobScheme();
 
     // Удаляем предыдущую модалку, если осталась
     var old = document.getElementById('_scheme_editor_modal');
@@ -49,34 +63,34 @@
 
     var modal = document.createElement('div');
     modal.id = '_scheme_editor_modal';
-    modal.className = 'modal-overlay';
+    modal.className = 'modal-overlay' + (isMob ? ' mob-scheme-active' : '');
     modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,0.85);z-index:999999;display:flex;flex-direction:column;padding:0;overflow:hidden;backdrop-filter:blur(4px)';
 
     modal.innerHTML = 
       '<div style="display:flex;flex-direction:column;width:100%;height:100vh;background:#f8fafc;overflow:hidden">' +
         // 1. Верхний заголовок и основные кнопки
-        '<header style="display:flex;justify-content:space-between;align-items:center;padding:10px 20px;background:#0f172a;color:#fff;border-bottom:1px solid #334155;flex-wrap:wrap;gap:10px">' +
-          '<div style="display:flex;align-items:center;gap:12px;min-width:0;max-width:100%">' +
-            '<span style="font-size:1.4rem">📐</span>' +
-            '<div>' +
-              '<div style="font-weight:700;font-size:1.05rem;letter-spacing:.3px">Редактор исполнительной схемы СКС · Заявка № ' + escHtml(taskId) + '</div>' +
-              '<div style="font-size:.78rem;color:#94a3b8">' + escHtml((_state.taskData && _state.taskData.address) || 'Чертеж помещения, трасс кабеля и розеток') + '</div>' +
+        '<header style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#0f172a;color:#fff;border-bottom:1px solid #334155;flex-wrap:wrap;gap:8px">' +
+          '<div style="display:flex;align-items:center;gap:10px;min-width:0;max-width:100%">' +
+            '<span style="font-size:1.25rem">📐</span>' +
+            '<div style="min-width:0">' +
+              '<div style="font-weight:700;font-size:.98rem;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Схема СКС · № ' + escHtml(taskId) + '</div>' +
+              '<div class="scheme-desk-only" style="font-size:.76rem;color:#94a3b8">' + escHtml((_state.taskData && _state.taskData.address) || 'Чертеж помещения, трасс кабеля и розеток') + '</div>' +
             '</div>' +
           '</div>' +
-          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%">' +
-            '<label class="btn btn-sm" style="background:#334155;color:#fff;cursor:pointer;font-size:.82rem;font-weight:600;display:inline-flex;align-items:center;gap:5px" title="Загрузить фото/план помещения (БТИ, план эвакуации) в качестве подложки">' +
+          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%">' +
+            '<label class="btn btn-sm scheme-desk-only" style="background:#334155;color:#fff;cursor:pointer;font-size:.82rem;font-weight:600;display:inline-flex;align-items:center;gap:5px" title="Загрузить фото/план помещения (БТИ, план эвакуации) в качестве подложки">' +
               '<span>🖼️ Подложка (план БТИ)</span>' +
-              '<input type="file" id="_scheme_backdrop_input" accept="image/*" style="display:none">' +
+              '<input type="file" id="_scheme_backdrop_input" accept="image/*,application/pdf,.pdf" style="display:none">' +
             '</label>' +
-            '<button type="button" class="btn btn-sm" id="_scheme_undo_btn" style="background:#334155;color:#fff;font-size:.82rem" title="Отменить последнее действие (Ctrl+Z)">↩️ Отмена</button>' +
-            '<button type="button" class="btn btn-sm" id="_scheme_clear_btn" style="background:#475569;color:#fff;font-size:.82rem" title="Очистить холст">🗑️ Очистить</button>' +
-            '<button type="button" class="btn btn-sm" id="_scheme_save_btn" style="background:#16a34a;color:#fff;font-weight:700;font-size:.85rem;padding:6px 16px;box-shadow:0 2px 8px rgba(22,163,74,0.4)" title="Сохранить схему в заявку (будет вшита в Альбом ИД)">💾 Сохранить в заявку</button>' +
+            '<button type="button" class="btn btn-sm" id="_scheme_undo_btn" style="background:#334155;color:#fff;font-size:.82rem" title="Отменить последнее действие (Ctrl+Z)">↩️</button>' +
+            '<button type="button" class="btn btn-sm scheme-desk-only" id="_scheme_clear_btn" style="background:#475569;color:#fff;font-size:.82rem" title="Очистить холст">🗑️ Очистить</button>' +
+            '<button type="button" class="btn btn-sm" id="_scheme_save_btn" style="background:#16a34a;color:#fff;font-weight:700;font-size:.82rem;padding:6px 12px;box-shadow:0 2px 8px rgba(22,163,74,0.4)" title="Сохранить схему в заявку (будет вшита в Альбом ИД)">💾 Сохранить</button>' +
             '<button type="button" class="btn btn-sm btn-ghost" id="_scheme_close_btn" style="color:#94a3b8;font-size:1.2rem;padding:2px 8px;line-height:1" title="Закрыть редактор">✕</button>' +
           '</div>' +
         '</header>' +
 
-        // 2. Панель инструментов (Toolbar)
-        '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 20px;background:#ffffff;border-bottom:1.5px solid #e2e8f0;flex-wrap:wrap;gap:12px;box-shadow:0 1px 4px rgba(0,0,0,0.03)">' +
+        // 2. Панель инструментов (Toolbar — сворачивается на мобильном в нижнюю панель)
+        '<div class="scheme-desk-only" style="display:flex;justify-content:space-between;align-items:center;padding:8px 20px;background:#ffffff;border-bottom:1.5px solid #e2e8f0;flex-wrap:wrap;gap:12px;box-shadow:0 1px 4px rgba(0,0,0,0.03)">' +
           // Режимы рисования
           '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%">' +
             '<span style="font-size:.76rem;font-weight:700;color:#64748b;text-transform:uppercase;margin-right:4px">Инструменты:</span>' +
@@ -118,10 +132,10 @@
 
         // 3. Рабочая область с холстом (Canvas workspace)
         '<div id="_scheme_canvas_wrap" style="flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;background:#cbd5e1;padding:20px;position:relative">' +
-          '<div style="box-shadow:0 12px 36px rgba(0,0,0,0.25);border-radius:6px;background:#fff;line-height:0;position:relative">' +
+          '<div id="_scheme_canvas_stage" style="box-shadow:0 12px 36px rgba(0,0,0,0.25);border-radius:6px;background:#fff;line-height:0;position:relative;transform-origin:center center">' +
             '<canvas id="_scheme_canvas" width="' + _state.width + '" height="' + _state.height + '" style="display:block;cursor:crosshair;border-radius:6px"></canvas>' +
             // Нижний штамп по ГОСТу в правом нижнем углу холста (водяной блок)
-            '<div id="_scheme_stamp" style="position:absolute;bottom:0;right:0;width:340px;background:rgba(255,255,255,0.95);border-top:1.5px solid #0f172a;border-left:1.5px solid #0f172a;padding:8px 12px;font-family:sans-serif;font-size:11px;color:#0f172a;line-height:1.35;pointer-events:none;border-bottom-right-radius:6px">' +
+            '<div id="_scheme_stamp" class="scheme-desk-only" style="position:absolute;bottom:0;right:0;width:340px;background:rgba(255,255,255,0.95);border-top:1.5px solid #0f172a;border-left:1.5px solid #0f172a;padding:8px 12px;font-family:sans-serif;font-size:11px;color:#0f172a;line-height:1.35;pointer-events:none;border-bottom-right-radius:6px">' +
               '<div style="font-weight:800;font-size:12px;border-bottom:1px solid #cbd5e1;padding-bottom:3px;margin-bottom:3px;text-transform:uppercase">Исполнительная схема трасс СКС</div>' +
               '<div>Заказчик: <b>' + escHtml((_state.taskData && _state.taskData.customer) || 'ПАО Сбербанк') + '</b></div>' +
               '<div>Объект: <b>' + escHtml((_state.taskData && _state.taskData.address) || '—') + '</b></div>' +
@@ -131,6 +145,14 @@
               '</div>' +
             '</div>' +
           '</div>' +
+        '</div>' +
+        // 4. Мобильная компактная нижняя панель инструментов (Этап 1: трассы + порты + подложка)
+        '<div class="mob-scheme-dock" id="_mob_scheme_dock">' +
+          '<button type="button" class="mob-scheme-dock-btn active" data-mob-mode="line">📏 Трасса</button>' +
+          '<button type="button" class="mob-scheme-dock-btn" data-mob-mode="outlet" id="_mob_scheme_port_btn">🔌 Порт #1</button>' +
+          '<button type="button" class="mob-scheme-dock-btn" id="_mob_scheme_bg_btn">🖼️ План</button>' +
+          '<button type="button" class="mob-scheme-dock-btn" id="_mob_scheme_color_btn">🎨 Цвет</button>' +
+          '<button type="button" class="mob-scheme-dock-btn" id="_mob_scheme_more_btn">⋯ Ещё</button>' +
         '</div>' +
       '</div>';
 
@@ -287,24 +309,152 @@
       };
     }
 
-    // Загрузка подложки (БТИ)
+    // Загрузка подложки (БТИ: фото или 1-я страница PDF)
     var bgInp = document.getElementById('_scheme_backdrop_input');
+    function applyBackdropFile(file) {
+      if (!file) return;
+      var isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+      if (isPdf) {
+        if (window.pdfjsLib && window.pdfjsLib.getDocument) {
+          var pdfReader = new FileReader();
+          pdfReader.onload = function(evt) {
+            window.pdfjsLib.getDocument({ data: evt.target.result }).promise.then(function(pdf) {
+              return pdf.getPage(1);
+            }).then(function(page) {
+              var vp = page.getViewport({ scale: 1.5 });
+              var cv = document.createElement('canvas');
+              cv.width = vp.width;
+              cv.height = vp.height;
+              return page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise.then(function() {
+                var img = new Image();
+                img.onload = function() {
+                  _state.backgroundImage = img;
+                  _redrawAll();
+                  _saveSnapshot();
+                  if (typeof showToast === 'function') showToast('✓ План PDF загружен как подложка', 'success');
+                };
+                img.src = cv.toDataURL('image/png');
+              });
+            }).catch(function() {
+              if (typeof showToast === 'function') showToast('Не удалось открыть PDF как подложку — выберите фото/скриншот плана', 'warning');
+            });
+          };
+          pdfReader.readAsArrayBuffer(file);
+        } else {
+          if (typeof showToast === 'function') showToast('Выберите фото или скриншот плана (JPG/PNG) для подложки', 'info');
+        }
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function(evt) {
+        var img = new Image();
+        img.onload = function() {
+          _state.backgroundImage = img;
+          _redrawAll();
+          _saveSnapshot();
+          if (typeof showToast === 'function') showToast('✓ План помещения загружен как подложка', 'success');
+        };
+        img.src = evt.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
     if (bgInp) {
       bgInp.onchange = function(e) {
-        var file = e.target.files && e.target.files[0];
-        if (!file) return;
-        var reader = new FileReader();
-        reader.onload = function(evt) {
-          var img = new Image();
-          img.onload = function() {
-            _state.backgroundImage = img;
-            _redrawAll();
-            _saveSnapshot();
-            if (typeof showToast === 'function') showToast('✓ План помещения загружен как подложка', 'success');
-          };
-          img.src = evt.target.result;
-        };
-        reader.readAsDataURL(file);
+        applyBackdropFile(e.target.files && e.target.files[0]);
+      };
+    }
+
+    // Мобильный нижний док инструментов + выбор подложки из вложений заявки
+    var dockBtns = document.querySelectorAll('.mob-scheme-dock-btn[data-mob-mode]');
+    dockBtns.forEach(function(btn) {
+      btn.onclick = function() {
+        dockBtns.forEach(function(b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+        _state.mode = btn.getAttribute('data-mob-mode');
+        toolBtns.forEach(function(b) {
+          var match = b.getAttribute('data-mode') === _state.mode;
+          b.classList.toggle('btn-primary', match);
+          b.classList.toggle('btn-ghost', !match);
+        });
+      };
+    });
+
+    var mobColorBtn = document.getElementById('_mob_scheme_color_btn');
+    if (mobColorBtn) {
+      var mobColors = ['#ea580c', '#1d4ed8', '#16a34a', '#dc2626', '#0f172a'];
+      var mobColorNames = { '#ea580c': 'Оранжевый', '#1d4ed8': 'Синий', '#16a34a': 'Зелёный', '#dc2626': 'Красный', '#0f172a': 'Чёрный' };
+      mobColorBtn.onclick = function() {
+        var idx = mobColors.indexOf(_state.color);
+        _state.color = mobColors[(idx + 1) % mobColors.length];
+        if (typeof showToast === 'function') showToast('Цвет линии: ' + (mobColorNames[_state.color] || _state.color), 'info');
+      };
+    }
+
+    var mobMoreBtn = document.getElementById('_mob_scheme_more_btn');
+    if (mobMoreBtn) {
+      mobMoreBtn.onclick = function() {
+        var m = document.getElementById('_scheme_editor_modal');
+        if (m) m.classList.toggle('mob-scheme-tools-expanded');
+      };
+    }
+
+    var mobBgBtn = document.getElementById('_mob_scheme_bg_btn');
+    if (mobBgBtn) {
+      mobBgBtn.onclick = function() {
+        var oldSh = document.getElementById('_mob_scheme_bg_sheet');
+        if (oldSh) oldSh.remove();
+        var sh = document.createElement('div');
+        sh.id = '_mob_scheme_bg_sheet';
+        sh.className = 'mob-scheme-backdrop-sheet';
+        sh.innerHTML = '<div class="mob-v2-sheet" style="transform:none">' +
+          '<div class="mob-sh-handle"><span></span></div>' +
+          '<div class="mob-sh-hdr"><div class="mob-sh-title"><h3>Подложка плана</h3></div><button type="button" class="mob-sh-close" onclick="document.getElementById(\'_mob_scheme_bg_sheet\').remove()">✕</button></div>' +
+          '<div class="mob-sh-body">' +
+            '<button type="button" class="mob-sh-pri-btn" onclick="var inp=document.getElementById(\'_scheme_backdrop_input\');document.getElementById(\'_mob_scheme_bg_sheet\').remove();if(inp)inp.click();">📷 Выбрать фото / PDF с телефона</button>' +
+            '<div id="_mob_scheme_att_list" class="mob-sh-empty">Загрузка планов из заявки…</div>' +
+          '</div>' +
+        '</div>';
+        sh.addEventListener('click', function(ev) { if (ev.target === sh) sh.remove(); });
+        document.body.appendChild(sh);
+        if (typeof api === 'function' && _state.taskId) {
+          api('/tasks/' + encodeURIComponent(_state.taskId) + '/attachments').then(function(atts) {
+            var box = document.getElementById('_mob_scheme_att_list');
+            if (!box) return;
+            var imgs = (Array.isArray(atts) ? atts : []).filter(function(a) {
+              return a && ((a.mime_type && a.mime_type.indexOf('image/') === 0) || /\.(png|jpe?g|webp)$/i.test(a.original_name || ''));
+            });
+            if (!imgs.length) {
+              box.textContent = 'В заявке нет изображений подложки';
+              return;
+            }
+            box.className = '';
+            box.innerHTML = imgs.map(function(a) {
+              var nm = a.original_name || ('Файл #' + a.id);
+              return '<button type="button" class="mob-sh-doc-row" style="width:100%;margin-bottom:6px" data-att-id="' + Number(a.id) + '">' +
+                '<span class="mob-sh-ext is-blue">IMG</span>' +
+                '<div class="mob-sh-doc-info"><b>' + escHtml(nm) + '</b><span>Использовать как подложку</span></div>' +
+                '<span>→</span>' +
+              '</button>';
+            }).join('');
+            box.querySelectorAll('button[data-att-id]').forEach(function(b) {
+              b.onclick = function() {
+                var aid = b.getAttribute('data-att-id');
+                var url = (typeof window.withAuthToken === 'function') ? window.withAuthToken('/api/attachments/' + aid) : ('/api/attachments/' + aid);
+                var img = new Image();
+                img.crossOrigin = 'anonymous';
+                img.onload = function() {
+                  _state.backgroundImage = img;
+                  _redrawAll();
+                  _saveSnapshot();
+                  sh.remove();
+                  if (typeof showToast === 'function') showToast('✓ Подложка применена', 'success');
+                };
+                img.src = url;
+              };
+            });
+          }).catch(function(){});
+        }
       };
     }
 
@@ -388,21 +538,53 @@
       }
     };
 
-    // Touch события для смартфонов и планшетов
+    // Touch события + pinch-zoom 2 пальцами для смартфонов и планшетов
+    function applyStageTransform() {
+      var stage = document.getElementById('_scheme_canvas_stage');
+      if (stage) {
+        stage.style.transform = 'translate(' + _state.panX + 'px,' + _state.panY + 'px) scale(' + _state.zoom + ')';
+      }
+    }
+
     c.ontouchstart = function(e) {
       e.preventDefault();
+      if (e.touches && e.touches.length === 2) {
+        _state.isDrawing = false;
+        var dx = e.touches[0].clientX - e.touches[1].clientX;
+        var dy = e.touches[0].clientY - e.touches[1].clientY;
+        _state.pinchDist = Math.hypot(dx, dy);
+        _state.pinchMidX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        _state.pinchMidY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        return;
+      }
       var pt = getCoords(e);
       _onPointerDown(pt.x, pt.y);
     };
 
     c.ontouchmove = function(e) {
       e.preventDefault();
+      if (e.touches && e.touches.length === 2 && _state.pinchDist > 0) {
+        var dx = e.touches[0].clientX - e.touches[1].clientX;
+        var dy = e.touches[0].clientY - e.touches[1].clientY;
+        var dist = Math.hypot(dx, dy);
+        var midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        var midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        _state.zoom = Math.max(0.6, Math.min(3.0, _state.zoom * (dist / _state.pinchDist)));
+        _state.panX += (midX - _state.pinchMidX);
+        _state.panY += (midY - _state.pinchMidY);
+        _state.pinchDist = dist;
+        _state.pinchMidX = midX;
+        _state.pinchMidY = midY;
+        applyStageTransform();
+        return;
+      }
       var pt = getCoords(e);
       _onPointerMove(pt.x, pt.y);
     };
 
     c.ontouchend = function(e) {
       e.preventDefault();
+      if (!e.touches || e.touches.length < 2) _state.pinchDist = 0;
       _onPointerUp(_state.lastX, _state.lastY);
     };
   }
@@ -508,9 +690,14 @@
   // Штамп розетки 2xRJ-45 (ГОСТ СКС)
   function _drawOutletStamp(x, y) {
     var ctx = _state.ctx;
-    var label = prompt('Номер розетки / рабочего места:', 'РМ-' + _state.outletCounter + ' (1.' + (_state.outletCounter < 10 ? '0' + _state.outletCounter : _state.outletCounter) + ')');
+    var defaultLabel = 'РМ-' + _state.outletCounter;
+    var label = _isMobScheme()
+      ? defaultLabel
+      : prompt('Номер розетки / рабочего места:', defaultLabel + ' (1.' + (_state.outletCounter < 10 ? '0' + _state.outletCounter : _state.outletCounter) + ')');
     if (label === null) return;
     _state.outletCounter++;
+    var mobPortBtn = document.getElementById('_mob_scheme_port_btn');
+    if (mobPortBtn) mobPortBtn.textContent = '🔌 Порт #' + _state.outletCounter;
 
     ctx.save();
     // Корпус розетки (квадрат)

@@ -433,9 +433,12 @@ function pageDash(subSection) {
       '</div>' + bar(c.doneTasks, c.totalTasks) + '</div>';
   });
 
-  return '<h1 class="page-title mob-hide-page-title">Дашборд</h1>' +
-    importBanner() +
-    '<div class="g4 mob-dash-kpi-grid">' +
+  var mobDashV2Html = (typeof window.renderMobileDashboardV2 === 'function')
+    ? window.renderMobileDashboardV2({ total: total, done: done, pend: pend, overdue: overdue, revenue: revenue })
+    : '';
+  return '<h1 class="page-title mob-hide-page-title">Дашборд</h1>' + mobDashV2Html +
+    '<div class="mob-v2-hide-on-mobile">' + importBanner() + '</div>' +
+    '<div class="g4 mob-dash-kpi-grid mob-v2-hide-on-mobile">' +
       // ПЛИТКА 1: Всего заявок (Интерактивная)
       '<div class="card stat" style="cursor:pointer; transition:transform 0.12s;" onmouseover="this.style.transform=\'translateY(-2px)\'" onmouseout="this.style.transform=\'none\'" onclick="filterAndGoTasks({})" title="Перейти ко всем заявкам">' +
         '<div class="stat-lbl">Всего заявок ➔</div><div class="stat-val">' + fmtN(total) + '</div>' +
@@ -457,7 +460,7 @@ function pageDash(subSection) {
         '<div class="stat-lbl">Сумма договоров ➔</div><div class="stat-val" style="font-size:1.4rem">' + fmtMoney(revenue) + '</div>' +
         '<div class="stat-sub">по всем заявкам (клик для среза по Заказчикам)</div></div>' +
     '</div>' +
-    '<div class="card p mob-dash-regions-card"><div class="sec-title" style="display:flex; justify-content:space-between; align-items:center"><span>Топ регионов (кликните для отбора заявок)</span><button class="btn btn-sm btn-ghost" onclick="go(\'dash-customers\')">Группировка по Заказчикам ➔</button></div>' + (top || '<p class="t3">Нет данных</p>') + '</div>';
+    '<div class="card p mob-dash-regions-card mob-v2-hide-on-mobile"><div class="sec-title" style="display:flex; justify-content:space-between; align-items:center"><span>Топ регионов (кликните для отбора заявок)</span><button class="btn btn-sm btn-ghost" onclick="go(\'dash-customers\')">Группировка по Заказчикам ➔</button></div>' + (top || '<p class="t3">Нет данных</p>') + '</div>';
 }
 
 // ─── PAGE: SUPPLY ─────────────────────────────────────────────────────────────

@@ -86,6 +86,10 @@
     var stateChanged = lastMobileState !== null && lastMobileState !== active;
     lastMobileState = active;
     document.body.classList.toggle('mobile-layout-active', active);
+    if (!active) {
+      document.body.classList.remove('mob-v2-hub-mode', 'mob-v2-full-mode');
+      if (typeof window.closeMobileHubSheet === 'function') window.closeMobileHubSheet();
+    }
     document.querySelectorAll('table').forEach(enhanceTable);
     document.querySelectorAll('[style*="grid-template-columns"]').forEach(adaptInlineGrid);
     if (!active) restoreInlineGrids();

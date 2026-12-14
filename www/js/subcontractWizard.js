@@ -1904,6 +1904,9 @@
     var custAmount = Number(t.amount || 0);
     var taxCalc = window._calculateSmrTaxes(totalSubAmount, curTaxMode, isTaxIncluded, taskId);
     var totalOutflow = taxCalc.totalWithTax + totalThirdPartyAmount;
+    if (typeof window.updateMobileHubCache === 'function') {
+      window.updateMobileHubCache(taskId, { smrTotal: totalOutflow });
+    }
     var netMargin = custAmount > 0 ? (custAmount - totalOutflow) : 0;
     var netMarginPct = custAmount > 0 ? Math.round((netMargin / custAmount) * 100) : 0;
     var curOwnObj = ownList.find(function(oc){ return oc.id === curOwnId; }) || {};
