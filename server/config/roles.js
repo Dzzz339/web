@@ -95,3 +95,11 @@ export function isValidRole(role) {
 }
 
 export const ROLE_LIST = Object.values(ROLES);
+
+export const STAFF = ['admin', 'director', 'manager', 'logistics', 'designer', 'accountant', 'to_engineer'];
+export const MGR = ['admin', 'director', 'manager', 'to_engineer'];
+
+export function isStaffRole(user) {
+  if (!user) return false;
+  return STAFF.includes(String(user.role || '').toLowerCase());
+}

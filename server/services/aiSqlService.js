@@ -1,6 +1,12 @@
 import '../config/loadEnv.js';
+import pg from 'pg';
 import OpenAI from 'openai';
 import { pool } from '../config/db.js';
+import { isStaffRole } from '../config/roles.js';
+
+const aiPool = process.env.AI_DATABASE_URL
+  ? new pg.Pool({ connectionString: process.env.AI_DATABASE_URL, max: 3, idleTimeoutMillis: 30000 })
+  : null;
 
 function getSqlAiConfig() {
   const url = (process.env.AI_BASE_URL || 'https://api.deepseek.com/v1').replace(/\/+$/, '');
@@ -83,7 +89,7 @@ const AI_VIEWS_SCHEMA = `
    - category (TEXT): категория ('cable', 'keystone', 'box', 'conduit', 'hardware')
    - unit (TEXT): ед. изм. ('м', 'шт')
    - warehouse_name (TEXT): название склада
-   - is_central (BOOLEAN): признак центрального склада
+   - warehouse_type (TEXT): тип склада ('central' - центральный, 'regional' - региональный, 'contractor' - подрядчика)
    - total_quantity (NUMERIC): общий остаток
    - reserved_qty (NUMERIC): в резерве под выезды
    - free_stock (NUMERIC): свободно к выдаче
@@ -126,10 +132,22 @@ export function validateAiSql(sqlQuery) {
     return { valid: false, error: 'Разрешены только запросы на чтение (SELECT)' };
   }
 
-  // 2. Блокировка опасных ключевых слов и инъекций
-  const forbiddenPattern = /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|EXEC|EXECUTE|PG_SLEEP|INTO|COPY|FILE|SYSTEM)\b|;|--|\/\*/i;
+  // 2. Блокировка опасных ключевых слов, системных таблиц, подзапросов и инъекций
+  const forbiddenPattern = /\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|CREATE|GRANT|REVOKE|EXEC|EXECUTE|UNION|INTERSECT|EXCEPT|WITH|INTO|COPY|FILE|SYSTEM|PG_SLEEP|PG_READ_FILE|PG_READ_BINARY_FILE|PG_LS_DIR|PG_STAT_FILE|PG_TERMINATE_BACKEND|PG_CANCEL_BACKEND|LO_IMPORT|LO_EXPORT|DBLINK|QUERY_TO_XML|CURRENT_SETTING|SET_CONFIG|INET_SERVER_ADDR|PG_CATALOG|INFORMATION_SCHEMA)\b|;|--|\/\*/i;
   if (forbiddenPattern.test(clean)) {
-    return { valid: false, error: 'Обнаружены недопустимые операторы модификации данных' };
+    return { valid: false, error: 'Обнаружены недопустимые операторы или системные функции' };
+  }
+
+  // Запрет подзапросов в FROM/JOIN и неявных comma-join (FROM v_ai_users, users)
+  if (/\b(?:FROM|JOIN)\s*\(/i.test(clean)) {
+    return { valid: false, error: 'Подзапросы в FROM/JOIN запрещены' };
+  }
+  const fromClauseRegex = /\bFROM\s+([^;]+?)(?=\bWHERE\b|\bGROUP\b|\bORDER\b|\bLIMIT\b|\bHAVING\b|\)|$)/gi;
+  let fromClauseMatch;
+  while ((fromClauseMatch = fromClauseRegex.exec(clean)) !== null) {
+    if (fromClauseMatch[1].includes(',')) {
+      return { valid: false, error: 'Неявные объединения через запятую (comma-join) запрещены' };
+    }
   }
 
   // 3. Проверка источников: разрешены ТОЛЬКО безопасные витрины v_ai_*
@@ -149,29 +167,35 @@ export function validateAiSql(sqlQuery) {
     return { valid: false, error: 'В запросе не указана ни одна разрешенная витрина данных' };
   }
 
-  // 4. Ограничение количества строк (не более 40 строк)
-  if (!/\bLIMIT\s+\d+/i.test(clean)) {
+  // 4. Ограничение количества строк (не более 50 строк)
+  const limitMatch = clean.match(/\bLIMIT\s+(\d+)\b/i);
+  if (!limitMatch) {
     clean += ' LIMIT 30';
+  } else if (Number(limitMatch[1]) > 50) {
+    return { valid: false, error: 'LIMIT не может превышать 50 строк' };
   }
 
   return { valid: true, sql: clean };
 }
 
 /**
- * Безопасное выполнение SQL-запроса в PostgreSQL с таймаутом
+ * Безопасное выполнение SQL-запроса в PostgreSQL в READ ONLY транзакции с таймаутом
  */
 export async function executeAiSql(validSql) {
-  const client = await pool.connect();
+  const db = aiPool || pool;
+  const client = await db.connect();
   try {
-    // Таймаут выполнения запроса 3 секунды, чтобы исключить зависания
+    await client.query('BEGIN READ ONLY');
     await client.query('SET LOCAL statement_timeout = 3000');
     const res = await client.query(validSql);
+    await client.query('COMMIT');
     return {
       success: true,
       rows: res.rows || [],
       rowCount: res.rowCount || 0
     };
   } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
     console.error('[AI SQL Execute Error]:', err.message, '| Query:', validSql);
     return {
       success: false,
@@ -186,6 +210,7 @@ export async function executeAiSql(validSql) {
  * Генерация и выполнение безопасного SQL-запроса по вопросу пользователя
  */
 export async function generateAndRunSqlContext(userQuery, user) {
+  if (!isStaffRole(user)) return null;
   if (!userQuery || typeof userQuery !== 'string') return null;
   const q = userQuery.trim();
 

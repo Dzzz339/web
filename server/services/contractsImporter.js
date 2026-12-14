@@ -505,173 +505,199 @@ export async function importContractsFromExcel(filePath, pool) {
   let importedCount = 0;
   let updatedCount = 0;
   let multiLotCount = 0;
+  const rowErrors = [];
   const customerMap = new Map();
 
-  // 1. Сначала загрузим существующих заказчиков из contractors
-  const { rows: existingContractors } = await pool.query(`
-    SELECT id, name_short, inn FROM contractors WHERE type = 'customer'
-  `);
-  existingContractors.forEach(c => {
-    customerMap.set(c.name_short.trim().toLowerCase(), c.id);
-  });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
 
-  // 2. Проходим по всем строкам Excel
-  for (let i = 1; i < rows.length; i++) {
-    const item = parseContractRow(rows[i]);
-    if (!item || !item.internal_number) continue;
+    // 1. Сначала загрузим существующих заказчиков из contractors
+    const { rows: existingContractors } = await client.query(`
+      SELECT id, name_short, inn FROM contractors WHERE type = 'customer'
+    `);
+    existingContractors.forEach(c => {
+      if (c.name_short) customerMap.set(c.name_short.trim().toLowerCase(), c.id);
+    });
 
-    totalParsed++;
-    if ((item.lots && item.lots.length > 0) || (item.agreements && item.agreements.length > 0)) multiLotCount++;
+    // 2. Проходим по всем строкам Excel (каждая строка защищена SAVEPOINT)
+    for (let i = 1; i < rows.length; i++) {
+      const item = parseContractRow(rows[i]);
+      if (!item || !item.internal_number) continue;
 
-    // Привязываем заказчика или создаем нового
-    let customerId = null;
-    const custKey = item.customer_name.trim().toLowerCase();
-    if (customerMap.has(custKey)) {
-      customerId = customerMap.get(custKey);
-    } else if (item.customer_name && item.customer_name !== 'Не указан') {
+      totalParsed++;
+      if ((item.lots && item.lots.length > 0) || (item.agreements && item.agreements.length > 0)) multiLotCount++;
+
+      const spName = `row_${i}`;
+      await client.query(`SAVEPOINT ${spName}`);
       try {
-        const innMatch = item.customer_name.match(/\b(\d{10}|\d{12})\b/);
-        const extractedInn = innMatch ? innMatch[1] : null;
-        let newCust = null;
-        if (extractedInn) {
-          const res = await pool.query(`
-            INSERT INTO contractors (name_short, name_full, inn, type, status)
-            VALUES ($1, $2, $3, 'customer', 'active')
-            ON CONFLICT (inn) DO UPDATE SET name_short = EXCLUDED.name_short
-            RETURNING id
-          `, [item.customer_name, item.customer_name, extractedInn]);
-          newCust = res.rows;
-        } else {
-          // ИНН неизвестен - создаем без псевдо-ИНН (NULL)
-          const res = await pool.query(`
-            INSERT INTO contractors (name_short, name_full, inn, type, status)
-            VALUES ($1, $2, NULL, 'customer', 'active')
-            RETURNING id
-          `, [item.customer_name, item.customer_name]);
-          newCust = res.rows;
-        }
-        if (newCust && newCust.length > 0) {
-          customerId = newCust[0].id;
-          customerMap.set(custKey, customerId);
-        }
-      } catch (err) {
-        console.warn(`Could not create customer ${item.customer_name}:`, err.message);
-      }
-    }
-
-    // Сохраняем договор
-    try {
-      const existing = await pool.query(`
-        SELECT id FROM contracts WHERE internal_number = $1 LIMIT 1
-      `, [item.internal_number]);
-
-      let contractId = null;
-
-      if (existing.rows.length > 0) {
-        contractId = existing.rows[0].id;
-        await pool.query(`
-          UPDATE contracts SET
-            contract_number = COALESCE(NULLIF($1, ''), contract_number),
-            contract_date = COALESCE($2, contract_date),
-            contract_type_summary = $3,
-            customer_name = $4,
-            customer_id = COALESCE($5, customer_id),
-            our_entity_region = $6,
-            our_entity_name = $7,
-            delivery_place = $8,
-            subject = $9,
-            zakupki_url = COALESCE(NULLIF($10, ''), zakupki_url),
-            deadline_raw = $11,
-            deadline_date = COALESCE($12, deadline_date),
-            payment_terms = COALESCE(NULLIF($13, ''), payment_terms),
-            security_amount = $14,
-            security_condition = $15,
-            discount_percent = $16,
-            amount = $17,
-            platform = $18,
-            contacts_raw = $19,
-            status = COALESCE(NULLIF(contracts.status, ''), $20),
-            lots = $21,
-            raw_data = $22,
-            updated_at = NOW()
-          WHERE internal_number = $23
-        `, [
-          item.contract_number, item.contract_date, item.contract_type_summary,
-          item.customer_name, customerId, item.our_entity_region, item.our_entity_name,
-          item.delivery_place, item.subject, item.zakupki_url, item.deadline_raw,
-          item.deadline_date, item.payment_terms, item.security_amount, item.security_condition,
-          item.discount_percent, item.amount, item.platform, item.contacts_raw,
-          item.status, JSON.stringify(item.lots), JSON.stringify(item.raw_data),
-          item.internal_number
-        ]);
-        updatedCount++;
-      } else {
-        const ins = await pool.query(`
-          INSERT INTO contracts (
-            internal_number, contract_number, contract_date, contract_type_summary,
-            customer_name, customer_id, our_entity_region, our_entity_name,
-            delivery_place, subject, terms_text, zakupki_url,
-            deadline_raw, deadline_date, payment_terms,
-            security_amount, security_condition, discount_percent, amount,
-            platform, cloud_url, contacts_raw, status, lots, raw_data
-          ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, '', $11,
-            $12, $13, $14, $15, $16, $17, $18, $19, '', $20, $21, $22, $23
-          ) RETURNING id
-        `, [
-          item.internal_number, item.contract_number, item.contract_date, item.contract_type_summary,
-          item.customer_name, customerId, item.our_entity_region, item.our_entity_name,
-          item.delivery_place, item.subject, item.zakupki_url,
-          item.deadline_raw, item.deadline_date, item.payment_terms,
-          item.security_amount, item.security_condition, item.discount_percent, item.amount,
-          item.platform, item.contacts_raw, item.status, JSON.stringify(item.lots), JSON.stringify(item.raw_data)
-        ]);
-        contractId = ins.rows[0].id;
-        importedCount++;
-      }
-
-      // Сохраняем дополнительные соглашения по регионам
-      if (contractId && item.agreements && item.agreements.length > 0) {
-        for (const ag of item.agreements) {
-          const exAg = await pool.query(
-            'SELECT id FROM contract_agreements WHERE contract_id = $1 AND agreement_number = $2 LIMIT 1',
-            [contractId, ag.agreement_number]
-          );
-          const coords = resolveCityCoordinates(ag.city || ag.region) || resolveCityCoordinates(ag.region);
-          const geoLat = coords ? coords.lat : null;
-          const geoLon = coords ? coords.lon : null;
-
-          if (exAg.rows.length === 0) {
-            await pool.query(`
-              INSERT INTO contract_agreements (
-                contract_id, agreement_number, agreement_code, external_number,
-                region, city, geo_lat, geo_lon, status, created_at, updated_at
-              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active', NOW(), NOW())
-            `, [contractId, ag.agreement_number, ag.agreement_code, ag.external_number, ag.region, ag.city, geoLat, geoLon]);
-          } else {
-            await pool.query(`
-              UPDATE contract_agreements SET
-                agreement_code = $1,
-                external_number = COALESCE(NULLIF($2, ''), external_number),
-                region = COALESCE(NULLIF($3, ''), region),
-                city = COALESCE(NULLIF($4, ''), city),
-                geo_lat = COALESCE(geo_lat, $5),
-                geo_lon = COALESCE(geo_lon, $6),
-                updated_at = NOW()
-              WHERE id = $7
-            `, [ag.agreement_code, ag.external_number, ag.region, ag.city, geoLat, geoLon, exAg.rows[0].id]);
+        // Привязываем заказчика или создаем нового
+        let customerId = null;
+        let newCustomerCacheKey = null;
+        const custKey = (item.customer_name || '').trim().toLowerCase();
+        if (custKey && customerMap.has(custKey)) {
+          customerId = customerMap.get(custKey);
+        } else if (item.customer_name && item.customer_name !== 'Не указан') {
+          try {
+            await client.query(`SAVEPOINT cust_${i}`);
+            const innMatch = item.customer_name.match(/\b(\d{10}|\d{12})\b/);
+            const extractedInn = innMatch ? innMatch[1] : null;
+            let newCust = null;
+            if (extractedInn) {
+              const res = await client.query(`
+                INSERT INTO contractors (name_short, name_full, inn, type, status)
+                VALUES ($1, $2, $3, 'customer', 'active')
+                ON CONFLICT (inn) DO UPDATE SET name_short = COALESCE(NULLIF(contractors.name_short, ''), EXCLUDED.name_short)
+                RETURNING id
+              `, [item.customer_name, item.customer_name, extractedInn]);
+              newCust = res.rows;
+            } else {
+              const res = await client.query(`
+                INSERT INTO contractors (name_short, name_full, inn, type, status)
+                VALUES ($1, $2, NULL, 'customer', 'active')
+                RETURNING id
+              `, [item.customer_name, item.customer_name]);
+              newCust = res.rows;
+            }
+            await client.query(`RELEASE SAVEPOINT cust_${i}`);
+            if (newCust && newCust.length > 0) {
+              customerId = newCust[0].id;
+              newCustomerCacheKey = custKey;
+            }
+          } catch (custErr) {
+            await client.query(`ROLLBACK TO SAVEPOINT cust_${i}`).catch(() => {});
+            console.warn(`Could not create customer ${item.customer_name}:`, custErr.message);
           }
         }
+
+        // Сохраняем договор (не перезаписываем существующие непустые/ненулевые правки менеджеров из UI)
+        const existing = await client.query(`
+          SELECT id FROM contracts WHERE internal_number = $1 LIMIT 1
+        `, [item.internal_number]);
+
+        let contractId = null;
+
+        if (existing.rows.length > 0) {
+          contractId = existing.rows[0].id;
+          await client.query(`
+            UPDATE contracts SET
+              contract_number = COALESCE(NULLIF(contracts.contract_number, ''), $1),
+              contract_date = COALESCE(contracts.contract_date, $2),
+              contract_type_summary = COALESCE(NULLIF(contracts.contract_type_summary, ''), $3),
+              customer_name = COALESCE(NULLIF(contracts.customer_name, ''), $4),
+              customer_id = COALESCE(contracts.customer_id, $5),
+              our_entity_region = COALESCE(NULLIF(contracts.our_entity_region, ''), $6),
+              our_entity_name = COALESCE(NULLIF(contracts.our_entity_name, ''), $7),
+              delivery_place = COALESCE(NULLIF(contracts.delivery_place, ''), $8),
+              subject = COALESCE(NULLIF(contracts.subject, ''), $9),
+              zakupki_url = COALESCE(NULLIF(contracts.zakupki_url, ''), $10),
+              deadline_raw = COALESCE(NULLIF(contracts.deadline_raw, ''), $11),
+              deadline_date = COALESCE(contracts.deadline_date, $12),
+              payment_terms = COALESCE(NULLIF(contracts.payment_terms, ''), $13),
+              security_amount = CASE WHEN COALESCE(contracts.security_amount, 0) = 0 THEN $14 ELSE contracts.security_amount END,
+              security_condition = COALESCE(NULLIF(contracts.security_condition, ''), $15),
+              discount_percent = CASE WHEN COALESCE(contracts.discount_percent, 0) = 0 THEN $16 ELSE contracts.discount_percent END,
+              amount = CASE WHEN COALESCE(contracts.amount, 0) = 0 THEN $17 ELSE contracts.amount END,
+              platform = COALESCE(NULLIF(contracts.platform, ''), $18),
+              contacts_raw = COALESCE(NULLIF(contracts.contacts_raw, ''), $19),
+              status = COALESCE(NULLIF(contracts.status, ''), $20),
+              lots = CASE WHEN contracts.lots IS NULL OR contracts.lots = '[]'::jsonb THEN $21::jsonb ELSE contracts.lots END,
+              raw_data = COALESCE(contracts.raw_data, '{}'::jsonb) || $22::jsonb,
+              updated_at = NOW()
+            WHERE internal_number = $23
+          `, [
+            item.contract_number, item.contract_date, item.contract_type_summary,
+            item.customer_name, customerId, item.our_entity_region, item.our_entity_name,
+            item.delivery_place, item.subject, item.zakupki_url, item.deadline_raw,
+            item.deadline_date, item.payment_terms, item.security_amount, item.security_condition,
+            item.discount_percent, item.amount, item.platform, item.contacts_raw,
+            item.status, JSON.stringify(item.lots), JSON.stringify(item.raw_data),
+            item.internal_number
+          ]);
+          updatedCount++;
+        } else {
+          const ins = await client.query(`
+            INSERT INTO contracts (
+              internal_number, contract_number, contract_date, contract_type_summary,
+              customer_name, customer_id, our_entity_region, our_entity_name,
+              delivery_place, subject, terms_text, zakupki_url,
+              deadline_raw, deadline_date, payment_terms,
+              security_amount, security_condition, discount_percent, amount,
+              platform, cloud_url, contacts_raw, status, lots, raw_data
+            ) VALUES (
+              $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, '', $11,
+              $12, $13, $14, $15, $16, $17, $18, $19, '', $20, $21, $22, $23
+            ) RETURNING id
+          `, [
+            item.internal_number, item.contract_number, item.contract_date, item.contract_type_summary,
+            item.customer_name, customerId, item.our_entity_region, item.our_entity_name,
+            item.delivery_place, item.subject, item.zakupki_url,
+            item.deadline_raw, item.deadline_date, item.payment_terms,
+            item.security_amount, item.security_condition, item.discount_percent, item.amount,
+            item.platform, item.contacts_raw, item.status, JSON.stringify(item.lots), JSON.stringify(item.raw_data)
+          ]);
+          contractId = ins.rows[0].id;
+          importedCount++;
+        }
+
+        // Сохраняем дополнительные соглашения по регионам
+        if (contractId && item.agreements && item.agreements.length > 0) {
+          for (const ag of item.agreements) {
+            const exAg = await client.query(
+              'SELECT id FROM contract_agreements WHERE contract_id = $1 AND agreement_number = $2 LIMIT 1',
+              [contractId, ag.agreement_number]
+            );
+            const coords = resolveCityCoordinates(ag.city || ag.region) || resolveCityCoordinates(ag.region);
+            const geoLat = coords ? coords.lat : null;
+            const geoLon = coords ? coords.lon : null;
+
+            if (exAg.rows.length === 0) {
+              await client.query(`
+                INSERT INTO contract_agreements (
+                  contract_id, agreement_number, agreement_code, external_number,
+                  region, city, geo_lat, geo_lon, status, created_at, updated_at
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active', NOW(), NOW())
+              `, [contractId, ag.agreement_number, ag.agreement_code, ag.external_number, ag.region, ag.city, geoLat, geoLon]);
+            } else {
+              await client.query(`
+                UPDATE contract_agreements SET
+                  agreement_code = COALESCE(NULLIF(contract_agreements.agreement_code, ''), $1),
+                  external_number = COALESCE(NULLIF(contract_agreements.external_number, ''), $2),
+                  region = COALESCE(NULLIF(contract_agreements.region, ''), $3),
+                  city = COALESCE(NULLIF(contract_agreements.city, ''), $4),
+                  geo_lat = COALESCE(contract_agreements.geo_lat, $5),
+                  geo_lon = COALESCE(contract_agreements.geo_lon, $6),
+                  updated_at = NOW()
+                WHERE id = $7
+              `, [ag.agreement_code, ag.external_number, ag.region, ag.city, geoLat, geoLon, exAg.rows[0].id]);
+            }
+          }
+        }
+
+        await client.query(`RELEASE SAVEPOINT ${spName}`);
+        if (newCustomerCacheKey && customerId) {
+          customerMap.set(newCustomerCacheKey, customerId);
+        }
+      } catch (err) {
+        await client.query(`ROLLBACK TO SAVEPOINT ${spName}`).catch(() => {});
+        rowErrors.push({ row: i + 1, internalNumber: item.internal_number, error: err.message });
+        console.error(`Error saving contract ${item.internal_number}:`, err.message);
       }
-    } catch (err) {
-      console.error(`Error saving contract ${item.internal_number}:`, err.message);
     }
+
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
   }
 
   return {
     totalParsed,
     importedCount,
     updatedCount,
-    multiLotCount
+    multiLotCount,
+    errors: rowErrors
   };
 }

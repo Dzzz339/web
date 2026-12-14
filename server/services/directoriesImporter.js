@@ -209,10 +209,10 @@ export async function importSpecialistsFromDocx(docxPath) {
     );
 
     const userMatch = await pool.query(
-      'SELECT id FROM users WHERE full_name ILIKE $1 OR username ILIKE $2 LIMIT 1',
-      [`%${s.full_name}%`, s.full_name.split(' ')[0]]
+      'SELECT id FROM users WHERE LOWER(TRIM(full_name)) = LOWER(TRIM($1))',
+      [s.full_name]
     );
-    const userId = userMatch.rows[0]?.id || null;
+    const userId = userMatch.rows.length === 1 ? userMatch.rows[0].id : null;
 
     if (check.rows.length === 0) {
       await pool.query(
@@ -396,7 +396,7 @@ export async function importPowersOfAttorneyFromXlsx(xlsxPath) {
     let specialistId = null;
     if (rawPerson) {
       const specRes = await pool.query(
-        'SELECT id FROM specialists WHERE full_name ILIKE $1 LIMIT 1',
+        'SELECT id FROM specialists WHERE LOWER(TRIM(full_name)) = LOWER(TRIM($1)) ORDER BY id ASC LIMIT 1',
         [rawPerson]
       );
       if (specRes.rows.length > 0) {
@@ -534,7 +534,7 @@ export async function linkArchiveDocuments() {
 }
 
 export async function syncContractorsFromPOA() {
-  const key = process.env.DADATA_API_KEY || '5312de9ffa05f9a68cc381ddbb8484385f032bd8';
+  const key = process.env.DADATA_API_KEY || '';
 
   const { rows } = await pool.query(`
     SELECT DISTINCT TRIM(contractor_name) AS name, COUNT(*) as poa_count
@@ -555,7 +555,7 @@ export async function syncContractorsFromPOA() {
     const innMatch = rawName.match(/\b(\d{10}|\d{12})\b/);
     let dadataParty = null;
 
-    if (innMatch) {
+    if (innMatch && key) {
       try {
         const res = await fetch('https://suggestions.dadata.ru/suggestions/api/4_1/rs/findById/party', {
           method: 'POST',
@@ -573,7 +573,7 @@ export async function syncContractorsFromPOA() {
       } catch (e) {}
     }
 
-    if (!dadataParty) {
+    if (!dadataParty && key) {
       try {
         const cleanQuery = rawName
           .replace(/ИНН\s*\d+/gi, '')
@@ -596,7 +596,7 @@ export async function syncContractorsFromPOA() {
       } catch (e) {}
     }
 
-    if (!dadataParty && rawName.includes('"')) {
+    if (!dadataParty && key && rawName.includes('"')) {
       try {
         const unquoted = rawName.replace(/["«»]/g, ' ').replace(/\s+/g, ' ').trim();
         const res = await fetch('https://suggestions.dadata.ru/suggestions/api/4_1/rs/suggest/party', {
@@ -619,7 +619,7 @@ export async function syncContractorsFromPOA() {
 
     if (dadataParty) {
       const d = dadataParty.data || {};
-      inn = d.inn || ('NO_INN_' + Buffer.from(rawName).toString('hex').slice(0, 10));
+      inn = d.inn || null;
       kpp = d.kpp || null;
       nameShort = (d.name && (d.name.short_with_opf || d.name.short)) || dadataParty.value || rawName;
       nameFull = (d.name && (d.name.full_with_opf || d.name.full)) || dadataParty.value;
@@ -637,8 +637,7 @@ export async function syncContractorsFromPOA() {
         type = 'supplier';
       }
     } else {
-      const pseudoInn = 'GEN_' + Math.abs(rawName.split('').reduce((a,b)=>{a=((a<<5)-a)+b.charCodeAt(0);return a&a},0));
-      inn = pseudoInn;
+      inn = null;
       kpp = null;
       nameShort = rawName;
       nameFull = rawName;
@@ -648,7 +647,11 @@ export async function syncContractorsFromPOA() {
     }
 
     const check = await pool.query(
-      'SELECT id, name_short FROM contractors WHERE inn = $1 OR name_short = $2',
+      `SELECT id, name_short FROM contractors
+       WHERE ($1::text IS NOT NULL AND inn = $1)
+          OR LOWER(TRIM(name_short)) = LOWER(TRIM($2))
+       ORDER BY ($1::text IS NOT NULL AND inn = $1) DESC, id ASC
+       LIMIT 1`,
       [inn, nameShort]
     );
 
@@ -679,12 +682,13 @@ export async function syncContractorsFromPOA() {
       results.push({ name: nameShort, inn, action: 'updated' });
     }
 
-    // Link powers_of_attorney rows to this contractor_id
+    // Link powers_of_attorney rows to this contractor_id (only unlinked & exact name)
     await pool.query(
       `UPDATE powers_of_attorney
        SET contractor_id = $1
-       WHERE TRIM(contractor_name) = $2 OR contractor_name ILIKE $3`,
-      [contractorId, rawName, `%${nameShort}%`]
+       WHERE contractor_id IS NULL
+         AND (LOWER(TRIM(contractor_name)) = LOWER(TRIM($2)) OR LOWER(TRIM(contractor_name)) = LOWER(TRIM($3)))`,
+      [contractorId, rawName, nameShort]
     );
   }
 

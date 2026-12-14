@@ -3,8 +3,27 @@ import { pool } from '../config/db.js';
 import { authenticateToken } from '../middleware/auth.js';
 import { uploadAttachment, fixUtf8Filename } from '../middleware/upload.js';
 import { createNotification } from '../services/notifications.js';
+import { canAccessTask } from '../middleware/taskAccess.js';
+import { canUseRoom, getOrCreateDirectRoom, getOrCreateTaskRoom } from '../services/chatAccess.js';
 
 const router = express.Router();
+router.use('/chats', authenticateToken);
+
+router.param('roomId', async (req, res, next, roomId) => {
+  try {
+    if (!req.user) return res.status(401).json({ error: 'Требуется авторизация', code: 'NO_TOKEN' });
+    if (!/^\d+$/.test(String(roomId))) {
+      return res.status(400).json({ error: 'Некорректный идентификатор комнаты' });
+    }
+    const check = await canUseRoom(req.user, Number(roomId));
+    if (!check.exists) return res.status(404).json({ error: 'Комната чата не найдена' });
+    if (!check.allowed) return res.status(403).json({ error: 'Нет доступа к этому чату' });
+    req.chatRoom = check.room;
+    next();
+  } catch (e) {
+    next(e);
+  }
+});
 
 const WORKER_ROLES = new Set(['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin']);
 function isWorkerRole(user) {
@@ -34,7 +53,7 @@ async function resolveWorkerIdentity(user) {
 async function getAllowedDirectUsersForWorker(user) {
   const ident = await resolveWorkerIdentity(user);
   const { rows } = await pool.query(
-    `SELECT DISTINCT u.id, u.username, u.role, u.full_name, u.avatar_url
+    `SELECT DISTINCT u.id, u.role, u.full_name, u.avatar_url
      FROM users u
      LEFT JOIN specialists sp ON sp.id = u.specialist_id OR sp.user_id = u.id
      WHERE u.id != $1
@@ -49,7 +68,7 @@ async function getAllowedDirectUsersForWorker(user) {
            WHERE cm1.user_id = $1 AND cm2.user_id = u.id AND r.type != 'group'
          )
        )
-     ORDER BY u.full_name ASC, u.username ASC`,
+     ORDER BY u.full_name ASC`,
     [ident.id, ident.contractorId]
   );
   return rows;
@@ -108,30 +127,24 @@ router.get('/chats/task/:taskId', authenticateToken, async (req, res) => {
     );
 
     let room = rooms[0];
-    if (isWorkerRole(req.user)) {
-      let isMember = false;
-      if (room) {
-        const { rows: mRows } = await pool.query(
-          'SELECT 1 FROM chat_members WHERE room_id = $1 AND user_id = $2 LIMIT 1',
-          [room.id, req.user.id]
-        );
-        isMember = mRows.length > 0;
-      }
-      if (!isMember && !(await canWorkerAccessTaskForChat(req.user, taskId))) {
-        return res.status(403).json({ error: 'Нет доступа к чату этой заявки' });
-      }
+    let isMember = false;
+    if (room) {
+      const { rows: mRows } = await pool.query(
+        'SELECT 1 FROM chat_members WHERE room_id = $1 AND user_id = $2 LIMIT 1',
+        [room.id, req.user.id]
+      );
+      isMember = mRows.length > 0;
+    }
+
+    if (!isMember && !(await canAccessTask(req.user, taskId))) {
+      return res.status(403).json({ error: 'Нет доступа к чату этой заявки' });
     }
 
     if (!room) {
-      const { rows: taskExists } = await pool.query('SELECT id FROM tasks WHERE id = $1', [taskId]);
-      if (!taskExists.length) {
+      room = await getOrCreateTaskRoom(taskId);
+      if (!room) {
         return res.status(404).json({ error: 'Заявка не найдена' });
       }
-      const { rows: newRooms } = await pool.query(
-        "INSERT INTO chat_rooms (name, type, task_id) VALUES ($1, 'task', $2) RETURNING *",
-        [`Чат по заявке ${taskId}`, taskId]
-      );
-      room = newRooms[0];
     }
 
     // Авто-добавление участников по умолчанию: создатель, менеджер, исполнитель
@@ -366,9 +379,14 @@ router.post('/chats/:roomId/members', authenticateToken, async (req, res) => {
     const { userId } = req.body;
     if (!userId) return res.status(400).json({ error: 'Пользователь не указан' });
 
-    const { rows: roomRows } = await pool.query('SELECT * FROM chat_rooms WHERE id = $1', [req.params.roomId]);
-    const room = roomRows[0];
-    if (!room) return res.status(404).json({ error: 'Комната чата не найдена' });
+    const room = req.chatRoom;
+    if (room.type === 'direct') {
+      return res.status(400).json({ error: 'В личный чат нельзя добавлять участников' });
+    }
+    const actorRole = String(req.user?.role || '').toLowerCase();
+    if (room.type === 'group' && !['admin', 'director', 'manager'].includes(actorRole)) {
+      return res.status(403).json({ error: 'Недостаточно прав' });
+    }
 
     const { rows: userRows } = await pool.query('SELECT id, full_name, username, role, avatar_url FROM users WHERE id = $1', [userId]);
     const targetUser = userRows[0];
@@ -461,35 +479,21 @@ router.delete('/chats/:roomId/members/:userId', authenticateToken, async (req, r
 // Получить или создать ЛС с конкретным пользователем
 router.post('/chats/direct', authenticateToken, async (req, res) => {
   try {
-    const { targetUserId } = req.body;
+    const targetUserId = Number(req.body?.targetUserId);
+    if (!Number.isInteger(targetUserId) || targetUserId <= 0 || targetUserId === req.user.id) {
+      return res.status(400).json({ error: 'Некорректный получатель' });
+    }
     if (isWorkerRole(req.user)) {
       const allowed = await isWorkerAllowedDirectTarget(req.user, targetUserId);
       if (!allowed) {
         return res.status(403).json({ error: 'Общение с сотрудниками других подрядных организаций недоступно' });
       }
     }
-    
-    // Ищем существующую комнату 1-на-1 между этими пользователями
-    const { rows: existing } = await pool.query(`
-      SELECT r.id 
-      FROM chat_rooms r
-      JOIN chat_members m1 ON m1.room_id = r.id AND m1.user_id = $1
-      JOIN chat_members m2 ON m2.room_id = r.id AND m2.user_id = $2
-      WHERE r.type = 'direct'
-      LIMIT 1
-    `, [req.user.id, targetUserId]);
-
-    if (existing.length > 0) {
-      return res.json({ roomId: existing[0].id });
-    }
-
-    // Если комнаты нет — создаем
-    const { rows: newRoom } = await pool.query("INSERT INTO chat_rooms (type) VALUES ('direct') RETURNING id");
-    const roomId = newRoom[0].id;
-
-    await pool.query('INSERT INTO chat_members (room_id, user_id) VALUES ($1, $2), ($1, $3)', [roomId, req.user.id, targetUserId]);
+    const roomId = await getOrCreateDirectRoom(req.user.id, targetUserId);
     res.json({ roomId });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
 });
 
 export default router;

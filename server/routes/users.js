@@ -1,7 +1,17 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
-import { pool } from '../config/db.js';
-import { authenticateToken } from '../middleware/auth.js';
+import { pool, withTx, httpErr } from '../config/db.js';
+import { sendError } from '../utils/sendError.js';
+import { authenticateToken, invalidateUserCache } from '../middleware/auth.js';
+
+async function assertNotLastAdmin(c, userId) {
+  const { rows: admins } = await c.query(
+    "SELECT id FROM users WHERE role = 'admin' FOR UPDATE"
+  );
+  if (admins.length <= 1 && admins.some(a => Number(a.id) === Number(userId))) {
+    throw httpErr(400, 'Нельзя удалить или разжаловать единственного администратора');
+  }
+}
 import { ROLES, ROLE_LIST, isValidRole, normalizeRole } from '../config/roles.js';
 import { getValidAvatarUrl } from './auth.js';
 
@@ -36,7 +46,7 @@ router.get('/', authenticateToken, async (req, res) => {
       avatar_url: getValidAvatarUrl(u.avatar_url)
     }));
     res.json(sanitized);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 // Создать нового пользователя (Администратор)
@@ -66,10 +76,10 @@ router.post('/', authenticateToken, async (req, res) => {
     let targetSpecialistId = (specialistId || req.body.specialist_id) ? parseInt(specialistId || req.body.specialist_id) : null;
     if (!targetSpecialistId && fullName && fullName.trim()) {
       const { rows: existSpecs } = await pool.query(
-        'SELECT id FROM specialists WHERE LOWER(TRIM(full_name)) = LOWER(TRIM($1)) LIMIT 1',
+        'SELECT id FROM specialists WHERE user_id IS NULL AND LOWER(TRIM(full_name)) = LOWER(TRIM($1)) LIMIT 2',
         [fullName.trim()]
       );
-      if (existSpecs.length > 0) {
+      if (existSpecs.length === 1) {
         targetSpecialistId = existSpecs[0].id;
       }
     }
@@ -142,7 +152,7 @@ router.post('/', authenticateToken, async (req, res) => {
     }
 
     res.json({ success: true, id: newUserId, specialist_id: targetSpecialistId });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 // Обновить данные пользователя (только для Админа)
@@ -221,43 +231,63 @@ router.put('/:id', authenticateToken, async (req, res) => {
     query += ' WHERE id = $' + (params.length + 1);
     params.push(userId);
 
-    await pool.query(query, params);
+    await withTx(async (c) => {
+      if (effectiveRole && effectiveRole !== 'admin') {
+        await assertNotLastAdmin(c, userId);
+      }
 
-    // Двусторонняя синхронизация со связанным специалистом
-    if (targetSpecialistId) {
-      await pool.query(`
-        UPDATE specialists SET
-          user_id = $1,
-          full_name = COALESCE(NULLIF($2, ''), full_name),
-          phone = COALESCE(NULLIF($3, ''), phone),
-          contractor_id = CASE WHEN $4::boolean THEN $5::integer ELSE contractor_id END,
-          passport_series_number = COALESCE(NULLIF($6, ''), passport_series_number),
-          passport_issued_by = COALESCE(NULLIF($7, ''), passport_issued_by),
-          passport_code = COALESCE(NULLIF($8, ''), passport_code)
-        WHERE id = $9
-      `, [
-        userId,
-        fullName ? fullName.trim() : null,
-        phone || null,
-        effectiveContractorId !== undefined, effectiveContractorId || null,
-        passportSeriesNumber || null,
-        passportIssuedBy || null,
-        passportCode || null,
-        targetSpecialistId
-      ]);
-    }
+      const { rowCount } = await c.query(query, params);
+      if (!rowCount) throw httpErr(404, 'Пользователь не найден');
 
+      // Двусторонняя синхронизация со связанным специалистом
+      if (targetSpecialistId) {
+        await c.query(`
+          UPDATE specialists SET
+            user_id = $1,
+            full_name = COALESCE(NULLIF($2, ''), full_name),
+            phone = COALESCE(NULLIF($3, ''), phone),
+            contractor_id = CASE WHEN $4::boolean THEN $5::integer ELSE contractor_id END,
+            passport_series_number = COALESCE(NULLIF($6, ''), passport_series_number),
+            passport_issued_by = COALESCE(NULLIF($7, ''), passport_issued_by),
+            passport_code = COALESCE(NULLIF($8, ''), passport_code)
+          WHERE id = $9
+        `, [
+          userId,
+          fullName ? fullName.trim() : null,
+          phone || null,
+          effectiveContractorId !== undefined, effectiveContractorId || null,
+          passportSeriesNumber || null,
+          passportIssuedBy || null,
+          passportCode || null,
+          targetSpecialistId
+        ]);
+      }
+    });
+
+    invalidateUserCache(userId);
     res.json({ success: true, specialist_id: targetSpecialistId });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 // Удалить пользователя
 router.delete('/:id', authenticateToken, async (req, res) => {
   if (req.user.role !== 'admin') return res.status(403).json({ error: 'Нет доступа' });
   try {
-    await pool.query('DELETE FROM users WHERE id = $1', [req.params.id]);
+    const targetId = parseInt(req.params.id, 10);
+    if (!Number.isInteger(targetId)) {
+      return res.status(400).json({ error: 'Некорректный ID пользователя' });
+    }
+    if (targetId === Number(req.user.id)) {
+      return res.status(400).json({ error: 'Нельзя удалить свою собственную учётную запись' });
+    }
+    await withTx(async (c) => {
+      await assertNotLastAdmin(c, targetId);
+      const { rowCount } = await c.query('DELETE FROM users WHERE id = $1', [targetId]);
+      if (!rowCount) throw httpErr(404, 'Пользователь не найден');
+    });
+    invalidateUserCache(targetId);
     res.json({ success: true });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 export default router;

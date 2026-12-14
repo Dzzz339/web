@@ -1,14 +1,18 @@
 import express from 'express';
 import { pool } from '../config/db.js';
+import { sendError } from '../utils/sendError.js';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
+import { MGR } from '../config/roles.js';
 import { computeStats, buildChainsFromRows, rowToTask, safeDate } from '../services/helpers.js';
 import { cleanData, getInitialStage } from '../services/pipeline.js';
 import { runBackgroundGeocoding } from '../services/geoWorker.js';
 import { recordTaskFieldDiff } from '../services/provenanceService.js';
+import { resolveOwnCompanyId } from '../services/ownCompany.js';
 
 const router = express.Router();
+const FIN = ['admin', 'director', 'manager', 'accountant'];
 
-router.get('/stats', authenticateToken, async (req, res) => {
+router.get('/stats', authenticateToken, requireRole(...FIN), async (req, res) => {
   try {
     const { rows } = await pool.query(`
       SELECT 
@@ -34,88 +38,78 @@ router.get('/stats', authenticateToken, async (req, res) => {
       supply:  { steps: 6, completed: done, overdue },
       revenue: { total: revenue, month: revenue }
     });
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { sendError(res, e); }
 });
 
 // Сводная аналитика дашборда с группировками по Заказчикам, Исполнителям, Оплатам
-router.get('/stats/overview', authenticateToken, async (req, res) => {
+router.get('/stats/overview', authenticateToken, requireRole(...FIN), async (req, res) => {
+  const CALC_PAY = `ROUND(COALESCE(NULLIF(t.fact, 0), t.in_order, 0) * COALESCE(t.price_per_unit, 0)) + COALESCE(t.distance_km, 0) + COALESCE(t.extras, 0)`;
+  const EFF_PAY = `CASE WHEN COALESCE(sub.sub_agreed_total, 0) > 0 THEN sub.sub_agreed_total ELSE (${CALC_PAY}) END`;
+  const SUB_CTE = `
+    WITH sub_totals AS (
+      SELECT ts.task_id, SUM(COALESCE(ts.price_agreed, 0))::float AS sub_agreed_total
+      FROM task_subcontracts ts
+      WHERE COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced')
+      GROUP BY ts.task_id
+    )
+  `;
   try {
-    const { rows } = await pool.query(`
-      SELECT t.*,
-             COALESCE((
-               SELECT SUM(COALESCE(ts.price_agreed, 0))
-               FROM task_subcontracts ts
-               WHERE ts.task_id = t.id AND COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced')
-             ), 0)::numeric AS sub_agreed_total
-      FROM tasks t
-      WHERE t.archived = false
-    `);
-    const tasks = rows.map(r => {
-      const t = rowToTask(r);
-      t._subAgreedTotal = Number(r.sub_agreed_total) || 0;
-      return t;
-    });
+    const [cust, exec, fin, cal] = await Promise.all([
+      pool.query(`
+        SELECT COALESCE(NULLIF(customer, ''), 'ПАО Сбербанк') AS name,
+               COUNT(*)::int AS count,
+               COUNT(*) FILTER (WHERE status = 'done')::int AS done,
+               COUNT(*) FILTER (WHERE overdue_days > 0)::int AS overdue,
+               COALESCE(SUM(amount), 0)::float AS "totalAmount"
+        FROM tasks
+        WHERE archived = false AND parent_task_id IS NULL
+        GROUP BY 1
+        ORDER BY count DESC
+      `),
+      pool.query(`
+        ${SUB_CTE}
+        SELECT COALESCE(NULLIF(t.assignee, ''), NULLIF(t.contractor, ''), 'Не назначен') AS name,
+               COUNT(*)::int AS count,
+               COUNT(*) FILTER (WHERE t.status = 'done')::int AS done,
+               COUNT(*) FILTER (WHERE COALESCE(t.status, '') <> 'done')::int AS "inWork",
+               COALESCE(SUM(COALESCE(NULLIF(t.fact, 0), t.in_order, 0)), 0)::int AS ports,
+               COALESCE(SUM(${EFF_PAY}), 0)::float AS pay
+        FROM tasks t
+        LEFT JOIN sub_totals sub ON sub.task_id = t.id
+        WHERE t.archived = false
+        GROUP BY 1
+        ORDER BY count DESC
+      `),
+      pool.query(`
+        ${SUB_CTE}
+        SELECT COALESCE(SUM(t.amount) FILTER (WHERE t.parent_task_id IS NULL), 0)::float AS total,
+               COALESCE(SUM(t.amount) FILTER (WHERE t.parent_task_id IS NULL AND t.status = 'done' AND LOWER(COALESCE(t.oplata, '')) LIKE '%оплач%'), 0)::float AS paid,
+               COALESCE(SUM(t.tmc), 0)::float AS tmc,
+               COALESCE(SUM(${EFF_PAY}), 0)::float AS sub_pay
+        FROM tasks t
+        LEFT JOIN sub_totals sub ON sub.task_id = t.id
+        WHERE t.archived = false
+      `),
+      pool.query(`
+        SELECT to_char(deadline, 'YYYY-MM') AS month,
+               COUNT(*)::int AS total,
+               COUNT(*) FILTER (WHERE overdue_days > 0)::int AS overdue
+        FROM tasks
+        WHERE archived = false AND parent_task_id IS NULL AND deadline IS NOT NULL
+        GROUP BY 1
+        ORDER BY 1
+      `)
+    ]);
 
-    // 1. По Заказчикам
-    const byCustomer = {};
-    // 2. По Исполнителям / Подрядчикам
-    const byExecutor = {};
-    // 3. Финансы (Оплаты нам vs Оплаты наши)
-    let totalRevenueFromCustomer = 0; // Нам причитается
-    let totalPaidFromCustomer = 0;    // Нам оплачено
-    let totalPayToSubcontractors = 0; // Наша оплата подрядчикам
-    let totalMaterialsTmc = 0;        // Затраты на материалы
-
-    // 4. Календарь (дедлайны по месяцам/неделям)
-    const calendarDeadlines = {};
-
-    tasks.forEach(t => {
-      const isRootTask = !t.parentTaskId;
-      if (isRootTask) {
-        const cust = t.customer || 'ПАО Сбербанк';
-        if (!byCustomer[cust]) {
-          byCustomer[cust] = { name: cust, count: 0, done: 0, overdue: 0, totalAmount: 0 };
-        }
-        byCustomer[cust].count++;
-        if (t.status === 'done') byCustomer[cust].done++;
-        if (t.overdueDays > 0) byCustomer[cust].overdue++;
-        byCustomer[cust].totalAmount += (t.amount || 0);
-
-        totalRevenueFromCustomer += (t.amount || 0);
-        if (t.status === 'done' && (t.oplata || '').toLowerCase().includes('оплач')) {
-          totalPaidFromCustomer += (t.amount || 0);
-        }
-
-        if (t.deadline) {
-          const monthKey = t.deadline.slice(0, 7); // YYYY-MM
-          if (!calendarDeadlines[monthKey]) calendarDeadlines[monthKey] = { month: monthKey, total: 0, overdue: 0 };
-          calendarDeadlines[monthKey].total++;
-          if (t.overdueDays > 0) calendarDeadlines[monthKey].overdue++;
-        }
-      }
-
-      const exec = t.assignee || t.contractor || 'Не назначен';
-      if (!byExecutor[exec]) {
-        byExecutor[exec] = { name: exec, count: 0, done: 0, inWork: 0, ports: 0, pay: 0 };
-      }
-      byExecutor[exec].count++;
-      if (t.status === 'done') byExecutor[exec].done++;
-      else byExecutor[exec].inWork++;
-      byExecutor[exec].ports += (t.fact || t.inOrder || 0);
-
-      const workPay = Math.round((t.fact || t.inOrder || 0) * (t.pricePerUnit || 0));
-      const transportPay = Number(t.distanceKm || 0);
-      const extrasPay = Number(t.extras || 0);
-      const subTotal = t._subAgreedTotal > 0 ? t._subAgreedTotal : (workPay + transportPay + extrasPay);
-      byExecutor[exec].pay += subTotal;
-
-      totalPayToSubcontractors += subTotal;
-      totalMaterialsTmc += (t.tmc || 0);
-    });
+    const f = fin.rows[0] || { total: 0, paid: 0, tmc: 0, sub_pay: 0 };
+    const totalRevenueFromCustomer = Number(f.total) || 0;
+    const totalPaidFromCustomer = Number(f.paid) || 0;
+    const totalPayToSubcontractors = Number(f.sub_pay) || 0;
+    const totalMaterialsTmc = Number(f.tmc) || 0;
 
     res.json({
-      customers: Object.values(byCustomer).sort((a,b) => b.count - a.count),
-      executors: Object.values(byExecutor).sort((a,b) => b.count - a.count),
+      customers: cust.rows,
+      executors: exec.rows,
       finance: {
         customerTotal: totalRevenueFromCustomer,
         customerPaid: totalPaidFromCustomer,
@@ -124,12 +118,12 @@ router.get('/stats/overview', authenticateToken, async (req, res) => {
         materialsTmc: totalMaterialsTmc,
         grossMargin: totalRevenueFromCustomer - totalPayToSubcontractors - totalMaterialsTmc
       },
-      calendar: Object.values(calendarDeadlines).sort((a,b) => a.month.localeCompare(b.month))
+      calendar: cal.rows
     });
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
-router.get('/chains', authenticateToken, async (req, res) => {
+router.get('/chains', authenticateToken, requireRole(...FIN), async (req, res) => {
   try {
     const { rows } = await pool.query(`
       SELECT 
@@ -164,13 +158,13 @@ router.get('/chains', authenticateToken, async (req, res) => {
       };
     });
     res.json(chains);
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { sendError(res, e); }
 });
 
-router.put('/chains/:id', authenticateToken, (req, res) => res.json({ success: true }));
+router.put('/chains/:id', authenticateToken, requireRole(...FIN), (req, res) => res.json({ success: true }));
 
 // ─── API: ЖУРНАЛ ИСТОРИИ ИМПОРТОВ (BATCHES) ──────────────────────────────────
-router.get('/import/batches', authenticateToken, async (req, res) => {
+router.get('/import/batches', authenticateToken, requireRole(...MGR), async (req, res) => {
   try {
     const { rows } = await pool.query(`
       SELECT id, file_name, user_name, imported_at, total_rows, new_tasks_count, updated_tasks_count, status
@@ -179,10 +173,10 @@ router.get('/import/batches', authenticateToken, async (req, res) => {
       LIMIT 100
     `);
     res.json(rows);
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { sendError(res, e); }
 });
 
-router.get('/import/batches/:id/tasks', authenticateToken, async (req, res) => {
+router.get('/import/batches/:id/tasks', authenticateToken, requireRole(...MGR), async (req, res) => {
   try {
     const { rows } = await pool.query(`
       SELECT id, region, address, work_type, contractor, amount, date_zayavki, first_imported_at
@@ -192,16 +186,16 @@ router.get('/import/batches/:id/tasks', authenticateToken, async (req, res) => {
       LIMIT 200
     `, [req.params.id]);
     res.json(rows);
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { sendError(res, e); }
 });
 
 // ─── API: IMPORT META ─────────────────────────────────────────────────────────
-router.get('/import-info', authenticateToken, async (req, res) => {
+router.get('/import-info', authenticateToken, requireRole(...MGR), async (req, res) => {
   try {
     const { rows } = await pool.query('SELECT * FROM import_meta WHERE id=1');
     const m = rows[0] || {};
     res.json({ importedFrom: m.imported_from||null, importedAt: m.imported_at||null, rowCount: m.row_count||0 });
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { sendError(res, e); }
 });
 
 // ─── API: IMPORT ROWS (батчи от браузера) ────────────────────────────────────
@@ -228,6 +222,28 @@ router.post('/excel/import-rows', authenticateToken, requireRole('admin', 'direc
         currentBatchId = bRows[0].id;
       }
 
+      // Предзагрузка контрактов по префиксам номеров заявок (без N+1)
+      const prefixes = [...new Set(
+        newBatch
+          .map(t => String(t.id || '').match(/^(\d{4}-\d{2})/)?.[1])
+          .filter(Boolean)
+      )];
+      const contractsByPrefix = new Map();
+      if (prefixes.length) {
+        const { rows: prefRows } = await client.query(
+          'SELECT id, internal_number, our_entity_name, customer_name FROM contracts WHERE internal_number = ANY($1::text[])',
+          [prefixes]
+        );
+        for (const cr of prefRows) {
+          if (!contractsByPrefix.has(cr.internal_number)) {
+            contractsByPrefix.set(cr.internal_number, cr);
+          }
+        }
+      }
+
+      let batchNewCount = 0;
+      let batchUpdatedCount = 0;
+
       // Upsert каждой заявки из батча
       for (const t of newBatch) {
         let resolvedCustomer = t.customer || null;
@@ -236,31 +252,28 @@ router.post('/excel/import-rows', authenticateToken, requireRole('admin', 'direc
 
         if (!resolvedContractId) {
           const mPrefix = String(t.id).match(/^(\d{4}-\d{2})/);
-          if (mPrefix) {
-            const { rows: matchedC } = await client.query('SELECT id, our_entity_name, customer_name FROM contracts WHERE internal_number = $1 LIMIT 1', [mPrefix[1]]);
-            if (matchedC.length > 0) {
-              resolvedContractId = matchedC[0].id;
-              if (!resolvedCustomer) resolvedCustomer = matchedC[0].customer_name;
-              if (!resolvedOwnCompanyId) {
-                const ent = String(matchedC[0].our_entity_name || '').toLowerCase();
-                resolvedOwnCompanyId = ent.includes('к10') ? 2 : (ent.includes('кабельн') ? 1 : 3);
-              }
+          if (mPrefix && contractsByPrefix.has(mPrefix[1])) {
+            const matchedC = contractsByPrefix.get(mPrefix[1]);
+            resolvedContractId = matchedC.id;
+            if (!resolvedCustomer) resolvedCustomer = matchedC.customer_name;
+            if (!resolvedOwnCompanyId && matchedC.our_entity_name) {
+              resolvedOwnCompanyId = await resolveOwnCompanyId(client, matchedC.our_entity_name);
             }
           }
           if (!resolvedContractId && t.region) {
             const mNum = String(t.region).match(/\b(5000\d{7}|\d{7,12})\b/);
             if (mNum) {
               const { rows: matchedNum } = await client.query(`
-                SELECT id, our_entity_name, customer_name FROM contracts 
-                WHERE contract_number ILIKE $1 OR lots::text ILIKE $1 OR raw_data::text ILIKE $1
+                SELECT c.id, c.our_entity_name, c.customer_name FROM contracts c
+                WHERE c.contract_number = $1
+                   OR EXISTS (SELECT 1 FROM contract_agreements ca WHERE ca.contract_id = c.id AND ca.external_number = $1)
                 LIMIT 1
-              `, [`%${mNum[1]}%`]);
+              `, [mNum[1]]);
               if (matchedNum.length > 0) {
                 resolvedContractId = matchedNum[0].id;
                 if (!resolvedCustomer) resolvedCustomer = matchedNum[0].customer_name;
-                if (!resolvedOwnCompanyId) {
-                  const ent = String(matchedNum[0].our_entity_name || '').toLowerCase();
-                  resolvedOwnCompanyId = ent.includes('к10') ? 2 : (ent.includes('кабельн') ? 1 : 3);
+                if (!resolvedOwnCompanyId && matchedNum[0].our_entity_name) {
+                  resolvedOwnCompanyId = await resolveOwnCompanyId(client, matchedNum[0].our_entity_name);
                 }
               }
             }
@@ -268,7 +281,7 @@ router.post('/excel/import-rows', authenticateToken, requireRole('admin', 'direc
         }
         if (!resolvedCustomer && (String(t.id).startsWith('СЗБ-') || String(t.id).startsWith('ВВБ-') || String(t.id).startsWith('СИБ-') || String(t.sheet || '').includes('Сбер'))) {
           resolvedCustomer = 'ПАО Сбербанк';
-          if (!resolvedOwnCompanyId) resolvedOwnCompanyId = 2; // ООО «К10»
+          if (!resolvedOwnCompanyId) resolvedOwnCompanyId = await resolveOwnCompanyId(client, 'к10');
         }
 
         const { rows: prevTaskRows } = await client.query('SELECT * FROM tasks WHERE id = $1', [t.id]);
@@ -365,7 +378,7 @@ router.post('/excel/import-rows', authenticateToken, requireRole('admin', 'direc
             comment       = tasks.comment,
             distributed_at= tasks.distributed_at,
             history       = tasks.history
-          RETURNING *
+          RETURNING *, (xmax = 0) AS _inserted
         `, [
           t.id, t.sheet, t.region, t.address, t.workType, t.tipObj, t.gosb, t.vsp,
           safeDate(t.dateZayavki), safeDate(t.deadline), safeDate(t.currentDate), t.manager, t.contact, t.contractor,
@@ -387,6 +400,8 @@ router.post('/excel/import-rows', authenticateToken, requireRole('admin', 'direc
         ]);
 
         if (upsertRes.rows[0]) {
+          if (upsertRes.rows[0]._inserted) batchNewCount++;
+          else batchUpdatedCount++;
           await recordTaskFieldDiff(client, {
             taskId: t.id,
             prevTask: prevTaskForProv,
@@ -402,25 +417,52 @@ router.post('/excel/import-rows', authenticateToken, requireRole('admin', 'direc
         }
 
         if (Array.isArray(t.items) && t.items.length > 0) {
-          await client.query('DELETE FROM task_items WHERE task_id = $1', [t.id]);
-          for (const item of t.items) {
+          await client.query(`
+            DELETE FROM task_items ti
+            WHERE ti.task_id = $1
+              AND COALESCE(ti.source, 'excel_summary_work') = 'excel_summary_work'
+              AND NOT EXISTS (SELECT 1 FROM task_materials tm WHERE tm.task_item_id = ti.id)
+          `, [t.id]);
+          const itemPayload = t.items.map(item => {
             const q = Number(item.quantity) || 1;
             const priceCust = Number(item.priceCustomer) || 0;
             const amountCust = Number(item.amountCustomer) || (q * priceCust);
             const contractor = item.contractor ? String(item.contractor).trim() : null;
-            await client.query(
-              `INSERT INTO task_items (
-                task_id, work_type, quantity, unit,
-                price_customer, amount_customer,
-                contractor_name, distance_km, status, source
-              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', 'excel_summary_work')`,
-              [
-                t.id, item.workType || 'Работа', q, item.unit || 'шт.',
-                priceCust, amountCust, contractor, Number(item.distanceKm) || 0
-              ]
-            );
-          }
+            return {
+              work_type: item.workType || 'Работа',
+              quantity: q,
+              unit: item.unit || 'шт.',
+              price_customer: priceCust,
+              amount_customer: amountCust,
+              contractor_name: contractor,
+              distance_km: Number(item.distanceKm) || 0
+            };
+          });
+          await client.query(`
+            INSERT INTO task_items (
+              task_id, work_type, quantity, unit,
+              price_customer, amount_customer,
+              contractor_name, distance_km, status, source
+            )
+            SELECT $1, x.work_type, x.quantity, x.unit,
+                   x.price_customer, x.amount_customer,
+                   x.contractor_name, x.distance_km, 'pending', 'excel_summary_work'
+            FROM jsonb_to_recordset($2::jsonb) AS x(
+              work_type text, quantity numeric, unit text,
+              price_customer numeric, amount_customer numeric,
+              contractor_name text, distance_km numeric
+            )
+          `, [t.id, JSON.stringify(itemPayload)]);
         }
+      }
+
+      if (currentBatchId) {
+        await client.query(`
+          UPDATE import_batches SET
+            new_tasks_count = COALESCE(new_tasks_count, 0) + $1,
+            updated_tasks_count = COALESCE(updated_tasks_count, 0) + $2
+          WHERE id = $3
+        `, [batchNewCount, batchUpdatedCount, currentBatchId]);
       }
 
       // Последний батч — обновляем метаданные
@@ -434,25 +476,19 @@ router.post('/excel/import-rows', authenticateToken, requireRole('admin', 'direc
         }
 
         if (currentBatchId) {
-          const { rows: bStats } = await client.query(`
-            SELECT 
-              COUNT(*) as total_in_batch,
-              COUNT(CASE WHEN first_imported_at >= NOW() - INTERVAL '15 minutes' THEN 1 END) as new_count
-            FROM tasks WHERE import_batch_id = $1
-          `, [currentBatchId]);
+          const { rows: bStats } = await client.query(
+            'SELECT COUNT(*) AS total_in_batch FROM tasks WHERE import_batch_id = $1',
+            [currentBatchId]
+          );
           const tot = Number(bStats[0]?.total_in_batch || 0);
-          const nCnt = Number(bStats[0]?.new_count || 0);
-          const uCnt = tot > nCnt ? (tot - nCnt) : 0;
 
           await client.query(`
             UPDATE import_batches SET
-              total_rows = $1,
-              new_tasks_count = $2,
-              updated_tasks_count = $3,
+              total_rows = GREATEST(COALESCE(total_rows, 0), $1, $2),
               status = 'completed',
               imported_at = NOW()
-            WHERE id = $4
-          `, [tot || totalRows || 0, nCnt, uCnt, currentBatchId]);
+            WHERE id = $3
+          `, [tot, Number(totalRows) || 0, currentBatchId]);
         }
 
         runBackgroundGeocoding();
@@ -468,7 +504,7 @@ router.post('/excel/import-rows', authenticateToken, requireRole('admin', 'direc
     }
   } catch(e) {
     console.error('import-rows error:', e.message);
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 

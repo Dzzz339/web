@@ -183,18 +183,20 @@ export async function migrateContractAgreements() {
     const extNum = ag.external_number ? ag.external_number.trim() : '';
     const suffix4 = extNum.length >= 4 ? extNum.slice(-4) : '';
     if (suffix4 && suffix4.length === 4) {
+      const safeSuffix4 = suffix4.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const sqlExact = `
         UPDATE tasks t SET
           contract_id = $1,
           contract_agreement_id = $2,
           contract_lot = $3
-        WHERE (t.id ILIKE $4 OR t.region ILIKE $5 OR t.raw_data::text ILIKE $5)
+        WHERE t.contract_agreement_id IS NULL
+          AND (t.id ~* ('(^|[^0-9])' || $4 || '([^0-9]|$)') OR t.region ILIKE $5)
         RETURNING t.id
       `;
       const resExact = await pool.query(sqlExact, [
         ag.contract_id, ag.agreement_id, ag.agreement_number,
-        `%${suffix4}%`,
-        `%${extNum}%`
+        safeSuffix4,
+        `%${extNum.replace(/[%_\\]/g, '\\$&')}%`
       ]);
       if (resExact.rows.length > 0) {
         tasksLinkedCount += resExact.rows.length;

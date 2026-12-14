@@ -1,9 +1,9 @@
 import { pool } from '../config/db.js';
 
-const DADATA_TOKEN = process.env.DADATA_API_KEY || '5312de9ffa05f9a68cc381ddbb8484385f032bd8';
+const DADATA_TOKEN = process.env.DADATA_API_KEY || '';
 
 async function fetchDadataParty(query) {
-  if (!query || query.trim().length < 2) return null;
+  if (!DADATA_TOKEN || !query || query.trim().length < 2) return null;
   const cleanQ = query.trim().replace(/\r?\n|\r/g, ' ');
 
   // Strategy 1: Direct query

@@ -587,21 +587,35 @@ export async function calculateSubcontractAmount(pool, { contractorId, contracto
   let query = `
     SELECT p.id AS price_list_id, c.id AS contract_id, c.own_company_id, c.contract_number, oc.name_short AS own_company_name
     FROM contractor_contracts c
-    JOIN contractor_price_lists p ON p.contract_id = c.id AND p.is_active = true
     LEFT JOIN own_companies oc ON c.own_company_id = oc.id
+    JOIN LATERAL (
+      SELECT pl.id
+      FROM contractor_price_lists pl
+      WHERE pl.is_active = true
+        AND (
+          pl.contract_id = c.id
+          OR (pl.contract_id IS NULL AND pl.contractor_id = c.contractor_id)
+          OR pl.is_default = true
+        )
+      ORDER BY
+        (pl.contract_id = c.id) DESC NULLS LAST,
+        (pl.contractor_id = c.contractor_id) DESC NULLS LAST,
+        pl.id DESC
+      LIMIT 1
+    ) p ON true
   `;
   const params = [];
   if (contractorContractId) {
     query += ` WHERE c.id = $1 LIMIT 1`;
     params.push(contractorContractId);
   } else {
-    query += ` WHERE c.contractor_id = $1 AND c.status IN ('active', 'created')`;
+    query += ` WHERE c.contractor_id = $1 AND c.status IN ('active', 'created', 'agreed', 'sent', 'signed')`;
     params.push(contractorId);
     if (customerTag) {
-      query += ` ORDER BY (c.status = 'active') DESC, (c.customer_tag ILIKE $2) DESC, c.id DESC LIMIT 1`;
+      query += ` ORDER BY (c.status IN ('active', 'signed')) DESC, (c.customer_tag ILIKE $2) DESC, c.id DESC LIMIT 1`;
       params.push(`%${customerTag}%`);
     } else {
-      query += ` ORDER BY (c.status = 'active') DESC, c.id DESC LIMIT 1`;
+      query += ` ORDER BY (c.status IN ('active', 'signed')) DESC, c.id DESC LIMIT 1`;
     }
   }
 

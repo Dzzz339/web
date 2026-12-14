@@ -2,15 +2,26 @@
 // Полностью изолирован от боевой базы данных stockeasy_db!
 import pg from 'pg';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
+import '../config/loadEnv.js';
 import { initDB } from '../config/db.js';
 import { generateSubcontractOrder, generatePermitLetter, generatePowerOfAttorney, generateIdRegistry } from '../services/docxGenerator.js';
 import fs from 'fs';
 import path from 'path';
 import { UPLOADS_DIR } from '../middleware/upload.js';
 
+if (process.env.NODE_ENV === 'production' || process.env.ALLOW_DEMO_SEED !== 'true') {
+  console.error('[DemoSeeder] Запрещён запуск в production или без ALLOW_DEMO_SEED=true.');
+  process.exit(1);
+}
+
 const { Client, Pool } = pg;
 
-const rawDbUrl = process.env.DATABASE_URL || 'postgres://postgres:M9L4E22DPU4sUrU3tAnN@localhost:5433/stockeasy_demo';
+const rawDbUrl = process.env.DEMO_DATABASE_URL || process.env.DATABASE_URL;
+if (!rawDbUrl || !/stockeasy_demo/i.test(rawDbUrl)) {
+  console.error('[DemoSeeder] Укажите DEMO_DATABASE_URL (или DATABASE_URL) на изолированную БД stockeasy_demo.');
+  process.exit(1);
+}
 
 async function ensureDemoDatabaseExists() {
   console.log('[DemoSeeder] Проверка наличия базы stockeasy_demo...');
@@ -55,8 +66,10 @@ async function seedDemoData() {
 
     console.log('[DemoSeeder] Наполнение демонстрационными пользователями (8 ролей)...');
     const salt = await bcrypt.genSalt(10);
-    const demoPasswordHash = await bcrypt.hash('123456', salt);
-    const milanaPasswordHash = await bcrypt.hash('chaykaxxx228', salt);
+    const demoPlain = process.env.DEMO_USER_PASSWORD || crypto.randomBytes(12).toString('hex');
+    const adminPlain = process.env.DEMO_ADMIN_PASSWORD || crypto.randomBytes(12).toString('hex');
+    const demoPasswordHash = await bcrypt.hash(demoPlain, salt);
+    const milanaPasswordHash = await bcrypt.hash(adminPlain, salt);
 
     const demoUsers = [
       { username: 'milana', hash: milanaPasswordHash, role: 'director', full_name: 'Милана Городович' },

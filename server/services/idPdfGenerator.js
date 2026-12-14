@@ -9,6 +9,24 @@ import { getTaskGroupInfo, isWorkTaskItem } from './helpers.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const MAX_CONCURRENT_PDF = 2;
+let activePdfJobs = 0;
+const pdfWaitQueue = [];
+
+async function pdfSlot(fn) {
+  if (activePdfJobs >= MAX_CONCURRENT_PDF) {
+    await new Promise(resolve => pdfWaitQueue.push(resolve));
+  }
+  activePdfJobs++;
+  try {
+    return await fn();
+  } finally {
+    activePdfJobs--;
+    const next = pdfWaitQueue.shift();
+    if (next) next();
+  }
+}
+
 function getBrowserPath() {
   if (process.env.PUPPETEER_EXECUTABLE_PATH) {
     return fs.existsSync(process.env.PUPPETEER_EXECUTABLE_PATH) ? process.env.PUPPETEER_EXECUTABLE_PATH : null;
@@ -1172,25 +1190,30 @@ ${sheetsHtml}
 </body>
 </html>`;
 
-  // 7. Запуск Puppeteer и рендеринг PDF
-  const browser = await puppeteer.launch({
-    executablePath: browserPath,
-    headless: 'new',
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu']
+  // 7. Запуск Puppeteer и рендеринг PDF (не более 2 браузеров одновременно)
+  const pdfBuffer = await pdfSlot(async () => {
+    const browser = await puppeteer.launch({
+      executablePath: browserPath,
+      headless: 'new',
+      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu']
+    });
+
+    try {
+      const page = await browser.newPage();
+      await page.setContent(html, { waitUntil: 'networkidle0' });
+
+      return await page.pdf({
+        format: 'A4',
+        printBackground: true,
+        preferCSSPageSize: true,
+        margin: { top: '0mm', bottom: '0mm', left: '0mm', right: '0mm' }
+      });
+    } finally {
+      await browser.close().catch(() => {});
+    }
   });
 
   try {
-    const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: 'networkidle0' });
-
-    const pdfBuffer = await page.pdf({
-      format: 'A4',
-      printBackground: true,
-      preferCSSPageSize: true,
-      margin: { top: '0mm', bottom: '0mm', left: '0mm', right: '0mm' }
-    });
-
-    await browser.close();
 
     // 8. Сохранение файла на диск и регистрация в task_documents
     const docsDir = path.join(UPLOADS_DIR, 'documents');

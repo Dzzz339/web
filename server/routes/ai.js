@@ -3,6 +3,8 @@ import express from 'express';
 import OpenAI from 'openai';
 import { pool } from '../config/db.js';
 import { authenticateToken } from '../middleware/auth.js';
+import { isStaffRole } from '../config/roles.js';
+import { canAccessTask } from '../middleware/taskAccess.js';
 import { buildContextForQuery } from '../services/aiFacade.js';
 import { generateAndRunSqlContext } from '../services/aiSqlService.js';
 import { generateIdPdfAlbum } from '../services/idPdfGenerator.js';
@@ -88,7 +90,7 @@ async function runForecastContextSql() {
       WHERE archived = false AND (data_vyhoda IS NOT NULL OR deadline IS NOT NULL)
       ORDER BY COALESCE(data_vyhoda, deadline) ASC LIMIT 15` },
     { name: 'Спрос на материалы под запланированные задачи', sql: `
-      SELECT m.name, SUM(tm.quantity) AS total_demand, m.unit
+      SELECT m.name, SUM(GREATEST(COALESCE(tm.plan_qty, 0) - COALESCE(tm.fact_qty, 0), 0)) AS total_demand, m.unit
       FROM task_materials tm
       JOIN materials m ON m.id = tm.material_id
       JOIN tasks t ON t.id = tm.task_id
@@ -99,7 +101,7 @@ async function runForecastContextSql() {
       FROM stock_balances sb
       JOIN materials m ON m.id = sb.material_id
       JOIN warehouses w ON w.id = sb.warehouse_id
-      WHERE w.is_central = true AND (sb.quantity - sb.reserved_qty) > 0
+      WHERE w.type = 'central' AND (sb.quantity - sb.reserved_qty) > 0
       ORDER BY free_stock DESC LIMIT 15` },
     { name: 'Потенциальный дефицит материалов', sql: `
       SELECT
@@ -110,7 +112,7 @@ async function runForecastContextSql() {
         m.unit
       FROM materials m
       JOIN (
-        SELECT tm.material_id, SUM(tm.quantity) AS total_demand
+        SELECT tm.material_id, SUM(GREATEST(COALESCE(tm.plan_qty, 0) - COALESCE(tm.fact_qty, 0), 0)) AS total_demand
         FROM task_materials tm
         JOIN tasks t ON t.id = tm.task_id
         WHERE t.archived = false AND t.status IN ('pending', 'progress')
@@ -119,7 +121,7 @@ async function runForecastContextSql() {
       LEFT JOIN (
         SELECT sb.material_id, (sb.quantity - sb.reserved_qty) AS free_stock
         FROM stock_balances sb
-        JOIN warehouses w ON w.id = sb.warehouse_id WHERE w.is_central = true
+        JOIN warehouses w ON w.id = sb.warehouse_id WHERE w.type = 'central'
       ) stk ON stk.material_id = m.id
       WHERE (COALESCE(dem.total_demand, 0) - COALESCE(stk.free_stock, 0)) > 0
       ORDER BY shortage DESC LIMIT 10` },
@@ -129,7 +131,7 @@ async function runForecastContextSql() {
       FROM purchase_orders po
       JOIN suppliers s ON s.id = po.supplier_id
       JOIN purchase_order_items poi ON poi.purchase_order_id = po.id
-      WHERE po.status IN ('ordered', 'shipped')
+      WHERE po.status IN ('ordered', 'in_transit')
       GROUP BY po.id, po.order_number, s.name, po.expected_delivery_date
       ORDER BY po.expected_delivery_date ASC LIMIT 10` },
     { name: 'Сроки поставки у поставщиков (Lead Time)', sql: `
@@ -159,7 +161,7 @@ async function getCentralWarehouseStockSummary() {
       FROM stock_balances sb
       JOIN materials m ON m.id = sb.material_id
       JOIN warehouses w ON w.id = sb.warehouse_id
-      WHERE w.is_central = true AND (sb.quantity > 0 OR sb.reserved_qty > 0)
+      WHERE w.type = 'central' AND (sb.quantity > 0 OR sb.reserved_qty > 0)
       ORDER BY free_stock DESC
       LIMIT 30
     `);
@@ -321,13 +323,15 @@ router.post('/chat', authenticateToken, async (req, res) => {
     return res.status(503).json({ error: 'AI не настроен: проверьте AI_BASE_URL и AI_API_KEY' });
   }
 
+  const canUseData = isStaffRole(req.user);
+
   // ─── parse_devices: LLM парсит текст → JSON с устройствами/материалами ─────
   // ─── ИНТЕНТ: Генерация Альбома ИД или Договора по запросу пользователя ─────
   const isGenerateIdIntent = /(?:сгенерир|сделай|составь|подготовь|сформируй|выгрузи|собери|распечатай|дай|создай|сделай мне|нужно|нужна|нужен)\s+(?:ид|исполнительн|альбом|комплект ид|пакет ид|документац)/i.test(text) ||
     (/(?:сгенерир|сделай|составь|подготовь|сформируй|выгрузи|создай)\s+(?:договор|документ|акт|заказ)/i.test(text) && /(?:по|для|на)\s+([a-zA-Z0-9а-яА-ЯёЁ_-]+)/i.test(text)) ||
     (/(?:ид|исполнительн|альбом)\s+(?:по|для|на)\s+([a-zA-Z0-9а-яА-ЯёЁ_-]+)/i.test(text));
 
-  if (isGenerateIdIntent && !image) {
+  if (isGenerateIdIntent && !image && canUseData) {
     // Извлекаем номер заявки из текста или cardContext
     let targetTaskId = null;
     const taskMatch = text.match(/(?:по|для|на|заявк[а-яё]*|объект[а-яё]*|№|#)\s*([a-zA-Z0-9а-яА-ЯёЁ_-]{3,25})/i);
@@ -343,6 +347,9 @@ router.post('/chat', authenticateToken, async (req, res) => {
         const checkTask = await pool.query('SELECT id, address, vsp, customer, amount, work_type FROM tasks WHERE id ILIKE $1 LIMIT 1', [targetTaskId]);
         if (checkTask.rows.length) {
           const tRow = checkTask.rows[0];
+          if (!(await canAccessTask(req.user, tRow.id))) {
+            return res.status(403).json({ error: 'Нет доступа к заявке' });
+          }
           // Запускаем сборку монолитного альбома ИД
           const albumRes = await generateIdPdfAlbum({ taskId: tRow.id, pool });
           const replyText = 'Готово! Сформировал полный монолитный альбом исполнительной документации (ИД) по объекту [' + tRow.id + '] (' + (tRow.address || tRow.vsp || '') + '):\n\n' +
@@ -434,13 +441,15 @@ router.post('/chat', authenticateToken, async (req, res) => {
   if (isQc) {
     systemPrompt = buildQcPrompt();
   } else if (isBti) {
-    const stockSummary = await getCentralWarehouseStockSummary();
+    const stockSummary = canUseData
+      ? await getCentralWarehouseStockSummary()
+      : 'Данные склада недоступны для данной роли.';
     systemPrompt = buildBtiPrompt(stockSummary);
   }
 
-  // Сборка контекста из базы данных при необходимости (только для текстовых запросов без картинок)
+  // Сборка контекста из базы данных при необходимости (только для офисных ролей и текстовых запросов)
   let context = '';
-  if (req.user && !isPureGreeting && !isQc && !isBti && !image) {
+  if (req.user && canUseData && !isPureGreeting && !isQc && !isBti && !image) {
     try {
       const sqlContext = await generateAndRunSqlContext(text, req.user);
       if (sqlContext) {
@@ -641,12 +650,13 @@ router.post('/chat', authenticateToken, async (req, res) => {
   }
 });
 
-// GET /api/ai/history — загрузка истории переписки с ИИ и оценок
+// GET /api/ai/history — загрузка истории переписки с ИИ и оценок (без тяжёлых base64-картинок)
 router.get('/history', authenticateToken, async (req, res) => {
   try {
     const limit = Math.min(Number(req.query.limit) || 40, 100);
     const { rows } = await pool.query(
-      `SELECT id, mode, role, content, image_url, rating, rating_comment, tokens_used, created_at
+      `SELECT id, mode, role, content, (image_url IS NOT NULL AND image_url <> '') AS has_image,
+              rating, rating_comment, tokens_used, created_at
        FROM ai_messages
        WHERE user_id = $1
        ORDER BY id DESC
@@ -658,6 +668,47 @@ router.get('/history', authenticateToken, async (req, res) => {
   } catch (e) {
     console.error('[AI History Error]:', e);
     return res.status(500).json({ error: 'Ошибка загрузки истории сообщений' });
+  }
+});
+
+// GET /api/ai/messages/:id/image — ленивая загрузка изображения из сообщения ИИ-чата
+router.get('/messages/:id/image', authenticateToken, async (req, res) => {
+  const msgId = parseInt(req.params.id, 10);
+  if (!Number.isInteger(msgId) || msgId <= 0) {
+    return res.status(400).json({ error: 'Некорректный ID сообщения' });
+  }
+  try {
+    const { rows } = await pool.query(
+      'SELECT image_url FROM ai_messages WHERE id = $1 AND user_id = $2',
+      [msgId, req.user.id]
+    );
+    const rawUrl = rows[0]?.image_url;
+    if (!rawUrl) {
+      return res.status(404).json({ error: 'Изображение не найдено' });
+    }
+
+    const dataMatch = String(rawUrl).match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/s);
+    if (dataMatch) {
+      const allowedMimes = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif']);
+      let mime = dataMatch[1].toLowerCase();
+      if (!allowedMimes.has(mime)) {
+        return res.status(415).json({ error: 'Неподдерживаемый формат изображения' });
+      }
+      if (mime === 'image/jpg') mime = 'image/jpeg';
+      const buf = Buffer.from(dataMatch[2], 'base64');
+      res.setHeader('Content-Type', mime);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      return res.send(buf);
+    }
+
+    if (String(rawUrl).startsWith('/uploads/')) {
+      return res.redirect(rawUrl);
+    }
+    return res.status(404).json({ error: 'Изображение не найдено' });
+  } catch (e) {
+    console.error('[AI Image Error]:', e);
+    return res.status(500).json({ error: 'Ошибка загрузки изображения' });
   }
 });
 

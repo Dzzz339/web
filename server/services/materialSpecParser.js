@@ -296,15 +296,14 @@ export async function saveImportedMaterials(taskId, items, { replace = false } =
         if (newMat.length > 0) materialId = newMat[0].id;
       }
 
-      // 3. Сохранение или обогащение существующей строки в task_materials
+      // 3. Сохранение или обогащение существующей строки в task_materials (точное совпадение по наименованию + артикулу)
       const { rows: existingRows } = await client.query(`
         SELECT id FROM task_materials 
-        WHERE task_id = $1 AND (
-          (pos_num IS NOT NULL AND pos_num = $2) OR 
-          LOWER(TRIM(COALESCE(item_name, ''))) = LOWER(TRIM($3))
-        )
+        WHERE task_id = $1
+          AND LOWER(TRIM(COALESCE(item_name, ''))) = LOWER(TRIM($2))
+          AND COALESCE(article, '') = COALESCE($3, '')
         LIMIT 1
-      `, [taskId, it.pos_num, it.item_name]);
+      `, [taskId, it.item_name || '', it.article || '']);
 
       if (existingRows.length > 0) {
         // Обогащаем данными снабжения: артикул, модель, поставщик, цена

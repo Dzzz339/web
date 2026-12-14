@@ -1,7 +1,8 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import { pool } from '../config/db.js';
-import { authenticateToken, requireRole } from '../middleware/auth.js';
+import { authenticateToken, requireRole, invalidateUserCache } from '../middleware/auth.js';
+import { STAFF } from '../config/roles.js';
 import { syncContractorsFromPOA } from '../services/directoriesImporter.js';
 import { findSuggestedUserForSpecialist } from '../services/helpers.js';
 import { recordEntityFieldDiff } from '../services/provenanceService.js';
@@ -52,7 +53,7 @@ router.get('/contractors', authenticateToken, async (req, res) => {
 });
 
 // Получить специалистов конкретного подрядчика СМР
-router.get('/contractors/:id/specialists', authenticateToken, async (req, res) => {
+router.get('/contractors/:id/specialists', authenticateToken, requireRole(...STAFF), async (req, res) => {
   try {
     const { rows } = await pool.query(`
       SELECT s.*,
@@ -85,13 +86,28 @@ router.get('/contractors/:id/specialists', authenticateToken, async (req, res) =
       'SELECT id, username, role, full_name FROM users WHERE specialist_id IS NULL ORDER BY id ASC'
     );
 
-    const enriched = rows.map(r => ({
-      ...r,
-      active_poa_count: Array.isArray(r.active_poas) ? r.active_poas.length : 0,
-      suggested_user: (!r.user_id && !r.user_username)
-        ? findSuggestedUserForSpecialist(r.full_name, unlinkedUsers)
-        : null
-    }));
+    const userRole = String(req.user?.role || '').toLowerCase();
+    const canSeePassports = ['admin', 'director', 'manager'].includes(userRole);
+    const enriched = rows.map(r => {
+      const item = {
+        ...r,
+        active_poa_count: Array.isArray(r.active_poas) ? r.active_poas.length : 0,
+        suggested_user: (!r.user_id && !r.user_username)
+          ? findSuggestedUserForSpecialist(r.full_name, unlinkedUsers)
+          : null
+      };
+      if (!canSeePassports) {
+        if (item.passport_series_number) {
+          item.passport_series_number = String(item.passport_series_number).replace(/\d(?=\d{2})/g, '*');
+        }
+        if (item.passport_raw) {
+          item.passport_raw = 'Данные паспорта скрыты';
+        }
+        if (item.passport_issued_by) item.passport_issued_by = '***';
+        if (item.passport_code) item.passport_code = '***';
+      }
+      return item;
+    });
 
     res.json(enriched);
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -239,18 +255,30 @@ router.post('/contractors/:id/specialists', authenticateToken, async (req, res) 
 
     if (resultRow && resultRow.id) {
       const targetName = (resultRow.full_name || '').trim();
-      const { rows: uRows } = await pool.query(`
-        SELECT id FROM users
-        WHERE specialist_id = $1 OR (specialist_id IS NULL AND LOWER(TRIM(full_name)) = LOWER(TRIM($2)))
-        ORDER BY id ASC LIMIT 1
-      `, [resultRow.id, targetName]);
-      if (uRows.length) {
-        const uId = uRows[0].id;
+      let uId = null;
+      const { rows: bySpec } = await pool.query(
+        `SELECT id FROM users WHERE specialist_id = $1 ORDER BY id ASC LIMIT 1`,
+        [resultRow.id]
+      );
+      if (bySpec.length) {
+        uId = bySpec[0].id;
+      } else if (targetName) {
+        const { rows: byName } = await pool.query(
+          `SELECT id FROM users
+           WHERE specialist_id IS NULL
+             AND LOWER(TRIM(full_name)) = LOWER(TRIM($1))
+             AND LOWER(role) NOT IN ('admin','director','manager','to_engineer','logistics','accountant','designer')
+           LIMIT 2`,
+          [targetName]
+        );
+        if (byName.length === 1) uId = byName[0].id;
+      }
+      if (uId) {
         await pool.query(`
           UPDATE users SET
             specialist_id = $1,
-            contractor_id = $2,
-            role = CASE WHEN role IN ('admin', 'director', 'manager', 'to_engineer', 'logistics') THEN role ELSE 'installer' END,
+            contractor_id = COALESCE(contractor_id, $2),
+            role = CASE WHEN role IN ('admin', 'director', 'manager', 'to_engineer', 'logistics', 'accountant', 'designer') THEN role ELSE 'installer' END,
             phone = COALESCE(NULLIF($3, ''), phone),
             passport_series_number = COALESCE(NULLIF($4, ''), passport_series_number),
             passport_issued_by = COALESCE(NULLIF($5, ''), passport_issued_by),
@@ -268,6 +296,7 @@ router.post('/contractors/:id/specialists', authenticateToken, async (req, res) 
           uId
         ]);
         await pool.query('UPDATE specialists SET user_id = $1 WHERE id = $2', [uId, resultRow.id]);
+        invalidateUserCache(uId);
         resultRow.user_id = uId;
       }
     }
@@ -301,11 +330,18 @@ router.post('/contractors/:id/specialists', authenticateToken, async (req, res) 
       const { rows: existUsers } = await pool.query('SELECT id, specialist_id FROM users WHERE LOWER(TRIM(username)) = LOWER($1) LIMIT 1', [uname]);
       let uId;
       if (existUsers.length > 0) {
-        if (existUsers[0].specialist_id && Number(existUsers[0].specialist_id) !== Number(specFinalId)) {
-          return res.status(409).json({ error: `Логин «${uname}» уже привязан к другому специалисту` });
+        if (!existUsers[0].specialist_id || Number(existUsers[0].specialist_id) !== Number(specFinalId)) {
+          return res.status(409).json({ error: `Логин «${uname}» занят другой учётной записью` });
+        }
+        if (!['admin', 'director'].includes(role)) {
+          return res.status(403).json({ error: 'Сброс пароля существующей учётной записи доступен только администратору или руководителю' });
         }
         uId = existUsers[0].id;
-        await pool.query('UPDATE users SET specialist_id = $1, contractor_id = $2, role = \'installer\', password_hash = $3 WHERE id = $4', [specFinalId, contractorId, hash, uId]);
+        await pool.query(
+          'UPDATE users SET specialist_id = $1, contractor_id = COALESCE(contractor_id, $2), password_hash = $3 WHERE id = $4',
+          [specFinalId, contractorId, hash, uId]
+        );
+        invalidateUserCache(uId);
       } else {
         const { rows: newU } = await pool.query(`
           INSERT INTO users (username, password_hash, role, full_name, phone, contractor_id, specialist_id)
@@ -624,7 +660,7 @@ router.post('/contractors/:id/org-account', authenticateToken, requireRole('admi
 });
 
 // Получить подробную карточку конкретного контрагента
-router.get('/contractors/:id', authenticateToken, async (req, res) => {
+router.get('/contractors/:id', authenticateToken, requireRole(...STAFF), async (req, res) => {
   try {
     const { rows } = await pool.query(`
       SELECT c.*,
@@ -789,7 +825,7 @@ router.delete('/contractors/:id', authenticateToken, async (req, res) => {
 });
 
 // Запрос к DaData по ИНН компании (Party)
-router.get('/dadata/party', authenticateToken, async (req, res) => {
+router.get('/dadata/party', authenticateToken, requireRole(...STAFF), async (req, res) => {
   const inn = req.query.inn;
   if (!inn || !process.env.DADATA_API_KEY) return res.json(null);
 
@@ -840,7 +876,7 @@ router.get('/dadata/party', authenticateToken, async (req, res) => {
 });
 
 // Запрос к DaData по БИК банка
-router.get('/dadata/bank', authenticateToken, async (req, res) => {
+router.get('/dadata/bank', authenticateToken, requireRole(...STAFF), async (req, res) => {
   const bik = req.query.bik;
   if (!bik || !process.env.DADATA_API_KEY) return res.json(null);
 
@@ -875,7 +911,7 @@ router.get('/dadata/bank', authenticateToken, async (req, res) => {
 });
 
 // Живой поиск компаний по Названию или ИНН через DaData Suggestions
-router.get('/dadata/suggest-party', authenticateToken, async (req, res) => {
+router.get('/dadata/suggest-party', authenticateToken, requireRole(...STAFF), async (req, res) => {
   const query = req.query.query;
   if (!query || query.trim().length < 3 || !process.env.DADATA_API_KEY) return res.json([]);
 
@@ -927,7 +963,7 @@ router.get('/dadata/suggest-party', authenticateToken, async (req, res) => {
 });
 
 // Синхронизация контрагентов из реестра доверенностей через DaData
-router.post('/contractors/sync-from-poa', authenticateToken, async (req, res) => {
+router.post('/contractors/sync-from-poa', authenticateToken, requireRole('admin', 'director'), async (req, res) => {
   try {
     const result = await syncContractorsFromPOA();
     res.json(result);

@@ -1,6 +1,7 @@
 import express from 'express';
 import { pool } from '../config/db.js';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
+import { isStaffRole } from '../config/roles.js';
 import { syncSingleTaskSubcontract, resolveSubcontractConflict } from '../scripts/sync_task_subcontracts.js';
 
 const router = express.Router();
@@ -9,7 +10,8 @@ const router = express.Router();
 router.get('/tasks/:taskId/subcontracts', authenticateToken, async (req, res) => {
   try {
     const { taskId } = req.params;
-    let result = await pool.query(`
+    const staffUser = isStaffRole(req.user);
+    const selectSql = `
       SELECT 
         s.*,
         COALESCE(c.name_short, s.contractor_name) AS contractor_name,
@@ -20,6 +22,7 @@ router.get('/tasks/:taskId/subcontracts', authenticateToken, async (req, res) =>
         COALESCE(sp.full_name, s.installer_fio) AS specialist_name,
         COALESCE(sp.phone, s.installer_phone) AS specialist_phone,
         COALESCE(sp.passport_series_number, s.installer_passport) AS specialist_passport,
+        sp.user_id AS specialist_user_id,
         oc.name_short AS own_company_name,
         cc.contract_number,
         cc.contract_date
@@ -30,38 +33,38 @@ router.get('/tasks/:taskId/subcontracts', authenticateToken, async (req, res) =>
       LEFT JOIN contractor_contracts cc ON s.contractor_contract_id = cc.id
       WHERE s.task_id = $1
       ORDER BY s.id ASC
-    `, [taskId]);
+    `;
+    let result = await pool.query(selectSql, [taskId]);
 
-    // Если субподрядов еще нет, но в самой заявке назначен подрядчик — создаем субподряд автоматически
-    if (result.rows.length === 0) {
+    // Если субподрядов еще нет, но в самой заявке назначен подрядчик — создаем субподряд автоматически (только для офисных ролей)
+    if (result.rows.length === 0 && staffUser) {
       const synced = await syncSingleTaskSubcontract(pool, taskId);
       if (synced) {
-        result = await pool.query(`
-          SELECT 
-            s.*,
-            COALESCE(c.name_short, s.contractor_name) AS contractor_name,
-            c.inn AS contractor_inn,
-            c.phone AS contractor_phone,
-            c.director AS contractor_director,
-            c.address_legal AS contractor_address,
-            COALESCE(sp.full_name, s.installer_fio) AS specialist_name,
-            COALESCE(sp.phone, s.installer_phone) AS specialist_phone,
-            COALESCE(sp.passport_series_number, s.installer_passport) AS specialist_passport,
-            oc.name_short AS own_company_name,
-            cc.contract_number,
-            cc.contract_date
-          FROM task_subcontracts s
-          LEFT JOIN contractors c ON s.contractor_id = c.id
-          LEFT JOIN specialists sp ON s.specialist_id = sp.id
-          LEFT JOIN own_companies oc ON s.own_company_id = oc.id
-          LEFT JOIN contractor_contracts cc ON s.contractor_contract_id = cc.id
-          WHERE s.task_id = $1
-          ORDER BY s.id ASC
-        `, [taskId]);
+        result = await pool.query(selectSql, [taskId]);
       }
     }
 
-    res.json(result.rows);
+    let rows = result.rows;
+    if (!staffUser) {
+      rows = rows
+        .filter(s =>
+          (req.user.contractorId && s.contractor_id && Number(s.contractor_id) === Number(req.user.contractorId)) ||
+          (req.user.specialistId && s.specialist_id && Number(s.specialist_id) === Number(req.user.specialistId)) ||
+          (s.specialist_user_id && Number(s.specialist_user_id) === Number(req.user.id))
+        )
+        .map(({
+          contractor_inn,
+          contractor_address,
+          contractor_phone,
+          specialist_passport,
+          installer_passport,
+          own_company_name,
+          specialist_user_id,
+          ...r
+        }) => r);
+    }
+
+    res.json(rows);
   } catch (err) {
     console.error('Error fetching subcontracts:', err);
     res.status(500).json({ error: 'Ошибка получения субподрядов' });

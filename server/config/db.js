@@ -1,3 +1,4 @@
+import fs from 'fs';
 import pg from 'pg';
 import bcrypt from 'bcryptjs';
 import path from 'path';
@@ -1433,6 +1434,34 @@ export async function seedMaterialsAndWarehouses() {
 
     console.log('[DB] Безопасные витрины данных v_ai_* успешно инициализированы');
 
+    // Волна 4: последовательность заказов, уникальные индексы и ON DELETE SET NULL для remarks
+    await pool.query(`CREATE SEQUENCE IF NOT EXISTS purchase_order_seq`);
+    await pool.query(`ALTER TABLE contractor_contracts ADD COLUMN IF NOT EXISTS terms_json JSONB DEFAULT '{}'::jsonb`).catch(() => {});
+    for (const ddl of [
+      `CREATE UNIQUE INDEX IF NOT EXISTS uq_invoices_version ON invoices(task_id, doc_type, version)`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS uq_agreements_number ON contract_agreements(contract_id, agreement_number) WHERE agreement_number IS NOT NULL`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS uq_users_username_lower ON users(LOWER(username))`
+    ]) {
+      try {
+        await pool.query(ddl);
+      } catch (idxErr) {
+        console.warn('[DB] Индекс пропущен (возможны дубли):', idxErr.message);
+      }
+    }
+    try {
+      await pool.query(`ALTER TABLE remarks ALTER COLUMN created_by DROP NOT NULL`);
+      await pool.query(`
+        ALTER TABLE remarks DROP CONSTRAINT IF EXISTS remarks_created_by_fkey,
+          ADD CONSTRAINT remarks_created_by_fkey FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+      `);
+      await pool.query(`
+        ALTER TABLE remarks DROP CONSTRAINT IF EXISTS remarks_resolved_by_fkey,
+          ADD CONSTRAINT remarks_resolved_by_fkey FOREIGN KEY (resolved_by) REFERENCES users(id) ON DELETE SET NULL
+      `);
+    } catch (fkErr) {
+      console.warn('[DB] Remarks FK update warning:', fkErr.message);
+    }
+
     // EXT-3: Идемпотентная авто-сшивка существующих пользователей и специалистов по ФИО
     await syncExistingUsersAndSpecialists(pool);
 
@@ -1463,9 +1492,15 @@ export async function syncExistingUsersAndSpecialists(dbPool = pool) {
              u.passport_code AS u_pass_code, s.passport_code AS s_pass_code
       FROM users u
       JOIN specialists s ON (
-        (u.specialist_id IS NOT NULL AND u.specialist_id = s.id) OR
-        (s.user_id IS NOT NULL AND s.user_id = u.id) OR
-        (LOWER(TRIM(u.full_name)) = LOWER(TRIM(s.full_name)))
+        u.specialist_id = s.id OR
+        s.user_id = u.id OR
+        (
+          u.specialist_id IS NULL
+          AND s.user_id IS NULL
+          AND LOWER(COALESCE(u.role, '')) IN ('installer', 'worker')
+          AND LOWER(TRIM(u.full_name)) = LOWER(TRIM(s.full_name))
+          AND (SELECT COUNT(*) FROM specialists s2 WHERE LOWER(TRIM(s2.full_name)) = LOWER(TRIM(s.full_name))) = 1
+        )
       )
       WHERE u.full_name IS NOT NULL AND TRIM(u.full_name) != ''
     `);
@@ -1683,5 +1718,22 @@ export async function syncDatabaseSequences(targetPool = pool) {
     } catch (err) {
       // Игнорируем таблицы без serial sequence или отсутствующие
     }
+  }
+}
+
+export const httpErr = (status, message) => Object.assign(new Error(message), { status });
+
+export async function withTx(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const out = await fn(client);
+    await client.query('COMMIT');
+    return out;
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
   }
 }

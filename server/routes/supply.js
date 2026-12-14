@@ -3,12 +3,15 @@ import path from 'path';
 import fs from 'fs';
 import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
-import { pool } from '../config/db.js';
+import { pool, withTx, httpErr } from '../config/db.js';
+import { sendError } from '../utils/sendError.js';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
+import { STAFF, isStaffRole } from '../config/roles.js';
 import { uploadAttachment, fixUtf8Filename } from '../middleware/upload.js';
 import { parseMaterialSpecExcel, saveImportedMaterials } from '../services/materialSpecParser.js';
 import { generateShipmentExcel } from '../services/materialSpecExcelGenerator.js';
 import { isWorkTaskItem } from '../services/helpers.js';
+import { patchRawData } from '../services/taskState.js';
 import { recordProvenanceBatch, recordEntityFieldDiff } from '../services/provenanceService.js';
 
 const SHIPMENT_TRACKED_KEYS = ['shipment_number', 'shipment_date', 'carrier', 'waybill_number', 'delivery_cost', 'status', 'comment'];
@@ -20,8 +23,14 @@ const SCRIPTS_DIR = path.join(__dirname, '../scripts');
 
 const router = express.Router();
 
-const WORKER_ROLES = ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'];
-const isWorkerRole = (u) => WORKER_ROLES.includes(String(u?.role || '').toLowerCase());
+const SUPPLY_ROLES = ['admin', 'director', 'manager', 'logistics', 'to_engineer', 'accountant'];
+const isWorkerRole = (u) => !isStaffRole(u);
+const posQty = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+router.use(['/stock', '/warehouses', '/purchase-orders', '/forecast', '/supply', '/suppliers'], authenticateToken, requireRole(...SUPPLY_ROLES));
 
 function getPythonCommand() {
   if (process.env.PYTHON_BIN) return process.env.PYTHON_BIN;
@@ -229,7 +238,7 @@ router.get('/materials', authenticateToken, async (req, res) => {
   try {
     const { rows } = await pool.query('SELECT * FROM materials WHERE is_active = true ORDER BY category ASC, name ASC');
     res.json(rows);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 // POST /api/materials
@@ -251,7 +260,7 @@ router.post('/materials', authenticateToken, async (req, res) => {
       RETURNING *
     `, [code, name, category, unit || 'шт', package_qty || 1, package_unit || null, price_default || 0, min_stock_alert || 0]);
     res.json(rows[0]);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 // ─── 2. СКЛАДЫ И ОСТАТКИ ─────────────────────────────────────────────────────
@@ -269,7 +278,7 @@ router.get('/warehouses', authenticateToken, async (req, res) => {
         w.name ASC
     `);
     res.json(rows);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 // GET /api/warehouses/:id/balances
@@ -283,22 +292,32 @@ router.get('/warehouses/:id/balances', authenticateToken, async (req, res) => {
       ORDER BY m.category ASC, m.name ASC
     `, [req.params.id]);
     res.json(rows);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 // GET /api/contractors/:id/warehouse
 router.get('/contractors/:id/warehouse', authenticateToken, async (req, res) => {
   try {
+    const role = String(req.user?.role || '').toLowerCase();
+    const isSupplyStaff = SUPPLY_ROLES.includes(role);
+    const reqCid = parseInt(req.params.id, 10);
+    if (!isSupplyStaff && (!req.user?.contractorId || reqCid !== Number(req.user.contractorId))) {
+      return res.status(403).json({ error: 'Нет доступа к складу другого подрядчика' });
+    }
+
     let { rows: whRows } = await pool.query(`
       SELECT * FROM warehouses WHERE contractor_id = $1 AND is_active = true LIMIT 1
-    `, [req.params.id]);
+    `, [reqCid]);
 
     if (whRows.length === 0) {
-      const { rows: cRows } = await pool.query('SELECT name_short FROM contractors WHERE id = $1', [req.params.id]);
+      if (!isSupplyStaff) {
+        return res.json({ warehouse: null, balances: [] });
+      }
+      const { rows: cRows } = await pool.query('SELECT name_short FROM contractors WHERE id = $1', [reqCid]);
       if (cRows.length === 0) return res.status(404).json({ error: 'Подрядчик не найден' });
       const { rows: newWh } = await pool.query(
         `INSERT INTO warehouses (name, type, contractor_id) VALUES ($1, 'contractor', $2) RETURNING *`,
-        [`Склад ${cRows[0].name_short}`, req.params.id]
+        [`Склад ${cRows[0].name_short}`, reqCid]
       );
       whRows = newWh;
     }
@@ -313,7 +332,7 @@ router.get('/contractors/:id/warehouse', authenticateToken, async (req, res) => 
     `, [warehouse.id]);
 
     res.json({ warehouse, balances });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 // ─── 3. ДВИЖЕНИЕ МАТЕРИАЛОВ (ПРИХОД, ПЕРЕМЕЩЕНИЕ) ───────────────────────────
@@ -321,102 +340,96 @@ router.get('/contractors/:id/warehouse', authenticateToken, async (req, res) => 
 // POST /api/stock/receipt
 router.post('/stock/receipt', authenticateToken, async (req, res) => {
   if (!['admin', 'director', 'logistics', 'to_engineer'].includes(req.user.role)) return res.status(403).json({ error: 'Нет доступа' });
-  const client = await pool.connect();
+  const { target_warehouse_id, items, comment, doc_number } = req.body || {};
+  if (!target_warehouse_id || !Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: 'Укажите склад и список материалов' });
+  }
   try {
-    await client.query('BEGIN');
-    const { target_warehouse_id, items, comment, doc_number } = req.body;
-    if (!target_warehouse_id || !Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ error: 'Укажите склад и список материалов' });
-    }
+    const movement = await withTx(async (client) => {
+      const { rows: movRows } = await client.query(`
+        INSERT INTO stock_movements (movement_type, target_warehouse_id, status, doc_number, comment, created_by, confirmed_at)
+        VALUES ('receipt', $1, 'completed', $2, $3, $4, NOW())
+        RETURNING *
+      `, [target_warehouse_id, doc_number || null, comment || null, req.user.id]);
+      const mv = movRows[0];
 
-    const { rows: movRows } = await client.query(`
-      INSERT INTO stock_movements (movement_type, target_warehouse_id, status, doc_number, comment, created_by, confirmed_at)
-      VALUES ('receipt', $1, 'completed', $2, $3, $4, NOW())
-      RETURNING *
-    `, [target_warehouse_id, doc_number || null, comment || null, req.user.id]);
-    const movement = movRows[0];
+      for (const item of items) {
+        const qty = posQty(item.quantity);
+        if (qty === null) throw httpErr(400, 'Некорректное количество материала в приходе');
+        const rawPrice = Number(item.unit_price);
+        const price = Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : 0;
 
-    for (const item of items) {
-      const qty = parseFloat(item.quantity);
-      const price = parseFloat(item.unit_price) || 0;
-      if (qty <= 0) continue;
+        await client.query(`
+          INSERT INTO stock_movement_items (movement_id, material_id, quantity, unit_price)
+          VALUES ($1, $2, $3, $4)
+        `, [mv.id, item.material_id, qty, price]);
 
-      await client.query(`
-        INSERT INTO stock_movement_items (movement_id, material_id, quantity, unit_price)
-        VALUES ($1, $2, $3, $4)
-      `, [movement.id, item.material_id, qty, price]);
-
-      await client.query(`
-        INSERT INTO stock_balances (warehouse_id, material_id, quantity, updated_at)
-        VALUES ($1, $2, $3, NOW())
-        ON CONFLICT (warehouse_id, material_id) DO UPDATE SET
-          quantity = stock_balances.quantity + $3,
-          updated_at = NOW()
-      `, [target_warehouse_id, item.material_id, qty]);
-    }
-
-    await client.query('COMMIT');
+        await client.query(`
+          INSERT INTO stock_balances (warehouse_id, material_id, quantity, updated_at)
+          VALUES ($1, $2, $3, NOW())
+          ON CONFLICT (warehouse_id, material_id) DO UPDATE SET
+            quantity = stock_balances.quantity + $3,
+            updated_at = NOW()
+        `, [target_warehouse_id, item.material_id, qty]);
+      }
+      return mv;
+    });
     res.json({ success: true, movement });
   } catch (e) {
-    await client.query('ROLLBACK');
-    res.status(500).json({ error: e.message });
-  } finally {
-    client.release();
+    sendError(res, e);
   }
 });
 
 // POST /api/stock/transfer
 router.post('/stock/transfer', authenticateToken, async (req, res) => {
-  const client = await pool.connect();
+  const { source_warehouse_id, target_warehouse_id, items, comment, doc_number } = req.body || {};
+  if (!source_warehouse_id || !target_warehouse_id || !Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: 'Укажите склад-источник, склад-получатель и список материалов' });
+  }
   try {
-    await client.query('BEGIN');
-    const { source_warehouse_id, target_warehouse_id, items, comment, doc_number } = req.body;
-    if (!source_warehouse_id || !target_warehouse_id || !Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ error: 'Укажите склад-источник, склад-получатель и список материалов' });
-    }
+    const movement = await withTx(async (client) => {
+      const { rows: movRows } = await client.query(`
+        INSERT INTO stock_movements (movement_type, source_warehouse_id, target_warehouse_id, status, doc_number, comment, created_by, confirmed_at)
+        VALUES ('transfer', $1, $2, 'completed', $3, $4, $5, NOW())
+        RETURNING *
+      `, [source_warehouse_id, target_warehouse_id, doc_number || null, comment || null, req.user.id]);
+      const mv = movRows[0];
 
-    const { rows: movRows } = await client.query(`
-      INSERT INTO stock_movements (movement_type, source_warehouse_id, target_warehouse_id, status, doc_number, comment, created_by, confirmed_at)
-      VALUES ('transfer', $1, $2, 'completed', $3, $4, $5, NOW())
-      RETURNING *
-    `, [source_warehouse_id, target_warehouse_id, doc_number || null, comment || null, req.user.id]);
-    const movement = movRows[0];
+      for (const item of items) {
+        const qty = posQty(item.quantity);
+        if (qty === null) throw httpErr(400, 'Некорректное количество материала при перемещении');
 
-    for (const item of items) {
-      const qty = parseFloat(item.quantity);
-      if (qty <= 0) continue;
+        await client.query(`
+          INSERT INTO stock_movement_items (movement_id, material_id, quantity)
+          VALUES ($1, $2, $3)
+        `, [mv.id, item.material_id, qty]);
 
-      await client.query(`
-        INSERT INTO stock_movement_items (movement_id, material_id, quantity)
-        VALUES ($1, $2, $3)
-      `, [movement.id, item.material_id, qty]);
+        // Списание с источника только при достаточном свободном остатке
+        const wRes = await client.query(`
+          UPDATE stock_balances
+          SET quantity = quantity - $3, updated_at = NOW()
+          WHERE warehouse_id = $1
+            AND material_id = $2
+            AND quantity - COALESCE(reserved_qty, 0) >= $3
+        `, [source_warehouse_id, item.material_id, qty]);
+        if (!wRes.rowCount) {
+          throw httpErr(409, 'Недостаточно свободного остатка на складе-источнике');
+        }
 
-      // Списание с источника
-      await client.query(`
-        INSERT INTO stock_balances (warehouse_id, material_id, quantity, updated_at)
-        VALUES ($1, $2, -$3, NOW())
-        ON CONFLICT (warehouse_id, material_id) DO UPDATE SET
-          quantity = stock_balances.quantity - $3,
-          updated_at = NOW()
-      `, [source_warehouse_id, item.material_id, qty]);
-
-      // Зачисление на склад получателя
-      await client.query(`
-        INSERT INTO stock_balances (warehouse_id, material_id, quantity, updated_at)
-        VALUES ($1, $2, $3, NOW())
-        ON CONFLICT (warehouse_id, material_id) DO UPDATE SET
-          quantity = stock_balances.quantity + $3,
-          updated_at = NOW()
-      `, [target_warehouse_id, item.material_id, qty]);
-    }
-
-    await client.query('COMMIT');
+        // Зачисление на склад получателя
+        await client.query(`
+          INSERT INTO stock_balances (warehouse_id, material_id, quantity, updated_at)
+          VALUES ($1, $2, $3, NOW())
+          ON CONFLICT (warehouse_id, material_id) DO UPDATE SET
+            quantity = stock_balances.quantity + $3,
+            updated_at = NOW()
+        `, [target_warehouse_id, item.material_id, qty]);
+      }
+      return mv;
+    });
     res.json({ success: true, movement });
   } catch (e) {
-    await client.query('ROLLBACK');
-    res.status(500).json({ error: e.message });
-  } finally {
-    client.release();
+    sendError(res, e);
   }
 });
 
@@ -427,7 +440,7 @@ router.get('/tasks/:id/checklist', authenticateToken, async (req, res) => {
   try {
     const { rows } = await pool.query('SELECT * FROM task_checklists WHERE task_id = $1 ORDER BY id DESC LIMIT 1', [req.params.id]);
     res.json(rows[0] || null);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 // POST /api/tasks/:id/checklist
@@ -464,7 +477,7 @@ router.post('/tasks/:id/checklist', authenticateToken, async (req, res) => {
       Boolean(c.materials_needed), JSON.stringify(c)
     ]);
     res.json(rows[0]);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 // GET /api/tasks/:id/materials
@@ -515,54 +528,59 @@ router.get('/tasks/:id/materials', authenticateToken, async (req, res) => {
         tm.id ASC
     `, [req.params.id]);
 
-    // Если в task_materials пусто, но в task_items есть материалы — авто-синхронизируем!
-    // Исключаем строки работ Заказчика (excel_summary_work или legacy-работы СКС/монтажа/демонтажа без артикула и поставщика)
-    if (!rows.length) {
-      const { rows: items } = await pool.query(`SELECT * FROM task_items WHERE task_id = $1 ORDER BY id ASC`, [req.params.id]);
-      const materialItems = items.filter((it) => !isWorkTaskItem(it));
-      if (materialItems.length) {
-        for (let idx = 0; idx < materialItems.length; idx++) {
-          const it = materialItems[idx];
-          const parsedQty = Number(it.quantity);
-          if (it.quantity === null || it.quantity === undefined || String(it.quantity).trim() === '' || !Number.isFinite(parsedQty)) continue;
-          const qty = parsedQty;
-          const price = Number(it.price_customer || it.price_contractor || 0) || 0;
-          const total = Number(it.amount_customer || it.amount_contractor || (qty * price)) || 0;
-          await pool.query(`
-            INSERT INTO task_materials (
-              task_id, pos_num, item_name, article, unit, plan_qty, fact_qty, price, total_price, supplier, source
-            ) VALUES ($1, $2, $3, $4, $5, $6, NULL, $7, $8, $9, 'task_items')
-          `, [
-            req.params.id, String(idx + 1), it.work_type, it.article_plan || it.article || null,
-            it.unit || 'шт', qty, price, total, it.supplier || null
-          ]);
+    // Если в task_materials пусто, но в task_items есть материалы — авто-синхронизируем с advisory lock
+    if (!rows.length && isStaffRole(req.user)) {
+      rows = await withTx(async (c) => {
+        await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['materials-sync:' + req.params.id]);
+        const { rowCount: existCnt } = await c.query('SELECT 1 FROM task_materials WHERE task_id = $1 LIMIT 1', [req.params.id]);
+        if (!existCnt) {
+          const { rows: items } = await c.query(`SELECT * FROM task_items WHERE task_id = $1 ORDER BY id ASC`, [req.params.id]);
+          const materialItems = items.filter((it) => !isWorkTaskItem(it));
+          for (let idx = 0; idx < materialItems.length; idx++) {
+            const it = materialItems[idx];
+            const parsedQty = Number(it.quantity);
+            if (it.quantity === null || it.quantity === undefined || String(it.quantity).trim() === '' || !Number.isFinite(parsedQty)) continue;
+            const qty = parsedQty;
+            const price = Number(it.price_customer || it.price_contractor || 0) || 0;
+            const total = Number(it.amount_customer || it.amount_contractor || (qty * price)) || 0;
+            await c.query(`
+              INSERT INTO task_materials (
+                task_id, task_item_id, pos_num, item_name, article, unit, plan_qty, fact_qty, price, total_price, supplier, source
+              ) VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, $8, $9, $10, 'task_items')
+            `, [
+              req.params.id, it.id, String(idx + 1), it.work_type, it.article_plan || it.article || null,
+              it.unit || 'шт', qty, price, total, it.supplier || null
+            ]);
+          }
         }
-        const recheck = await pool.query(`
-          SELECT 
-            tm.id, tm.task_id, tm.material_id, tm.pos_num,
+        const recheck = await c.query(`
+          SELECT tm.id, tm.task_id, tm.material_id, tm.pos_num,
             COALESCE(tm.item_name, m.name) AS name, tm.model,
-            COALESCE(tm.article, m.code) AS code, tm.supplier,
+            COALESCE(tm.article, m.code) AS code, tm.supplier_contractor_id,
+            COALESCE(sc.name_short, tm.supplier) AS supplier,
             COALESCE(tm.unit, m.unit, 'шт') AS unit, tm.plan_qty, tm.fact_qty,
+            COALESCE(tm.price, m.price_default, 0) AS price,
             COALESCE(tm.price, m.price_default, 0) AS price_default,
             CASE WHEN tm.fact_qty IS NULL THEN NULL ELSE COALESCE(tm.total_price, ROUND(tm.fact_qty * COALESCE(tm.price, m.price_default, 0))) END AS total_price,
-            tm.mass_kg, tm.note, tm.calc_details, tm.source, tm.is_written_off, tm.written_off_at,
+            tm.mass_kg, tm.task_item_id, tm.note, tm.calc_details, tm.source, tm.is_written_off, tm.written_off_at,
             COALESCE(tm.is_equipment, m.is_equipment, false) AS is_equipment,
             tm.serial_number, tm.installation_location, m.category
           FROM task_materials tm
           LEFT JOIN materials m ON tm.material_id = m.id
+          LEFT JOIN contractors sc ON tm.supplier_contractor_id = sc.id
           WHERE tm.task_id = $1
           ORDER BY tm.id ASC
         `, [req.params.id]);
-        rows = recheck.rows;
-      }
+        return recheck.rows;
+      });
     }
 
     res.json(rows);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 // POST /api/tasks/:id/materials/import-excel (Импорт спецификации ТМЦ из Excel)
-router.post('/tasks/:id/materials/import-excel', authenticateToken, uploadAttachment.single('file'), async (req, res) => {
+router.post('/tasks/:id/materials/import-excel', authenticateToken, requireRole(...STAFF), uploadAttachment.single('file'), async (req, res) => {
   if (isWorkerRole(req.user)) {
     return res.status(403).json({ error: 'Загрузка спецификации ТМЦ недоступна для монтажника' });
   }
@@ -612,12 +630,12 @@ router.post('/tasks/:id/materials/import-excel', authenticateToken, uploadAttach
     res.json({ success: true, count: result.count, itemsCount: items.length });
   } catch (e) {
     console.error('[IMPORT SPEC EXCEL ERROR]', e);
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
 // POST /api/tasks/:id/materials/add-item (Ручное добавление строки в спецификацию)
-router.post('/tasks/:id/materials/add-item', authenticateToken, async (req, res) => {
+router.post('/tasks/:id/materials/add-item', authenticateToken, requireRole(...STAFF), async (req, res) => {
   try {
     const taskId = req.params.id;
     const { rows: taskRows } = await pool.query('SELECT raw_data FROM tasks WHERE id = $1', [taskId]);
@@ -660,12 +678,12 @@ router.post('/tasks/:id/materials/add-item', authenticateToken, async (req, res)
 
     res.json({ success: true, item: rows[0] });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
 // DELETE /api/tasks/:id/materials/:itemId (Удаление строки спецификации)
-router.delete('/tasks/:id/materials/:itemId', authenticateToken, async (req, res) => {
+router.delete('/tasks/:id/materials/:itemId', authenticateToken, requireRole(...STAFF), async (req, res) => {
   try {
     const taskId = req.params.id;
     const itemId = req.params.itemId;
@@ -692,12 +710,12 @@ router.delete('/tasks/:id/materials/:itemId', authenticateToken, async (req, res
     await pool.query(`DELETE FROM task_materials WHERE id = $1 AND task_id = $2`, [itemId, taskId]);
     res.json({ success: true });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
 // POST /api/tasks/:id/materials/calculate (также /materials/recalculate)
-router.post(['/tasks/:id/materials/calculate', '/tasks/:id/materials/recalculate'], authenticateToken, async (req, res) => {
+router.post(['/tasks/:id/materials/calculate', '/tasks/:id/materials/recalculate'], authenticateToken, requireRole(...STAFF), async (req, res) => {
   if (isWorkerRole(req.user)) {
     return res.status(403).json({ error: 'Расчёт спецификации по типовику недоступен для монтажника' });
   }
@@ -746,15 +764,22 @@ router.post(['/tasks/:id/materials/calculate', '/tasks/:id/materials/recalculate
       if (matRows.length === 0) continue;
       const matId = matRows[0].id;
 
-      const { rows: tmRows } = await client.query(`
-        INSERT INTO task_materials (task_id, material_id, plan_qty, calc_details, source)
-        VALUES ($1, $2, $3, $4, 'template')
-        ON CONFLICT (task_id, material_id) DO UPDATE SET
-          plan_qty = EXCLUDED.plan_qty,
-          calc_details = EXCLUDED.calc_details,
-          source = 'template'
+      let { rows: tmRows } = await client.query(`
+        UPDATE task_materials
+        SET plan_qty = $3, calc_details = $4, source = 'template'
+        WHERE task_id = $1 AND material_id = $2
+          AND source IN ('template', 'ai')
+          AND COALESCE(is_written_off, false) = false
         RETURNING *
       `, [taskId, matId, item.quantity, item.calc_details]);
+
+      if (!tmRows.length) {
+        ({ rows: tmRows } = await client.query(`
+          INSERT INTO task_materials (task_id, material_id, plan_qty, calc_details, source)
+          VALUES ($1, $2, $3, $4, 'template')
+          RETURNING *
+        `, [taskId, matId, item.quantity, item.calc_details]));
+      }
 
       saved.push({ ...item, material_id: matId, task_material: tmRows[0] });
     }
@@ -763,7 +788,7 @@ router.post(['/tasks/:id/materials/calculate', '/tasks/:id/materials/recalculate
     res.json({ success: true, materials: saved });
   } catch (e) {
     await client.query('ROLLBACK');
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   } finally {
     client.release();
   }
@@ -805,7 +830,12 @@ router.post('/tasks/:id/materials/save-fact', authenticateToken, async (req, res
       for (const item of items) {
         const hasQty = Object.prototype.hasOwnProperty.call(item, 'fact_qty') || Object.prototype.hasOwnProperty.call(item, 'quantity');
         const rawQty = item.fact_qty !== undefined ? item.fact_qty : item.quantity;
-        const qty = hasQty && rawQty !== null && rawQty !== '' ? parseFloat(rawQty) : null;
+        const parsedQty = hasQty && rawQty !== null && rawQty !== '' ? Number(rawQty) : null;
+        if (hasQty && rawQty !== null && rawQty !== '' && (!Number.isFinite(parsedQty) || parsedQty < 0)) {
+          await client.query('ROLLBACK');
+          return res.status(400).json({ error: 'Некорректное фактическое количество материала' });
+        }
+        const qty = parsedQty;
         let supplier = (item.supplier !== undefined && item.supplier !== null) ? String(item.supplier).trim() : null;
         const hasSupplierText = Object.prototype.hasOwnProperty.call(item, 'supplier');
         const hasSupplierContractorId = Object.prototype.hasOwnProperty.call(item, 'supplier_contractor_id') || Object.prototype.hasOwnProperty.call(item, 'supplier_id');
@@ -885,7 +915,7 @@ router.post('/tasks/:id/materials/save-fact', authenticateToken, async (req, res
               WHERE id = $${idx++} AND task_id = $${idx++}
             `, vals);
           }
-        } else if (materialId) {
+        } else if (materialId && !workerSaving) {
           const sets = [];
           const vals = [];
           let idx = 1;
@@ -946,7 +976,7 @@ router.post('/tasks/:id/materials/save-fact', authenticateToken, async (req, res
     res.json({ success: true });
   } catch (e) {
     await client.query('ROLLBACK');
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   } finally {
     client.release();
   }
@@ -977,7 +1007,7 @@ router.patch('/tasks/:id/materials/:itemId/equipment', authenticateToken, requir
     if (!rows.length) return res.status(404).json({ error: 'Позиция спецификации не найдена' });
     res.json({ success: true, item: rows[0] });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -1193,7 +1223,7 @@ router.post('/tasks/:id/materials/:itemId/bind', authenticateToken, requireRole(
   } catch (e) {
     await client.query('ROLLBACK');
     console.error('BIND ERROR in supply.js:', e);
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   } finally {
     client.release();
   }
@@ -1427,100 +1457,109 @@ router.post('/tasks/:id/materials/batch', authenticateToken, requireRole('admin'
     res.json({ success: true, count: targetIds.length, updated: targetIds.length });
   } catch (e) {
     await client.query('ROLLBACK');
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   } finally {
     client.release();
   }
 });
 
 // POST /api/tasks/:id/materials/write-off
-router.post('/tasks/:id/materials/write-off', authenticateToken, async (req, res) => {
-  if (isWorkerRole(req.user)) {
-    return res.status(403).json({ error: 'Списание ТМЦ со склада недоступно для монтажника' });
+router.post('/tasks/:id/materials/write-off', authenticateToken, requireRole(...SUPPLY_ROLES), async (req, res) => {
+  const taskId = req.params.id;
+  const { items, comment } = req.body || {};
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: 'Укажите перечень материалов и списанные количества' });
   }
-  const client = await pool.connect();
+
   try {
-    await client.query('BEGIN');
-    const taskId = req.params.id;
-    const { items, comment } = req.body || {};
+    const out = await withTx(async (client) => {
+      const { rows: taskRows } = await client.query(
+        'SELECT id, contractor, contractor_id, raw_data FROM tasks WHERE id = $1 FOR UPDATE',
+        [taskId]
+      );
+      if (taskRows.length === 0) {
+        throw httpErr(404, 'Заявка не найдена');
+      }
+      const task = taskRows[0];
 
-    const { rows: taskRows } = await client.query('SELECT * FROM tasks WHERE id = $1', [taskId]);
-    if (taskRows.length === 0) {
-      await client.query('ROLLBACK');
-      return res.status(404).json({ error: 'Заявка не найдена' });
-    }
-    const task = taskRows[0];
-
-    let rawData = task.raw_data || {};
-    if (typeof rawData === 'string') {
-      try { rawData = JSON.parse(rawData); } catch { rawData = {}; }
-    }
-    if (rawData.tmcLogistAccepted) {
-      await client.query('ROLLBACK');
-      return res.status(409).json({ error: 'Отчёт по ТМЦ утверждён логистом и заблокирован от списания и изменений' });
-    }
-
-    if (!Array.isArray(items) || items.length === 0) {
-      await client.query('ROLLBACK');
-      return res.status(400).json({ error: 'Укажите перечень материалов и списанные количества' });
-    }
-
-    // Находим склад подрядчика
-    let warehouseId = null;
-    if (req.user.contractor_id) {
-      const { rows: wh } = await client.query('SELECT id FROM warehouses WHERE contractor_id = $1 LIMIT 1', [req.user.contractor_id]);
-      if (wh.length > 0) warehouseId = wh[0].id;
-    }
-    if (!warehouseId && task.contractor) {
-      const { rows: wh } = await client.query(`
-        SELECT w.id FROM warehouses w
-        JOIN contractors c ON w.contractor_id = c.id
-        WHERE LOWER(c.name_short) = LOWER($1) OR LOWER(c.name_full) = LOWER($1)
-        LIMIT 1
-      `, [task.contractor.trim()]);
-      if (wh.length > 0) warehouseId = wh[0].id;
-    }
-    if (!warehouseId) {
-      const { rows: wh } = await client.query("SELECT id FROM warehouses WHERE type = 'central' LIMIT 1");
-      if (wh.length > 0) warehouseId = wh[0].id;
-    }
-
-    // Создаем документ движения ТМЦ (task_consumption)
-    const { rows: movRows } = await client.query(`
-      INSERT INTO stock_movements (movement_type, source_warehouse_id, task_id, status, comment, created_by, confirmed_at)
-      VALUES ('task_consumption', $1, $2, 'completed', $3, $4, NOW())
-      RETURNING *
-    `, [warehouseId, taskId, comment || `Списание по заявке ${taskId}`, req.user.id]);
-    const movement = movRows[0];
-
-    for (const item of items) {
-      const qty = parseFloat(item.quantity !== undefined ? item.quantity : item.fact_qty);
-      if (isNaN(qty) || qty < 0) continue;
-
-      if (item.material_id) {
-        await client.query(`
-          INSERT INTO stock_movement_items (movement_id, material_id, quantity)
-          VALUES ($1, $2, $3)
-        `, [movement.id, item.material_id, qty]);
-
-        // Уменьшаем остаток на складе подрядчика
-        if (warehouseId) {
-          await client.query(`
-            INSERT INTO stock_balances (warehouse_id, material_id, quantity, updated_at)
-            VALUES ($1, $2, -$3, NOW())
-            ON CONFLICT (warehouse_id, material_id) DO UPDATE SET
-              quantity = stock_balances.quantity - $3,
-              updated_at = NOW()
-          `, [warehouseId, item.material_id, qty]);
-        }
+      let rawData = task.raw_data || {};
+      if (typeof rawData === 'string') {
+        try { rawData = JSON.parse(rawData); } catch { rawData = {}; }
+      }
+      if (rawData.tmcLogistAccepted) {
+        throw httpErr(409, 'Отчёт по ТМЦ утверждён логистом и заблокирован от списания и изменений');
       }
 
-      // Обновляем факт в task_materials
-      const supplier = (item.supplier !== undefined && item.supplier !== null) ? String(item.supplier).trim() : null;
-      const price = (item.price !== undefined && item.price !== null) ? parseFloat(item.price) : null;
-      const total = (item.total_price !== undefined && item.total_price !== null) ? parseFloat(item.total_price) : (price !== null ? Math.round(qty * price) : null);
+      // Находим склад подрядчика без отката на центральный склад
+      let warehouseId = null;
+      const cid = task.contractor_id ?? req.user.contractorId ?? null;
+      if (cid) {
+        const { rows: wh } = await client.query(
+          'SELECT id FROM warehouses WHERE contractor_id = $1 AND is_active = true LIMIT 1',
+          [cid]
+        );
+        if (wh.length > 0) warehouseId = wh[0].id;
+      }
+      if (!warehouseId && task.contractor) {
+        const { rows: wh } = await client.query(`
+          SELECT w.id FROM warehouses w
+          JOIN contractors c ON w.contractor_id = c.id
+          WHERE (LOWER(c.name_short) = LOWER($1) OR LOWER(c.name_full) = LOWER($1))
+            AND w.is_active = true
+          LIMIT 1
+        `, [task.contractor.trim()]);
+        if (wh.length > 0) warehouseId = wh[0].id;
+      }
 
-      if (item.id) {
+      const ids = items.map(i => Number(i.id)).filter(Number.isInteger);
+      if (ids.length !== items.length) {
+        throw httpErr(400, 'Для списания укажите корректный ID каждой позиции спецификации');
+      }
+      const { rows: lines } = await client.query(
+        'SELECT id, material_id, is_written_off FROM task_materials WHERE task_id = $1 AND id = ANY($2::int[]) FOR UPDATE',
+        [taskId, ids]
+      );
+      const byId = new Map(lines.map(l => [l.id, l]));
+
+      // Создаем документ движения ТМЦ (task_consumption)
+      const { rows: movRows } = await client.query(`
+        INSERT INTO stock_movements (movement_type, source_warehouse_id, task_id, status, comment, created_by, confirmed_at)
+        VALUES ('task_consumption', $1, $2, 'completed', $3, $4, NOW())
+        RETURNING *
+      `, [warehouseId, taskId, comment || `Списание по заявке ${taskId}`, req.user.id]);
+      const movement = movRows[0];
+
+      for (const item of items) {
+        const line = byId.get(Number(item.id));
+        if (!line) throw httpErr(400, `Строка ${item.id} не относится к заявке ${taskId}`);
+        if (line.is_written_off) continue;
+
+        const qty = Number(item.quantity !== undefined ? item.quantity : item.fact_qty);
+        if (!Number.isFinite(qty) || qty < 0) {
+          throw httpErr(400, 'Некорректное количество материала для списания');
+        }
+
+        if (line.material_id && warehouseId && qty > 0) {
+          await client.query(`
+            INSERT INTO stock_movement_items (movement_id, material_id, quantity)
+            VALUES ($1, $2, $3)
+          `, [movement.id, line.material_id, qty]);
+
+          await client.query(`
+            INSERT INTO stock_balances (warehouse_id, material_id, quantity, updated_at)
+            VALUES ($1, $2, -$3::numeric, NOW())
+            ON CONFLICT (warehouse_id, material_id) DO UPDATE SET
+              quantity = stock_balances.quantity - $3::numeric,
+              updated_at = NOW()
+          `, [warehouseId, line.material_id, qty]);
+        }
+
+        const supplier = (item.supplier !== undefined && item.supplier !== null) ? String(item.supplier).trim() : null;
+        const parsedPrice = (item.price !== undefined && item.price !== null && item.price !== '') ? Number(item.price) : null;
+        const price = parsedPrice !== null && Number.isFinite(parsedPrice) ? parsedPrice : null;
+        const parsedTotal = (item.total_price !== undefined && item.total_price !== null && item.total_price !== '') ? Number(item.total_price) : null;
+        const total = parsedTotal !== null && Number.isFinite(parsedTotal) ? parsedTotal : (price !== null ? Math.round(qty * price) : null);
+
         await client.query(`
           UPDATE task_materials SET
             fact_qty = $1,
@@ -1530,108 +1569,92 @@ router.post('/tasks/:id/materials/write-off', authenticateToken, async (req, res
             price = COALESCE($3, price),
             total_price = COALESCE($4, total_price)
           WHERE id = $5 AND task_id = $6
-        `, [qty, supplier, price, total, item.id, taskId]);
-      } else if (item.material_id) {
-        await client.query(`
-          UPDATE task_materials SET
-            fact_qty = $1,
-            is_written_off = true,
-            written_off_at = NOW(),
-            supplier = COALESCE($2, supplier),
-            price = COALESCE($3, price),
-            total_price = COALESCE($4, total_price)
-          WHERE task_id = $5 AND material_id = $6
-        `, [qty, supplier, price, total, taskId, item.material_id]);
+        `, [qty, supplier, price, total, line.id, taskId]);
       }
-    }
 
-    // Автоматически суммируем себестоимость списанных материалов и обновляем tasks.tmc
-    const { rows: sumRows } = await client.query(`
-      SELECT 
-        COALESCE(SUM(COALESCE(tm.fact_qty, tm.plan_qty, 0) * COALESCE(tm.price, m.price_default, 0)), 0) AS total_tmc
-      FROM task_materials tm
-      LEFT JOIN materials m ON tm.material_id = m.id
-      WHERE tm.task_id = $1 AND tm.is_written_off = true
-    `, [taskId]);
-    const totalTmc = parseFloat(sumRows[0]?.total_tmc) || 0;
-    if (totalTmc > 0) {
-      await client.query('UPDATE tasks SET tmc = $1, updated_at = NOW() WHERE id = $2', [totalTmc, taskId]);
-    }
+      // Автоматически суммируем себестоимость списанных материалов и обновляем tasks.tmc
+      const { rows: sumRows } = await client.query(`
+        SELECT
+          COALESCE(SUM(COALESCE(tm.fact_qty, tm.plan_qty, 0) * COALESCE(tm.price, m.price_default, 0)), 0) AS total_tmc
+        FROM task_materials tm
+        LEFT JOIN materials m ON tm.material_id = m.id
+        WHERE tm.task_id = $1 AND tm.is_written_off = true
+      `, [taskId]);
+      const totalTmc = parseFloat(sumRows[0]?.total_tmc) || 0;
+      if (totalTmc > 0) {
+        await client.query('UPDATE tasks SET tmc = $1, updated_at = NOW() WHERE id = $2', [totalTmc, taskId]);
+      }
 
-    // Получаем перечень материалов и остатков для формирования закрывающих документов
-    const { rows: allMats } = await client.query(`
-      SELECT 
-        tm.id, tm.pos_num, COALESCE(tm.item_name, m.name) AS name, tm.article, tm.unit,
-        tm.plan_qty, tm.fact_qty, 
-        GREATEST(0, (COALESCE(tm.plan_qty, 0) - COALESCE(tm.fact_qty, 0))) AS remainder_qty,
-        COALESCE(tm.price, m.price_default, 0) AS price,
-        COALESCE(tm.total_price, ROUND(COALESCE(tm.fact_qty, 0) * COALESCE(tm.price, m.price_default, 0))) AS total_price,
-        tm.supplier
-      FROM task_materials tm
-      LEFT JOIN materials m ON tm.material_id = m.id
-      WHERE tm.task_id = $1
-      ORDER BY tm.id ASC
-    `, [taskId]);
+      // Получаем перечень материалов и остатков для формирования закрывающих документов
+      const { rows: allMats } = await client.query(`
+        SELECT
+          tm.id, tm.pos_num, COALESCE(tm.item_name, m.name) AS name, tm.article, tm.unit,
+          tm.plan_qty, tm.fact_qty,
+          GREATEST(0, (COALESCE(tm.plan_qty, 0) - COALESCE(tm.fact_qty, 0))) AS remainder_qty,
+          COALESCE(tm.price, m.price_default, 0) AS price,
+          COALESCE(tm.total_price, ROUND(COALESCE(tm.fact_qty, 0) * COALESCE(tm.price, m.price_default, 0))) AS total_price,
+          tm.supplier
+        FROM task_materials tm
+        LEFT JOIN materials m ON tm.material_id = m.id
+        WHERE tm.task_id = $1
+        ORDER BY tm.id ASC
+      `, [taskId]);
 
-    // 1. Формируем Акт списания материалов (ТМЦ) в реестре документов заявки
-    const tmcActMeta = {
-      task_id: taskId,
-      total_tmc: totalTmc,
-      items_count: allMats.length,
-      written_off_by: req.user.username || req.user.id,
-      written_off_at: new Date().toISOString()
-    };
-    const tmcActNum = 'ТМЦ-' + taskId;
-    const { rows: existTmcAct } = await client.query(
-      `SELECT id FROM task_documents WHERE task_id = $1 AND doc_type = 'tmc_act'`,
-      [taskId]
-    );
-    if (existTmcAct.length) {
-      await client.query(`
-        UPDATE task_documents SET
-          title = $1, doc_number = $2, doc_date = CURRENT_DATE, meta = $3, status = 'approved', updated_at = NOW()
-        WHERE id = $4
-      `, [`Акт списания материалов на объект (ТМЦ) № ${taskId}`, tmcActNum, JSON.stringify(tmcActMeta), existTmcAct[0].id]);
-    } else {
-      await client.query(`
-        INSERT INTO task_documents (task_id, doc_type, doc_number, doc_date, title, meta, status, created_by)
-        VALUES ($1, 'tmc_act', $2, CURRENT_DATE, $3, $4, 'approved', $5)
-      `, [taskId, tmcActNum, `Акт списания материалов на объект (ТМЦ) № ${taskId}`, JSON.stringify(tmcActMeta), req.user.id]);
-    }
+      const tmcActMeta = {
+        task_id: taskId,
+        total_tmc: totalTmc,
+        items_count: allMats.length,
+        written_off_by: req.user.username || req.user.id,
+        written_off_at: new Date().toISOString()
+      };
+      const tmcActNum = 'ТМЦ-' + taskId;
+      const { rows: existTmcAct } = await client.query(
+        `SELECT id FROM task_documents WHERE task_id = $1 AND doc_type = 'tmc_act'`,
+        [taskId]
+      );
+      if (existTmcAct.length) {
+        await client.query(`
+          UPDATE task_documents SET
+            title = $1, doc_number = $2, doc_date = CURRENT_DATE, meta = $3, status = 'approved', updated_at = NOW()
+          WHERE id = $4
+        `, [`Акт списания материалов на объект (ТМЦ) № ${taskId}`, tmcActNum, JSON.stringify(tmcActMeta), existTmcAct[0].id]);
+      } else {
+        await client.query(`
+          INSERT INTO task_documents (task_id, doc_type, doc_number, doc_date, title, meta, status, created_by)
+          VALUES ($1, 'tmc_act', $2, CURRENT_DATE, $3, $4, 'approved', $5)
+        `, [taskId, tmcActNum, `Акт списания материалов на объект (ТМЦ) № ${taskId}`, JSON.stringify(tmcActMeta), req.user.id]);
+      }
 
-    // 2. Формируем Ведомость остатков ТМЦ к возврату на склад
-    const remaindersList = allMats.filter(m => Number(m.remainder_qty) > 0);
-    const remActMeta = {
-      task_id: taskId,
-      remainders: remaindersList,
-      remainders_count: remaindersList.length,
-      created_at: new Date().toISOString()
-    };
-    const remActNum = 'ВО-' + taskId;
-    const { rows: existRemAct } = await client.query(
-      `SELECT id FROM task_documents WHERE task_id = $1 AND doc_type = 'tmc_remainder_act'`,
-      [taskId]
-    );
-    if (existRemAct.length) {
-      await client.query(`
-        UPDATE task_documents SET
-          title = $1, doc_number = $2, doc_date = CURRENT_DATE, meta = $3, status = 'approved', updated_at = NOW()
-        WHERE id = $4
-      `, [`Ведомость остатков ТМЦ (к возврату на склад) № ${taskId}`, remActNum, JSON.stringify(remActMeta), existRemAct[0].id]);
-    } else {
-      await client.query(`
-        INSERT INTO task_documents (task_id, doc_type, doc_number, doc_date, title, meta, status, created_by)
-        VALUES ($1, 'tmc_remainder_act', $2, CURRENT_DATE, $3, $4, 'approved', $5)
-      `, [taskId, remActNum, `Ведомость остатков ТМЦ (к возврату на склад) № ${taskId}`, JSON.stringify(remActMeta), req.user.id]);
-    }
+      const remaindersList = allMats.filter(m => Number(m.remainder_qty) > 0);
+      const remActMeta = {
+        task_id: taskId,
+        remainders: remaindersList,
+        remainders_count: remaindersList.length,
+        created_at: new Date().toISOString()
+      };
+      const remActNum = 'ВО-' + taskId;
+      const { rows: existRemAct } = await client.query(
+        `SELECT id FROM task_documents WHERE task_id = $1 AND doc_type = 'tmc_remainder_act'`,
+        [taskId]
+      );
+      if (existRemAct.length) {
+        await client.query(`
+          UPDATE task_documents SET
+            title = $1, doc_number = $2, doc_date = CURRENT_DATE, meta = $3, status = 'approved', updated_at = NOW()
+          WHERE id = $4
+        `, [`Ведомость остатков ТМЦ (к возврату на склад) № ${taskId}`, remActNum, JSON.stringify(remActMeta), existRemAct[0].id]);
+      } else {
+        await client.query(`
+          INSERT INTO task_documents (task_id, doc_type, doc_number, doc_date, title, meta, status, created_by)
+          VALUES ($1, 'tmc_remainder_act', $2, CURRENT_DATE, $3, $4, 'approved', $5)
+        `, [taskId, remActNum, `Ведомость остатков ТМЦ (к возврату на склад) № ${taskId}`, JSON.stringify(remActMeta), req.user.id]);
+      }
 
-    await client.query('COMMIT');
-    res.json({ success: true, movement_id: movement.id, warehouse_id: warehouseId, total_tmc: totalTmc });
+      return { movement_id: movement.id, warehouse_id: warehouseId, total_tmc: totalTmc };
+    });
+    res.json({ success: true, ...out });
   } catch (e) {
-    await client.query('ROLLBACK');
-    res.status(500).json({ error: e.message });
-  } finally {
-    client.release();
+    sendError(res, e);
   }
 });
 
@@ -1643,20 +1666,15 @@ router.post('/tasks/:id/materials/accept-custody', authenticateToken, async (req
     if (taskRows.length === 0) return res.status(404).json({ error: 'Заявка не найдена' });
     const task = taskRows[0];
 
-    const rawData = task.raw_data || task.rawData || {};
-    const accepterName = req.user.full_name || req.user.username || task.contractor || 'Монтажник';
+    const accepterName = req.user.fullName || req.user.full_name || req.user.username || task.contractor || 'Монтажник';
     const acceptDate = new Date().toLocaleString('ru-RU');
 
-    rawData.tmcAccepted = true;
-    rawData.tmcAcceptedAt = acceptDate;
-    rawData.tmcAcceptedBy = accepterName;
-    rawData.tmcAcceptedUserId = req.user.id;
-
-    await pool.query(`
-      UPDATE tasks 
-      SET raw_data = $1, updated_at = NOW()
-      WHERE id = $2
-    `, [JSON.stringify(rawData), taskId]);
+    await patchRawData(pool, taskId, {
+      tmcAccepted: true,
+      tmcAcceptedAt: acceptDate,
+      tmcAcceptedBy: accepterName,
+      tmcAcceptedUserId: req.user.id
+    });
 
     try {
       await pool.query(`
@@ -1678,7 +1696,7 @@ router.post('/tasks/:id/materials/accept-custody', authenticateToken, async (req
     });
   } catch (err) {
     console.error('Error accepting TMC custody:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -1719,19 +1737,15 @@ router.post('/tasks/:id/materials/accept-logist', authenticateToken, requireRole
       return res.status(409).json({ error: 'Нельзя утвердить отчёт по ТМЦ до приёмки материалов подрядчиком' });
     }
 
-    const logistName = req.user.full_name || req.user.username || 'Логист';
+    const logistName = req.user.fullName || req.user.full_name || req.user.username || 'Логист';
     const acceptDate = new Date().toLocaleString('ru-RU');
 
-    rawData.tmcLogistAccepted = true;
-    rawData.tmcLogistAcceptedAt = acceptDate;
-    rawData.tmcLogistAcceptedBy = logistName;
-    rawData.tmcLogistAcceptedUserId = req.user.id;
-
-    await client.query(`
-      UPDATE tasks
-      SET raw_data = $1, updated_at = NOW()
-      WHERE id = $2
-    `, [JSON.stringify(rawData), taskId]);
+    await patchRawData(client, taskId, {
+      tmcLogistAccepted: true,
+      tmcLogistAcceptedAt: acceptDate,
+      tmcLogistAcceptedBy: logistName,
+      tmcLogistAcceptedUserId: req.user.id
+    });
 
     await client.query(`
       UPDATE material_shipments
@@ -1748,83 +1762,87 @@ router.post('/tasks/:id/materials/accept-logist', authenticateToken, requireRole
     });
   } catch (e) {
     await client.query('ROLLBACK');
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   } finally {
     client.release();
   }
 });
 
 // POST /api/tasks/:id/materials/reserve
-router.post('/tasks/:id/materials/reserve', authenticateToken, async (req, res) => {
-  const client = await pool.connect();
+router.post('/tasks/:id/materials/reserve', authenticateToken, requireRole(...STAFF), async (req, res) => {
+  const taskId = req.params.id;
+  const { materials } = req.body || {};
+  if (!materials) return res.status(400).json({ error: 'Нет материалов для резервирования' });
+  const items = Array.isArray(materials) ? materials : Object.entries(materials).map(([name, qty]) => ({ name, qty }));
+  if (!items.length) return res.status(400).json({ error: 'Нет материалов для резервирования' });
+
   try {
-    await client.query('BEGIN');
-    const taskId = req.params.id;
-    const { materials } = req.body;
+    const saved = await withTx(async (client) => {
+      const { rows: wh } = await client.query("SELECT id FROM warehouses WHERE type = 'central' LIMIT 1");
+      const whId = wh[0]?.id || 1;
+      const out = [];
 
-    if (!materials) return res.status(400).json({ error: 'Нет материалов для резервирования' });
+      for (const it of items) {
+        const name = (it.name || '').trim();
+        if (!name) continue;
+        const qty = posQty(it.qty ?? it.quantity);
+        if (qty === null) throw httpErr(400, `Некорректное количество для резервирования: ${name}`);
 
-    const { rows: wh } = await client.query("SELECT id FROM warehouses WHERE type = 'central' LIMIT 1");
-    const whId = wh[0]?.id || 1;
+        const { rows: matRows } = await client.query(`
+          SELECT id, code, package_qty FROM materials
+          WHERE LOWER(name) LIKE LOWER($1) OR LOWER(code) LIKE LOWER($1)
+          LIMIT 1
+        `, [`%${name.split(',')[0].slice(0, 15)}%`]);
 
-    const items = Array.isArray(materials) ? materials : Object.entries(materials).map(([name, qty]) => ({ name, qty }));
-    const saved = [];
+        let matId;
+        if (matRows.length > 0) {
+          matId = matRows[0].id;
+        } else {
+          const code = 'MAT-' + Date.now().toString().slice(-6);
+          const { rows: newMat } = await client.query(`
+            INSERT INTO materials (code, name, unit, package_qty)
+            VALUES ($1, $2, 'шт', 1)
+            RETURNING id
+          `, [code, name]);
+          matId = newMat[0].id;
+        }
 
-    for (const it of items) {
-      const name = (it.name || '').trim();
-      const qty = parseFloat(it.qty || it.quantity) || 0;
-      if (!name || qty <= 0) continue;
+        const { rows: prevRows } = await client.query(
+          `SELECT id, plan_qty FROM task_materials WHERE task_id = $1 AND material_id = $2 AND source = 'ai' LIMIT 1`,
+          [taskId, matId]
+        );
+        const prevQty = Number(prevRows[0]?.plan_qty || 0);
+        const delta = qty - prevQty;
 
-      let { rows: matRows } = await client.query(`
-        SELECT id, code, package_qty FROM materials 
-        WHERE LOWER(name) LIKE LOWER($1) OR LOWER(code) LIKE LOWER($1)
-        LIMIT 1
-      `, [`%${name.split(',')[0].slice(0, 15)}%`]);
+        if (prevRows.length > 0) {
+          await client.query(`UPDATE task_materials SET plan_qty = $1 WHERE id = $2`, [qty, prevRows[0].id]);
+        } else {
+          await client.query(
+            `INSERT INTO task_materials (task_id, material_id, plan_qty, source) VALUES ($1, $2, $3, 'ai')`,
+            [taskId, matId, qty]
+          );
+        }
 
-      let matId;
-      if (matRows.length > 0) {
-        matId = matRows[0].id;
-      } else {
-        const code = 'MAT-' + Date.now().toString().slice(-6);
-        const { rows: newMat } = await client.query(`
-          INSERT INTO materials (code, name, unit, package_qty)
-          VALUES ($1, $2, 'шт', 1)
-          RETURNING id
-        `, [code, name]);
-        matId = newMat[0].id;
+        await client.query(`
+          INSERT INTO stock_balances (warehouse_id, material_id, reserved_qty, updated_at)
+          VALUES ($1, $2, GREATEST($3, 0), NOW())
+          ON CONFLICT (warehouse_id, material_id) DO UPDATE SET
+            reserved_qty = GREATEST(stock_balances.reserved_qty + $3, 0),
+            updated_at = NOW()
+        `, [whId, matId, delta]);
+
+        out.push({ material_id: matId, name, quantity: qty });
       }
-
-      await client.query(`
-        INSERT INTO task_materials (task_id, material_id, plan_qty, source)
-        VALUES ($1, $2, $3, 'ai')
-        ON CONFLICT (task_id, material_id) DO UPDATE SET
-          plan_qty = EXCLUDED.plan_qty,
-          source = 'ai'
-      `, [taskId, matId, qty]);
-
-      await client.query(`
-        INSERT INTO stock_balances (warehouse_id, material_id, reserved_qty, updated_at)
-        VALUES ($1, $2, $3, NOW())
-        ON CONFLICT (warehouse_id, material_id) DO UPDATE SET
-          reserved_qty = stock_balances.reserved_qty + $3,
-          updated_at = NOW()
-      `, [whId, matId, qty]);
-
-      saved.push({ material_id: matId, name, quantity: qty });
-    }
-
-    await client.query('COMMIT');
+      return out;
+    });
     res.json({ success: true, reserved: saved });
   } catch (e) {
-    await client.query('ROLLBACK');
-    res.status(500).json({ error: e.message });
-  } finally {
-    client.release();
+    sendError(res, e);
   }
 });
 
 // POST /api/checklists/upload
-router.post('/checklists/upload', authenticateToken, uploadAttachment.single('file'), async (req, res) => {
+router.post('/checklists/upload', authenticateToken, requireRole(...STAFF), uploadAttachment.single('file'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Файл PDF не прикреплен' });
   const client = await pool.connect();
   try {
@@ -1883,7 +1901,7 @@ router.post('/checklists/upload', authenticateToken, uploadAttachment.single('fi
     await client.query(`
       INSERT INTO task_attachments (task_id, type, file_path, original_name, mime_type, size_bytes, uploaded_by, comment)
       VALUES ($1, 'scheme', $2, $3, $4, $5, $6, 'Чек-лист Сбера (PDF)')
-    `, [taskId, req.file.path, fixUtf8Filename(req.file.originalname), req.file.mimetype, req.file.size, req.user.id]);
+    `, [taskId, path.basename(req.file.path), fixUtf8Filename(req.file.originalname), req.file.mimetype, req.file.size, req.user.id]);
 
     const calculatedItems = calculateChecklistMaterials(checklist);
     const savedMaterials = [];
@@ -1893,15 +1911,22 @@ router.post('/checklists/upload', authenticateToken, uploadAttachment.single('fi
       if (matRows.length === 0) continue;
       const matId = matRows[0].id;
 
-      const { rows: tmRows } = await client.query(`
-        INSERT INTO task_materials (task_id, material_id, plan_qty, calc_details, source)
-        VALUES ($1, $2, $3, $4, 'template')
-        ON CONFLICT (task_id, material_id) DO UPDATE SET
-          plan_qty = EXCLUDED.plan_qty,
-          calc_details = EXCLUDED.calc_details,
-          source = 'template'
+      let { rows: tmRows } = await client.query(`
+        UPDATE task_materials
+        SET plan_qty = $3, calc_details = $4, source = 'template'
+        WHERE task_id = $1 AND material_id = $2
+          AND source IN ('template', 'ai')
+          AND COALESCE(is_written_off, false) = false
         RETURNING *
       `, [taskId, matId, item.quantity, item.calc_details]);
+
+      if (!tmRows.length) {
+        ({ rows: tmRows } = await client.query(`
+          INSERT INTO task_materials (task_id, material_id, plan_qty, calc_details, source)
+          VALUES ($1, $2, $3, $4, 'template')
+          RETURNING *
+        `, [taskId, matId, item.quantity, item.calc_details]));
+      }
 
       savedMaterials.push({ ...item, material_id: matId, task_material: tmRows[0] });
     }
@@ -1915,7 +1940,7 @@ router.post('/checklists/upload', authenticateToken, uploadAttachment.single('fi
     });
   } catch (e) {
     await client.query('ROLLBACK');
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   } finally {
     client.release();
   }
@@ -1946,18 +1971,23 @@ router.post('/supply/optimize', authenticateToken, async (req, res) => {
     `);
 
     let { rows: demands } = await pool.query(`
-      SELECT 
+      SELECT
         c.id AS contractor_id,
         w.id AS contractor_warehouse_id,
         tm.material_id,
-        SUM(tm.plan_qty - tm.fact_qty) AS needed_qty
+        SUM(GREATEST(COALESCE(tm.plan_qty, 0) - COALESCE(tm.fact_qty, 0), 0)) AS needed_qty
       FROM task_materials tm
       JOIN tasks t ON tm.task_id = t.id
-      JOIN contractors c ON (LOWER(c.name_short) = LOWER(TRIM(t.contractor)) OR LOWER(c.name_full) = LOWER(TRIM(t.contractor)))
-      LEFT JOIN warehouses w ON w.contractor_id = c.id
-      WHERE tm.is_written_off = false AND t.status IN ('progress', 'pending')
+      JOIN contractors c ON (
+        (t.contractor_id IS NOT NULL AND c.id = t.contractor_id)
+        OR (t.contractor_id IS NULL AND (LOWER(c.name_short) = LOWER(TRIM(t.contractor)) OR LOWER(c.name_full) = LOWER(TRIM(t.contractor))))
+      )
+      LEFT JOIN LATERAL (
+        SELECT id FROM warehouses WHERE contractor_id = c.id AND is_active = true ORDER BY id LIMIT 1
+      ) w ON true
+      WHERE COALESCE(tm.is_written_off, false) = false AND t.status IN ('progress', 'pending')
       GROUP BY c.id, w.id, tm.material_id
-      HAVING SUM(tm.plan_qty - tm.fact_qty) > 0
+      HAVING SUM(GREATEST(COALESCE(tm.plan_qty, 0) - COALESCE(tm.fact_qty, 0), 0)) > 0
     `);
 
     if (demands.length === 0 && Array.isArray(req.body.demands)) {
@@ -1975,7 +2005,7 @@ router.post('/supply/optimize', authenticateToken, async (req, res) => {
     const optimizationResult = await runSupplyOptimizer(payload);
     res.json(optimizationResult);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -2008,7 +2038,7 @@ router.get('/forecast/mrp', authenticateToken, async (req, res) => {
     const matMap = new Map(materials.map(m => [m.id, m]));
 
     const { rows: taskDemands } = await pool.query(`
-      SELECT 
+      SELECT
         t.id AS task_id,
         t.region,
         t.address,
@@ -2016,13 +2046,13 @@ router.get('/forecast/mrp', authenticateToken, async (req, res) => {
         t.data_vyhoda,
         t.deadline,
         tm.material_id,
-        (tm.plan_qty - tm.fact_qty) AS planned_demand
+        GREATEST(COALESCE(tm.plan_qty, 0) - COALESCE(tm.fact_qty, 0), 0) AS planned_demand
       FROM tasks t
       JOIN task_materials tm ON tm.task_id = t.id
-      WHERE t.archived = false 
+      WHERE t.archived = false
         AND t.status IN ('progress', 'pending')
-        AND tm.is_written_off = false
-        AND (tm.plan_qty - tm.fact_qty) > 0
+        AND COALESCE(tm.is_written_off, false) = false
+        AND GREATEST(COALESCE(tm.plan_qty, 0) - COALESCE(tm.fact_qty, 0), 0) > 0
       ORDER BY COALESCE(t.data_vyhoda, t.deadline, '2099-01-01') ASC
     `);
 
@@ -2122,7 +2152,7 @@ router.get('/forecast/mrp', authenticateToken, async (req, res) => {
       items
     });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -2185,7 +2215,7 @@ router.get('/forecast/run-rate', authenticateToken, async (req, res) => {
       materials_run_rate: result
     });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -2196,7 +2226,7 @@ router.get('/suppliers', authenticateToken, async (req, res) => {
   try {
     const { rows } = await pool.query('SELECT * FROM suppliers WHERE is_active = true ORDER BY name ASC');
     res.json(rows);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 // POST /api/suppliers
@@ -2210,7 +2240,7 @@ router.post('/suppliers', authenticateToken, async (req, res) => {
       RETURNING *
     `, [name, contact, phone, email, lead_time_days || 14, min_order_amount || 0]);
     res.json(rows[0]);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 // GET /api/purchase-orders
@@ -2241,125 +2271,125 @@ router.get('/purchase-orders', authenticateToken, async (req, res) => {
       items: itemsByOrder.get(o.id) || []
     }));
     res.json(result);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 // POST /api/purchase-orders
 router.post('/purchase-orders', authenticateToken, async (req, res) => {
   if (!['admin', 'director', 'logistics', 'to_engineer'].includes(req.user.role)) return res.status(403).json({ error: 'Нет доступа' });
-  const client = await pool.connect();
+  const { supplier_id, target_warehouse_id, status = 'ordered', expected_delivery_date, notes, items } = req.body || {};
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ error: 'Добавьте хотя бы одну позицию в заказ' });
+  }
   try {
-    await client.query('BEGIN');
-    const { supplier_id, target_warehouse_id, status = 'ordered', expected_delivery_date, notes, items } = req.body;
-    if (!Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ error: 'Добавьте хотя бы одну позицию в заказ' });
-    }
-
-    let whId = target_warehouse_id;
-    if (!whId) {
-      const { rows: wh } = await client.query("SELECT id FROM warehouses WHERE type = 'central' LIMIT 1");
-      whId = wh[0]?.id || 1;
-    }
-
-    const orderNumber = 'ЗП-' + Date.now().toString().slice(-6);
-    let totalAmount = 0;
-    for (const it of items) {
-      totalAmount += (parseFloat(it.quantity) || 0) * (parseFloat(it.unit_price) || 0);
-    }
-
-    const { rows: poRows } = await client.query(`
-      INSERT INTO purchase_orders (
-        order_number, supplier_id, target_warehouse_id, status, total_amount,
-        order_date, expected_delivery_date, notes, created_by
-      ) VALUES ($1, $2, $3, $4, $5, CURRENT_DATE, $6, $7, $8)
-      RETURNING *
-    `, [orderNumber, supplier_id || null, whId, status, totalAmount, expected_delivery_date || null, notes || null, req.user.id]);
-    const po = poRows[0];
-
-    for (const it of items) {
-      const qty = parseFloat(it.quantity);
-      const price = parseFloat(it.unit_price) || 0;
-      const pkgUnits = parseFloat(it.package_units) || 1;
-      await client.query(`
-        INSERT INTO purchase_order_items (purchase_order_id, material_id, quantity, package_units, unit_price, total_price)
-        VALUES ($1, $2, $3, $4, $5, $6)
-      `, [po.id, it.material_id, qty, pkgUnits, price, qty * price]);
-
-      if (status === 'ordered' || status === 'in_transit') {
-        await client.query(`
-          INSERT INTO stock_balances (warehouse_id, material_id, in_transit_qty, updated_at)
-          VALUES ($1, $2, $3, NOW())
-          ON CONFLICT (warehouse_id, material_id) DO UPDATE SET
-            in_transit_qty = stock_balances.in_transit_qty + $3,
-            updated_at = NOW()
-        `, [whId, it.material_id, qty]);
+    const po = await withTx(async (client) => {
+      let whId = target_warehouse_id;
+      if (!whId) {
+        const { rows: wh } = await client.query("SELECT id FROM warehouses WHERE type = 'central' LIMIT 1");
+        whId = wh[0]?.id || 1;
       }
-    }
 
-    await client.query('COMMIT');
+      const { rows: seqRows } = await client.query(`SELECT nextval('purchase_order_seq') AS seq`);
+      const orderNumber = 'ЗП-' + String(seqRows[0].seq).padStart(6, '0');
+      let totalAmount = 0;
+      for (const it of items) {
+        const qty = posQty(it.quantity);
+        if (qty === null) throw httpErr(400, 'Некорректное количество в заказе поставщику');
+        const price = Number(it.unit_price) || 0;
+        totalAmount += qty * (Number.isFinite(price) && price >= 0 ? price : 0);
+      }
+
+      const { rows: poRows } = await client.query(`
+        INSERT INTO purchase_orders (
+          order_number, supplier_id, target_warehouse_id, status, total_amount,
+          order_date, expected_delivery_date, notes, created_by
+        ) VALUES ($1, $2, $3, $4, $5, CURRENT_DATE, $6, $7, $8)
+        RETURNING *
+      `, [orderNumber, supplier_id || null, whId, status, totalAmount, expected_delivery_date || null, notes || null, req.user.id]);
+      const createdPo = poRows[0];
+
+      for (const it of items) {
+        const qty = posQty(it.quantity);
+        const rawPrice = Number(it.unit_price);
+        const price = Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : 0;
+        const pkgUnits = parseFloat(it.package_units) || 1;
+        await client.query(`
+          INSERT INTO purchase_order_items (purchase_order_id, material_id, quantity, package_units, unit_price, total_price)
+          VALUES ($1, $2, $3, $4, $5, $6)
+        `, [createdPo.id, it.material_id, qty, pkgUnits, price, qty * price]);
+
+        if (status === 'ordered' || status === 'in_transit') {
+          await client.query(`
+            INSERT INTO stock_balances (warehouse_id, material_id, in_transit_qty, updated_at)
+            VALUES ($1, $2, $3, NOW())
+            ON CONFLICT (warehouse_id, material_id) DO UPDATE SET
+              in_transit_qty = stock_balances.in_transit_qty + $3,
+              updated_at = NOW()
+          `, [whId, it.material_id, qty]);
+        }
+      }
+      return createdPo;
+    });
     res.json({ success: true, purchase_order: po });
   } catch (e) {
-    await client.query('ROLLBACK');
-    res.status(500).json({ error: e.message });
-  } finally {
-    client.release();
+    sendError(res, e);
   }
 });
 
 // POST /api/purchase-orders/:id/receive
 router.post('/purchase-orders/:id/receive', authenticateToken, async (req, res) => {
-  const client = await pool.connect();
+  const poId = req.params.id;
   try {
-    await client.query('BEGIN');
-    const poId = req.params.id;
-    const { rows: poRows } = await client.query('SELECT * FROM purchase_orders WHERE id = $1', [poId]);
-    if (poRows.length === 0) return res.status(404).json({ error: 'Заказ не найден' });
-    const po = poRows[0];
+    const message = await withTx(async (client) => {
+      const { rows: poRows } = await client.query('SELECT * FROM purchase_orders WHERE id = $1 FOR UPDATE', [poId]);
+      if (poRows.length === 0) throw httpErr(404, 'Заказ не найден');
+      const po = poRows[0];
 
-    if (po.status === 'received') {
-      return res.status(400).json({ error: 'Заказ уже оприходован' });
-    }
+      if (!['ordered', 'in_transit'].includes(po.status)) {
+        throw httpErr(409, `Заказ в статусе «${po.status}» оприходовать нельзя`);
+      }
+      if (!po.target_warehouse_id) {
+        throw httpErr(400, 'У заказа не указан склад-получатель');
+      }
 
-    const { rows: items } = await client.query('SELECT * FROM purchase_order_items WHERE purchase_order_id = $1', [poId]);
-    const whId = po.target_warehouse_id || 1;
+      const { rows: items } = await client.query('SELECT * FROM purchase_order_items WHERE purchase_order_id = $1', [poId]);
+      const whId = po.target_warehouse_id;
 
-    const { rows: movRows } = await client.query(`
-      INSERT INTO stock_movements (movement_type, target_warehouse_id, status, doc_number, comment, created_by, confirmed_at)
-      VALUES ('receipt', $1, 'completed', $2, $3, $4, NOW())
-      RETURNING id
-    `, [whId, po.order_number, `Оприходование заказа поставщику #${po.order_number}`, req.user.id]);
-    const movId = movRows[0].id;
+      const { rows: movRows } = await client.query(`
+        INSERT INTO stock_movements (movement_type, target_warehouse_id, status, doc_number, comment, created_by, confirmed_at)
+        VALUES ('receipt', $1, 'completed', $2, $3, $4, NOW())
+        RETURNING id
+      `, [whId, po.order_number, `Оприходование заказа поставщику #${po.order_number}`, req.user.id]);
+      const movId = movRows[0].id;
 
-    for (const it of items) {
-      const qty = parseFloat(it.quantity);
+      for (const it of items) {
+        const qty = parseFloat(it.quantity);
+        await client.query(`
+          INSERT INTO stock_movement_items (movement_id, material_id, quantity, unit_price)
+          VALUES ($1, $2, $3, $4)
+        `, [movId, it.material_id, qty, it.unit_price]);
+
+        await client.query(`
+          INSERT INTO stock_balances (warehouse_id, material_id, quantity, in_transit_qty, updated_at)
+          VALUES ($1, $2, $3, 0, NOW())
+          ON CONFLICT (warehouse_id, material_id) DO UPDATE SET
+            quantity = stock_balances.quantity + $3,
+            in_transit_qty = GREATEST(0, stock_balances.in_transit_qty - $3),
+            updated_at = NOW()
+        `, [whId, it.material_id, qty]);
+      }
+
       await client.query(`
-        INSERT INTO stock_movement_items (movement_id, material_id, quantity, unit_price)
-        VALUES ($1, $2, $3, $4)
-      `, [movId, it.material_id, qty, it.unit_price]);
+        UPDATE purchase_orders
+        SET status = 'received', received_date = CURRENT_DATE, updated_at = NOW()
+        WHERE id = $1
+      `, [poId]);
 
-      await client.query(`
-        INSERT INTO stock_balances (warehouse_id, material_id, quantity, in_transit_qty, updated_at)
-        VALUES ($1, $2, $3, 0, NOW())
-        ON CONFLICT (warehouse_id, material_id) DO UPDATE SET
-          quantity = stock_balances.quantity + $3,
-          in_transit_qty = GREATEST(0, stock_balances.in_transit_qty - $3),
-          updated_at = NOW()
-      `, [whId, it.material_id, qty]);
-    }
-
-    await client.query(`
-      UPDATE purchase_orders
-      SET status = 'received', received_date = CURRENT_DATE, updated_at = NOW()
-      WHERE id = $1
-    `, [poId]);
-
-    await client.query('COMMIT');
-    res.json({ success: true, message: `Поставка #${po.order_number} успешно оприходована на склад` });
+      return `Поставка #${po.order_number} успешно оприходована на склад`;
+    });
+    res.json({ success: true, message });
   } catch (e) {
-    await client.query('ROLLBACK');
-    res.status(500).json({ error: e.message });
-  } finally {
-    client.release();
+    sendError(res, e);
   }
 });
 
@@ -2400,7 +2430,7 @@ router.get('/tasks/:id/shipments', authenticateToken, async (req, res) => {
       res.json(rows);
     }
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -2459,7 +2489,7 @@ router.get('/tasks/:id/shipments/:shipmentId', authenticateToken, async (req, re
     }
     res.json(shipment);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -2640,6 +2670,7 @@ router.post('/tasks/:id/shipments', authenticateToken, requireRole('admin', 'dir
       });
     }
 
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['ship:' + taskId]);
     let finalShipmentNumber = shipment_number ? String(shipment_number).trim() : '';
     if (!finalShipmentNumber) {
       const { rows: countRows } = await client.query('SELECT COUNT(*) FROM material_shipments WHERE task_id = $1', [taskId]);
@@ -2726,7 +2757,7 @@ router.post('/tasks/:id/shipments', authenticateToken, requireRole('admin', 'dir
     });
   } catch (e) {
     await client.query('ROLLBACK');
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   } finally {
     client.release();
   }
@@ -2965,7 +2996,7 @@ router.put('/tasks/:id/shipments/:shipmentId', authenticateToken, requireRole('a
     });
   } catch (e) {
     await client.query('ROLLBACK');
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   } finally {
     client.release();
   }
@@ -2996,7 +3027,7 @@ router.delete('/tasks/:id/shipments/:shipmentId', authenticateToken, requireRole
     await syncTaskSupplyStatusFromShipments(pool, taskId);
     res.json({ success: true, message: 'Черновик отгрузки удален' });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -3123,16 +3154,16 @@ router.post('/tasks/:id/shipments/:shipmentId/accept', authenticateToken, async 
     ]);
 
     // Синхронизируем флаг акцепта в tasks.raw_data для открытия фактического расхода
-    const { rows: taskRows } = await client.query('SELECT raw_data FROM tasks WHERE id = $1', [taskId]);
+    const { rows: taskRows } = await client.query('SELECT raw_data FROM tasks WHERE id = $1 FOR UPDATE', [taskId]);
     if (taskRows.length) {
       let rawData = taskRows[0].raw_data || {};
       if (typeof rawData === 'string') {
         try { rawData = JSON.parse(rawData); } catch { rawData = {}; }
       }
-      rawData.tmcAccepted = true;
-      if (!rawData.tmcAcceptedAt) rawData.tmcAcceptedAt = new Date().toLocaleString('ru-RU');
-      if (!rawData.tmcAcceptedBy) rawData.tmcAcceptedBy = req.user.full_name || req.user.username || 'Исполнитель';
-      await client.query('UPDATE tasks SET raw_data = $1, updated_at = NOW() WHERE id = $2', [JSON.stringify(rawData), taskId]);
+      const acceptPatch = { tmcAccepted: true };
+      if (!rawData.tmcAcceptedAt) acceptPatch.tmcAcceptedAt = new Date().toLocaleString('ru-RU');
+      if (!rawData.tmcAcceptedBy) acceptPatch.tmcAcceptedBy = req.user.fullName || req.user.full_name || req.user.username || 'Исполнитель';
+      await patchRawData(client, taskId, acceptPatch);
     }
 
     const { rows: finalItems } = await client.query(
@@ -3168,7 +3199,7 @@ router.post('/tasks/:id/shipments/:shipmentId/accept', authenticateToken, async 
     });
   } catch (e) {
     await client.query('ROLLBACK');
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   } finally {
     client.release();
   }
@@ -3193,7 +3224,7 @@ router.get('/tasks/:id/shipments/:shipmentId/export-excel', authenticateToken, a
     res.send(buffer);
   } catch (err) {
     console.error('Error exporting shipment Excel:', err);
-    res.status(500).json({ error: 'Ошибка формирования отгрузки в Excel: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -3220,29 +3251,28 @@ router.post('/tasks/:id/materials/rollback-logist', authenticateToken, requireRo
       try { rawData = JSON.parse(rawData); } catch { rawData = {}; }
     }
 
-    if (!Array.isArray(rawData.adminRollbacks)) rawData.adminRollbacks = [];
     const rollbackVisa = {
       action: 'rollback_logist',
       reason,
       user_id: req.user.id,
-      user_name: req.user.full_name || req.user.username || 'Администратор',
+      user_name: req.user.fullName || req.user.full_name || req.user.username || 'Администратор',
       role: req.user.role,
       date: new Date().toISOString()
     };
-    rawData.adminRollbacks.push(rollbackVisa);
-    rawData.tmcLogistAccepted = false;
-    delete rawData.tmcLogistAcceptedAt;
-    delete rawData.tmcLogistAcceptedBy;
-    delete rawData.tmcLogistAcceptedUserId;
-
-    await client.query('UPDATE tasks SET raw_data = $1, updated_at = NOW() WHERE id = $2', [JSON.stringify(rawData), taskId]);
+    const nextRollbacks = [...(Array.isArray(rawData.adminRollbacks) ? rawData.adminRollbacks : []), rollbackVisa];
+    await patchRawData(
+      client,
+      taskId,
+      { tmcLogistAccepted: false, adminRollbacks: nextRollbacks },
+      ['tmcLogistAcceptedAt', 'tmcLogistAcceptedBy', 'tmcLogistAcceptedUserId']
+    );
     await client.query('UPDATE material_shipments SET logist_accepted_by = NULL, logist_accepted_at = NULL, updated_at = NOW() WHERE task_id = $1', [taskId]);
 
     await client.query('COMMIT');
     res.json({ success: true, tmcLogistAccepted: false, rollbackVisa });
   } catch (e) {
     await client.query('ROLLBACK');
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   } finally {
     client.release();
   }
@@ -3376,7 +3406,7 @@ router.post('/tasks/:id/shipments/:shipmentId/rollback', authenticateToken, requ
     res.json({ success: true, shipment_id: shipmentId, status: targetStatus, rollbackVisa });
   } catch (e) {
     await client.query('ROLLBACK');
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   } finally {
     client.release();
   }

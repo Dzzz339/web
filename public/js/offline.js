@@ -462,19 +462,22 @@ function syncOutbox(options) {
 function manualSync() {
   if (S.syncing) return;
   showToast('🔄 Проверка связи с сервером...', 'info');
-  return fetch('/api/stats', { headers: { 'Authorization': 'Bearer ' + S.token } })
+  return fetch('/api/profile', { headers: { 'Authorization': 'Bearer ' + S.token } })
     .then(function(r) {
       if (r.ok) {
         S.isOnline = true;
         updateNetworkStatusUI();
         return syncOutbox({ manual: true });
-      } else if (r.status === 401 || r.status === 403) {
+      } else if (r.status === 401) {
         // Сервер отвечает! Срок токена истёк
         S.isOnline = true;
         updateNetworkStatusUI();
         if (typeof showReauthModal === 'function') {
           showReauthModal();
         }
+      } else if (r.status === 403) {
+        S.isOnline = true;
+        updateNetworkStatusUI();
       } else {
         S.isOnline = false;
         updateNetworkStatusUI();
@@ -490,38 +493,31 @@ function manualSync() {
 
 function fetchFreshServerData() {
   if (!S.token || !S.isOnline) return Promise.resolve();
-  var isWorker = S.user && (S.user.role === 'worker' || S.user.role === 'installer');
+  var role = String((S.user && S.user.role) || '').toLowerCase();
+  var canFin = ['admin', 'director', 'manager', 'accountant'].includes(role);
+  var canMgr = ['admin', 'director', 'manager', 'to_engineer'].includes(role);
+  var isStaff = ['admin', 'director', 'manager', 'logistics', 'designer', 'accountant', 'to_engineer'].includes(role);
+  var canUsers = ['admin', 'director'].includes(role);
   var requests = [
-    api('/stats').catch(function(){ return {}; }),
+    canFin ? api('/stats').catch(function(){ return {}; }) : Promise.resolve({}),
     api('/tasks').catch(function(){ return []; }),
-    api('/chains').catch(function(){ return []; }),
-    api('/import-info').catch(function(){ return null; }),
-    api('/marches').catch(function(){ return []; })
+    canFin ? api('/chains').catch(function(){ return []; }) : Promise.resolve([]),
+    canMgr ? api('/import-info').catch(function(){ return null; }) : Promise.resolve(null),
+    isStaff ? api('/marches').catch(function(){ return []; }) : Promise.resolve([]),
+    isStaff ? api('/contracts').catch(function(){ return []; }) : Promise.resolve([]),
+    isStaff ? api('/contractors').catch(function(){ return []; }) : Promise.resolve([]),
+    canUsers ? api('/users').catch(function(){ return []; }) : Promise.resolve([])
   ];
-  if (!isWorker) {
-    requests.push(api('/contracts').catch(function(){ return []; }));
-    requests.push(api('/contractors').catch(function(){ return []; }));
-  }
-  if (S.user && (S.user.role === 'admin' || S.user.role === 'director')) {
-    requests.push(api('/users').catch(function(){ return []; }));
-  }
   return Promise.all(requests).then(function(res) {
     if (res[0] && !res[0].error) S.stats = res[0];
     if (Array.isArray(res[1])) S.tasks = res[1];
     if (Array.isArray(res[2])) S.chains = res[2];
     if (res[3] && !res[3].error) S.importInfo = res[3];
     if (Array.isArray(res[4])) S.marches = res[4];
-    var offset = 5;
-    if (!isWorker) {
-      if (res[offset] && res[offset].contracts) S.contracts = res[offset].contracts;
-      else if (Array.isArray(res[offset])) S.contracts = res[offset];
-      offset++;
-      if (Array.isArray(res[offset])) S.contractors = res[offset];
-      offset++;
-    }
-    if (S.user && (S.user.role === 'admin' || S.user.role === 'director')) {
-      if (Array.isArray(res[offset])) S.users = res[offset];
-    }
+    if (res[5] && res[5].contracts) S.contracts = res[5].contracts;
+    else if (Array.isArray(res[5])) S.contracts = res[5];
+    if (Array.isArray(res[6])) S.contractors = res[6];
+    if (Array.isArray(res[7])) S.users = res[7];
     renderApp();
   }).catch(function(e) {
     console.warn('[fetchFreshServerData] error:', e);
@@ -533,7 +529,7 @@ function setupOfflineListeners() {
   window._offlineListenersSetup = true;
 
   window.addEventListener('online', function() {
-    fetch('/api/stats', { headers: { 'Authorization': 'Bearer ' + S.token } })
+    fetch('/api/profile', { headers: { 'Authorization': 'Bearer ' + S.token } })
       .then(function(r) {
         if (r.ok) {
           S.isOnline = true;
@@ -556,7 +552,7 @@ function setupOfflineListeners() {
   setInterval(function() {
     if (!S.token) return;
     if (!S.isOnline || S.outboxCount > 0) {
-      fetch('/api/stats', { headers: { 'Authorization': 'Bearer ' + S.token } })
+      fetch('/api/profile', { headers: { 'Authorization': 'Bearer ' + S.token } })
         .then(function(r) {
           if (r.ok) {
             if (!S.isOnline) {

@@ -297,28 +297,15 @@ function pageAiChat() {
 // ─── ЛОГИКА МЕССЕНДЖЕРА ───────────────────────────────────────────────────────
 
 function initChatSocket() {
+  if (!S.token) return;
   if (S.socket) {
-    if (S.user && S.user.id && !S.socket._userInited) {
-      S.socket.emit('init-user', S.user.id);
-      S.socket._userInited = true;
-    }
     return;
   }
   if (typeof io === 'undefined') return console.error('Socket.io client script not loaded');
 
-  S.socket = io();
-
-  // При входе регистрируем ID нашего пользователя на сервере
-  if (S.user && S.user.id) {
-    S.socket.emit('init-user', S.user.id);
-    S.socket._userInited = true;
-  }
+  S.socket = io({ auth: { token: S.token || '' } });
 
   S.socket.on('connect', function() {
-    if (S.user && S.user.id) {
-      S.socket.emit('init-user', S.user.id);
-      S.socket._userInited = true;
-    }
     if (S.taskChatRoom && S.taskChatRoom.id) {
       S.socket.emit('join-room', S.taskChatRoom.id);
     }
@@ -1139,7 +1126,7 @@ function initAiChat() {
             id: m.id,
             role: m.role,
             content: m.content,
-            image: m.image_url,
+            image: m.has_image ? ('/api/ai/messages/' + m.id + '/image') : (m.image_url || null),
             rating: m.rating,
             ratingComment: m.rating_comment,
             time: time
@@ -1355,7 +1342,7 @@ function renderAiMessages() {
     var align = isUser ? 'flex-end' : 'flex-start';
     var border = isUser ? '1px solid #fed7aa' : '1px solid var(--border)';
     var imgHtml = (m.image || m.image_url)
-      ? '<div class="ai-msg-image-wrap"><img src="' + escHtml(m.image || m.image_url) + '" class="ai-msg-image-thumb" onclick="window.open(this.src,\'_blank\')" title="Нажмите, чтобы открыть фото в полном размере"></div>'
+      ? '<div class="ai-msg-image-wrap"><img src="' + escHtml(m.image || m.image_url) + '" loading="lazy" class="ai-msg-image-thumb" onclick="window.open(this.src,\'_blank\')" title="Нажмите, чтобы открыть фото в полном размере"></div>'
       : '';
     var contentHtml = m.isHtml ? m.isHtml : (imgHtml + '<div style="font-size:.85rem; color:var(--text); white-space:pre-wrap; word-break:break-word" class="ai-msg-content">' + (isUser ? escHtml(m.content) : formatAiMessageContent(m.content)) + '</div>');
     var stoppedTag = m.stopped ? '<div class="ai-stopped-tag">⏹️ Генерация остановлена</div>' : '';

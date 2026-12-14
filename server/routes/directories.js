@@ -3,7 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { pool } from '../config/db.js';
+import { sendError } from '../utils/sendError.js';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
+import { STAFF, MGR } from '../config/roles.js';
 import { uploadAttachment } from '../middleware/upload.js';
 import {
   runFullImport,
@@ -23,7 +25,7 @@ const UPLOADS_DIR = path.join(ROOT_DIR, 'uploads');
 const router = express.Router();
 
 // GET /api/specialists - List specialists with POA summary
-router.get('/specialists', authenticateToken, async (req, res) => {
+router.get('/specialists', authenticateToken, requireRole(...STAFF), async (req, res) => {
   try {
     const q = req.query.q ? String(req.query.q).trim().toLowerCase() : '';
     const contractorId = req.query.contractorId ? parseInt(req.query.contractorId) : null;
@@ -117,7 +119,7 @@ router.get('/specialists', authenticateToken, async (req, res) => {
 
     res.json(rows);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -225,7 +227,7 @@ router.post('/specialists', authenticateToken, requireRole('admin', 'director', 
     if (rows.length) await syncSpecialistToUser(rows[0]);
     res.status(201).json(rows[0]);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -293,15 +295,15 @@ router.put('/specialists/:id', authenticateToken, requireRole('admin', 'director
     const { rows } = await pool.query(
       `UPDATE specialists
        SET full_name = COALESCE($1, full_name),
-           phone = $2,
-           passport_series_number = $3,
-           passport_issued_by = $4,
-           passport_issue_date = $5,
-           passport_code = $6,
-           passport_raw = $7,
+           phone = COALESCE($2, phone),
+           passport_series_number = COALESCE($3, passport_series_number),
+           passport_issued_by = COALESCE($4, passport_issued_by),
+           passport_issue_date = COALESCE($5, passport_issue_date),
+           passport_code = COALESCE($6, passport_code),
+           passport_raw = COALESCE($7, passport_raw),
            organization = COALESCE($8, organization),
            position = COALESCE($9, position),
-           contractor_id = $10,
+           contractor_id = COALESCE($10, contractor_id),
            auto_number = COALESCE($11, auto_number),
            employment_type = COALESCE($12, employment_type),
            acting_basis = COALESCE($13, acting_basis)
@@ -329,7 +331,7 @@ router.put('/specialists/:id', authenticateToken, requireRole('admin', 'director
     await syncSpecialistToUser(rows[0]);
     res.json(rows[0]);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -340,12 +342,12 @@ router.delete('/specialists/:id', authenticateToken, requireRole('admin', 'direc
     await pool.query('DELETE FROM specialists WHERE id = $1', [id]);
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
 // GET /api/powers-of-attorney - List powers of attorney
-router.get('/powers-of-attorney', authenticateToken, async (req, res) => {
+router.get('/powers-of-attorney', authenticateToken, requireRole(...STAFF), async (req, res) => {
   try {
     const status = req.query.status || 'all'; // all, active, expiring, expired
     const q = req.query.q ? String(req.query.q).trim().toLowerCase() : '';
@@ -399,18 +401,18 @@ router.get('/powers-of-attorney', authenticateToken, async (req, res) => {
     const { rows } = await pool.query(query, params);
     res.json(rows);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
 // POST /api/powers-of-attorney/parse-file - Parse uploaded PDF/scan of POA (form M-2)
-router.post('/powers-of-attorney/parse-file', authenticateToken, uploadAttachment.single('file'), async (req, res) => {
+router.post('/powers-of-attorney/parse-file', authenticateToken, requireRole(...MGR, 'logistics'), uploadAttachment.single('file'), async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: 'Файл не прикреплен' });
   }
 
   const uploadedPath = req.file.path;
-  const fileUrl = `/uploads/attachments/${req.file.filename}`;
+  const fileUrl = `/uploads/${req.file.filename}`;
 
   try {
     const scriptPath = path.join(ROOT_DIR, 'server', 'scripts', 'parse_poa.py');
@@ -465,12 +467,12 @@ router.post('/powers-of-attorney/parse-file', authenticateToken, uploadAttachmen
     });
   } catch (e) {
     console.error('[POA Parse] Server error:', e);
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
 // POST /api/powers-of-attorney - Create power of attorney
-router.post('/powers-of-attorney', authenticateToken, async (req, res) => {
+router.post('/powers-of-attorney', authenticateToken, requireRole(...MGR, 'logistics'), async (req, res) => {
   try {
     const {
       number,
@@ -540,12 +542,12 @@ router.post('/powers-of-attorney', authenticateToken, async (req, res) => {
     );
     res.status(201).json(rows[0]);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
 // PUT /api/powers-of-attorney/:id - Update power of attorney
-router.put('/powers-of-attorney/:id', authenticateToken, async (req, res) => {
+router.put('/powers-of-attorney/:id', authenticateToken, requireRole(...MGR, 'logistics'), async (req, res) => {
   try {
     const id = parseInt(req.params.id);
     const {
@@ -624,7 +626,7 @@ router.put('/powers-of-attorney/:id', authenticateToken, async (req, res) => {
     if (rows.length === 0) return res.status(404).json({ error: 'Доверенность не найдена' });
     res.json(rows[0]);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -635,12 +637,12 @@ router.delete('/powers-of-attorney/:id', authenticateToken, requireRole('admin',
     await pool.query('DELETE FROM powers_of_attorney WHERE id = $1', [id]);
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
 // POST /api/tasks/:id/access-letter - Generate DOCX access letter
-router.post('/tasks/:id/access-letter', authenticateToken, async (req, res) => {
+router.post('/tasks/:id/access-letter', authenticateToken, requireRole(...MGR, 'logistics'), async (req, res) => {
   try {
     const taskId = req.params.id;
     const { specialistIds, contractorName, responsibleInfo, customTaskInfo } = req.body;
@@ -708,7 +710,7 @@ router.post('/tasks/:id/access-letter', authenticateToken, async (req, res) => {
     res.send(outBuf);
   } catch (e) {
     console.error('[AccessLetter] Generation failed:', e);
-    res.status(500).json({ error: 'Ошибка генерации документа: ' + e.message });
+    sendError(res, e);
   }
 });
 
@@ -723,7 +725,7 @@ router.post('/directories/upload-specialists', authenticateToken, requireRole('a
     res.json({ ok: true, ...result });
   } catch (e) {
     console.error('[UploadSpecialists] Error:', e);
-    res.status(500).json({ error: 'Ошибка обработки файла специалистов: ' + e.message });
+    sendError(res, e);
   } finally {
     try { if (fs.existsSync(uploadedPath)) fs.unlinkSync(uploadedPath); } catch (_) {}
   }
@@ -746,7 +748,7 @@ router.post('/directories/upload-poa', authenticateToken, requireRole('admin', '
     res.json({ ok: true, poa: poaResult, contractors: contrResult });
   } catch (e) {
     console.error('[UploadPOA] Error:', e);
-    res.status(500).json({ error: 'Ошибка обработки реестра доверенностей: ' + e.message });
+    sendError(res, e);
   } finally {
     try { if (fs.existsSync(uploadedPath)) fs.unlinkSync(uploadedPath); } catch (_) {}
   }
@@ -759,7 +761,7 @@ router.post('/directories/reimport', authenticateToken, async (req, res) => {
     const result = await runFullImport();
     res.json(result);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 

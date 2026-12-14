@@ -2,8 +2,28 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import XLSX from 'xlsx';
-import { pool } from '../config/db.js';
+import { pool, withTx, httpErr } from '../config/db.js';
+import { sendError } from '../utils/sendError.js';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
+import { STAFF, MGR, isStaffRole } from '../config/roles.js';
+import { canAccessTask } from '../middleware/taskAccess.js';
+import { resolveOwnCompanyId } from '../services/ownCompany.js';
+import { appendHistory, patchRawData } from '../services/taskState.js';
+
+const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function recalcTaskAmount(db, taskId) {
+  await db.query(`
+    UPDATE tasks t SET amount = s.total
+    FROM (
+      SELECT SUM(amount_customer) AS total
+      FROM task_items
+      WHERE task_id = $1 AND COALESCE(price_customer, 0) > 0
+    ) s
+    WHERE t.id = $1 AND COALESCE(s.total, 0) > 0
+  `, [taskId]);
+}
+import { getOrCreateTaskRoom } from '../services/chatAccess.js';
 import { uploadAttachment, UPLOADS_DIR, fixUtf8Filename } from '../middleware/upload.js';
 import { rowToTask, safeDate, calcPricePerPort, calcTransport, calcTotal, fmtDate, numToWords, buildApp2, buildInvoice, buildAct, isWorkTaskItem, dedupeWorkTaskItems, getTaskGroupInfo } from '../services/helpers.js';
 import { ID_ROLES, ID_STEPS, ID_STAGES, businessDue, hasRole, canStep, canUndo } from '../services/pipeline.js';
@@ -17,9 +37,44 @@ import { recordProvenanceBatch, recordTaskFieldDiff } from '../services/provenan
 
 const router = express.Router();
 
+const EXPORT_ROLES = ['admin', 'director', 'manager', 'accountant', 'logistics', 'to_engineer'];
+const SAFE_WORKER_RAW_KEYS = [
+  'tmcAccepted', 'tmcAcceptedAt', 'tmcAcceptedBy',
+  'tmcLogistAccepted', 'tmcLogistAcceptedAt', 'tmcLogistAcceptedBy',
+  'photoReportAccepted', 'dataVyhoda', 'smrActualEndDate', 'contractorEndDate',
+  'deadline', 'rejectReason', 'rescheduleStatus', 'qcDecision', 'qcNotes'
+];
+function sanitizeWorkerRawData(raw) {
+  if (!raw || typeof raw !== 'object') return {};
+  const clean = {};
+  for (const k of SAFE_WORKER_RAW_KEYS) {
+    if (raw[k] !== undefined) clean[k] = raw[k];
+  }
+  return clean;
+}
+function forWorker(task) {
+  if (!task || typeof task !== 'object') return task;
+  const { history, _history, invoiceInfo, edoNumber, vedoStatus, excelComment, raw_data, rawData, ...rest } = task;
+  return {
+    ...rest,
+    rawData: sanitizeWorkerRawData(rawData ?? raw_data),
+    amount: 0,
+    tmc: 0,
+    tmcRealTotal: 0,
+    shipmentsTmcSum: 0,
+    shipmentsDeliveryTotal: 0,
+    tmcSuppliers: [],
+    extras: 0,
+    pricePerUnit: 0,
+    price_per_unit: 0,
+    kmRate: 0,
+    distanceKm: 0
+  };
+}
+
 const WORKER_ROLES_SET = new Set(['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin']);
 function isWorkerRole(user) {
-  return Boolean(user && WORKER_ROLES_SET.has(String(user.role || '').toLowerCase()));
+  return !isStaffRole(user);
 }
 
 let io = null;
@@ -46,7 +101,7 @@ router.get('/tasks/:id/payment-readiness', authenticateToken, async (req, res) =
       supplierIdUploaded: t.supplierIdUploaded,
       overdueReasonProvided: t.overdueDays > 0 ? !!t.overdueReason : true // причина нужна, только если есть просрочка
     })
-  } catch(e) { res.status(500).json({ error: e.message }) }
+  } catch(e) { sendError(res, e); }
 });
 
 router.get('/tasks', authenticateToken, async (req, res) => {
@@ -186,69 +241,34 @@ router.get('/tasks', authenticateToken, async (req, res) => {
     }
 
     const role = String(dbUser?.role || req.user?.role || '').toLowerCase();
-    const WORKER_ROLES = ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'];
-    const isWorker = WORKER_ROLES.includes(role);
+    const isStaff = isStaffRole({ role });
+    const isWorker = !isStaff;
     const isContractorAdmin = (role === 'contractor_admin');
 
     let whereConditions = [];
 
-    // Если зашел рабочий / монтажник / кабинет подрядчика:
-    // - contractor_admin видит все заявки своей организации
-    // - installer видит строго только заявки, назначенные лично на него
+    // Если зашел не-офисный пользователь (монтажник / кабинет подрядчика):
+    // строгий фильтр по contractor_id, exact assignee, или task_subcontracts
     if (isWorker) {
-      const workerOrConditions = [];
       const contractorId = dbUser.contractor_id ? parseInt(dbUser.contractor_id, 10) : null;
       const specialistId = dbUser.specialist_id ? parseInt(dbUser.specialist_id, 10) : null;
-      const contractorName = (dbUser.contractor_name || '').trim();
       const fullName = (dbUser.full_name || '').trim();
-      const username = (dbUser.username || '').trim();
 
-      if (isContractorAdmin) {
-        if (contractorId) {
-          params.push(contractorId);
-          const pIdx = params.length;
-          workerOrConditions.push(`(t.contractor_id = $${pIdx} OR EXISTS (SELECT 1 FROM task_subcontracts ts WHERE ts.task_id = t.id AND ts.contractor_id = $${pIdx} AND COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced')))`);
-        }
-        if (contractorName.length >= 2) {
-          params.push(contractorName);
-          const pIdx = params.length;
-          workerOrConditions.push(`(t.contractor ILIKE '%' || $${pIdx} || '%' OR EXISTS (SELECT 1 FROM task_subcontracts ts WHERE ts.task_id = t.id AND ts.contractor_name ILIKE '%' || $${pIdx} || '%' AND COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced')))`);
-        }
-      }
-
-      if (specialistId) {
-        params.push(specialistId);
-        const pIdx = params.length;
-        workerOrConditions.push(`EXISTS (SELECT 1 FROM task_subcontracts ts WHERE ts.task_id = t.id AND ts.specialist_id = $${pIdx} AND COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced'))`);
-      }
-
-      if (fullName.length >= 3) {
-        params.push(fullName);
-        const pIdx = params.length;
-        if (isContractorAdmin) {
-          workerOrConditions.push(`(t.assignee = $${pIdx} OR t.contractor ILIKE '%' || $${pIdx} || '%' OR EXISTS (SELECT 1 FROM task_subcontracts ts WHERE ts.task_id = t.id AND (ts.installer_fio ILIKE '%' || $${pIdx} || '%' OR ts.contractor_name ILIKE '%' || $${pIdx} || '%') AND COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced')))`);
-        } else {
-          params.push(specialistId);
-          const sIdx = params.length;
-          workerOrConditions.push(
-            `(t.assignee = $${pIdx}` +
-            ` OR EXISTS (SELECT 1 FROM task_subcontracts ts WHERE ts.task_id = t.id AND ts.installer_fio ILIKE '%' || $${pIdx} || '%' AND COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced'))` +
-            ` OR (t.contractor ILIKE '%' || $${pIdx} || '%' AND NOT EXISTS (SELECT 1 FROM task_subcontracts ts WHERE ts.task_id = t.id AND COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced') AND (ts.specialist_id IS NOT NULL OR COALESCE(TRIM(ts.installer_fio), '') <> '') AND ($${sIdx}::integer IS NULL OR ts.specialist_id IS DISTINCT FROM $${sIdx}::integer))))`
-          );
-        }
-      }
-
-      if (username.length >= 3) {
-        params.push(username);
-        const pIdx = params.length;
-        workerOrConditions.push(`t.assignee = $${pIdx}`);
-      }
-
-      if (workerOrConditions.length > 0) {
-        whereConditions.push(`(${workerOrConditions.join(' OR ')})`);
-      } else {
-        whereConditions.push('1 = 0');
-      }
+      params.push(contractorId, fullName, dbUser.id, specialistId);
+      whereConditions.push(`(
+        ($1::int IS NOT NULL AND t.contractor_id = $1::int)
+        OR ($2::text <> '' AND LOWER(TRIM(COALESCE(t.assignee, ''))) = LOWER($2::text))
+        OR EXISTS (
+          SELECT 1 FROM task_subcontracts ts
+          WHERE ts.task_id = t.id
+            AND COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced')
+            AND (
+              ($1::int IS NOT NULL AND ts.contractor_id = $1::int)
+              OR ($4::int IS NOT NULL AND ts.specialist_id = $4::int)
+              OR ts.specialist_id IN (SELECT id FROM specialists WHERE user_id = $3::int)
+            )
+        )
+      )`);
     } else if (role === 'manager') {
       const managerOrConditions = [];
       const userId = dbUser.id;
@@ -293,33 +313,18 @@ router.get('/tasks', authenticateToken, async (req, res) => {
     query += ' ORDER BY t.created_at';
     const { rows } = await pool.query(query, params);
     
-    // Если рабочий — скрываем коммерческую/финансовую информацию заказчика
+    // Если не-офисная роль — скрываем коммерческую/финансовую информацию заказчика
     const tasks = rows.map(r => {
-      const task = rowToTask(r);
+      let task = rowToTask(r);
       if (isWorker) {
-        task.amount = 0;
-        task.tmc = 0;
-        task.tmcRealTotal = 0;
-        task.shipmentsTmcSum = 0;
-        task.shipmentsDeliveryTotal = 0;
-        task.tmcSuppliers = [];
-        task.extras = 0;
-        task.pricePerUnit = 0;
-        task.price_per_unit = 0;
-        task.kmRate = 0;
         if (Array.isArray(task.subcontractsSummary)) {
           const userCid = dbUser.contractor_id;
           const userFio = (dbUser.full_name || '').toLowerCase().trim();
           const userSpecId = dbUser.specialist_id;
-          const userContrName = (dbUser.contractor_name || '').toLowerCase().trim();
           task.subcontractsSummary = task.subcontractsSummary.filter(s => {
-            if (isContractorAdmin) {
-              if (userCid && Number(s.contractor_id) === Number(userCid)) return true;
-              if (userContrName && s.contractor_name && (s.contractor_name.toLowerCase().includes(userContrName) || userContrName.includes(s.contractor_name.toLowerCase()))) return true;
-            }
+            if (isContractorAdmin && userCid && Number(s.contractor_id) === Number(userCid)) return true;
             if (userSpecId && Number(s.specialist_id) === Number(userSpecId)) return true;
-            if (userFio && s.installer_fio && s.installer_fio.toLowerCase().includes(userFio)) return true;
-            if (userFio && s.contractor_name && (s.contractor_name.toLowerCase().includes(userFio) || userFio.includes(s.contractor_name.toLowerCase()))) return true;
+            if (userFio && s.installer_fio && s.installer_fio.trim().toLowerCase() === userFio) return true;
             return false;
           });
           task.subcontractsCount = task.subcontractsSummary.length;
@@ -330,12 +335,13 @@ router.get('/tasks', authenticateToken, async (req, res) => {
           task.subcontracts_total_price = task.subcontractsTotalPrice;
           task.subcontracts_ports_sum = task.subcontractsPortsSum;
         }
+        task = forWorker(task);
       }
       return task;
     });
 
     res.json(tasks);
-  } catch(e) { res.status(500).json({ error: e.message }) }
+  } catch(e) { sendError(res, e); }
 });
 
 // Получение одной заявки по ID
@@ -378,7 +384,7 @@ router.get('/tasks/:id', authenticateToken, async (req, res) => {
     `, [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Заявка не найдена' });
 
-    const task = rowToTask(rows[0]);
+    let task = rowToTask(rows[0]);
 
     // Загружаем актуальный профиль пользователя из БД (с привязкой к specialists и contractors)
     let dbUser = req.user;
@@ -399,81 +405,12 @@ router.get('/tasks/:id', authenticateToken, async (req, res) => {
     }
 
     const role = String(dbUser?.role || req.user?.role || '').toLowerCase();
-    const WORKER_ROLES = ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'];
-    const isWorker = WORKER_ROLES.includes(role);
-    const isContractorAdmin = (role === 'contractor_admin');
+    const isWorker = !isStaffRole({ role });
 
-    // Защита от BOLA/IDOR:
-    // - contractor_admin имеет доступ к заявкам своей организации
-    // - installer имеет доступ строго к лично назначенным заявкам
+    // Доступ к заявке для не-офисных ролей проверен глобальным requireTaskAccess;
+    // здесь дополнительно применяем фильтр менеджера и скрытие коммерческих полей для исполнителя.
     if (isWorker) {
-      const uCId = (dbUser.contractor_id != null) ? parseInt(dbUser.contractor_id, 10) : null;
-      const uSpecId = (dbUser.specialist_id != null) ? parseInt(dbUser.specialist_id, 10) : null;
-      const uFullName = (dbUser.full_name || '').trim();
-      const uUsername = (dbUser.username || '').trim();
-      const uContrName = (dbUser.contractor_name || '').trim();
-
-      let isDirectlyAssigned = Boolean(
-        (uFullName && task.assignee && task.assignee === uFullName) ||
-        (uUsername && task.assignee && task.assignee === uUsername)
-      );
-      if (isContractorAdmin) {
-        isDirectlyAssigned = Boolean(
-          isDirectlyAssigned ||
-          (uFullName && task.contractor && task.contractor.toLowerCase().includes(uFullName.toLowerCase())) ||
-          (uContrName && task.contractor && task.contractor.toLowerCase().includes(uContrName.toLowerCase())) ||
-          (uCId && (Number(task.contractor_id) === uCId || Number(task.contractorId) === uCId))
-        );
-      }
-      if (!isDirectlyAssigned) {
-        const subCheckSql = isContractorAdmin
-          ? `SELECT 1 FROM task_subcontracts sub
-             WHERE sub.task_id = $1 AND COALESCE(sub.status, '') NOT IN ('cancelled', 'replaced') AND (
-               ($2 <> '' AND sub.installer_fio ILIKE '%' || $2 || '%') OR
-               ($3 <> '' AND sub.installer_fio ILIKE '%' || $3 || '%') OR
-               ($4::integer IS NOT NULL AND sub.contractor_id = $4::integer) OR
-               ($7 <> '' AND sub.contractor_name ILIKE '%' || $7 || '%') OR
-               ($5::integer IS NOT NULL AND sub.specialist_id = $5::integer) OR
-               (sub.specialist_id IS NOT NULL AND sub.specialist_id IN (
-                 SELECT id FROM specialists WHERE ($2 <> '' AND full_name ILIKE '%' || $2 || '%') OR user_id = $6
-               ))
-             ) LIMIT 1`
-          : `SELECT 1 FROM task_subcontracts sub
-             WHERE sub.task_id = $1 AND COALESCE(sub.status, '') NOT IN ('cancelled', 'replaced') AND (
-               ($2 <> '' AND sub.installer_fio ILIKE '%' || $2 || '%') OR
-               ($3 <> '' AND sub.installer_fio ILIKE '%' || $3 || '%') OR
-               ($5::integer IS NOT NULL AND sub.specialist_id = $5::integer) OR
-               (sub.specialist_id IS NOT NULL AND sub.specialist_id IN (
-                 SELECT id FROM specialists WHERE ($2 <> '' AND full_name ILIKE '%' || $2 || '%') OR user_id = $6
-               ))
-             ) LIMIT 1`;
-        const subParams = isContractorAdmin
-          ? [task.id, uFullName, uUsername, uCId, uSpecId, dbUser.id || null, uContrName]
-          : [task.id, uFullName, uUsername, uSpecId, dbUser.id || null];
-        const finalSubSql = isContractorAdmin
-          ? subCheckSql
-          : subCheckSql.replace(/\$5/g, '$4').replace(/\$6/g, '$5');
-        const { rows: subRows } = await pool.query(finalSubSql, subParams);
-        const matchesSameNameIp = !isContractorAdmin && uFullName.length >= 3 && task.contractor && task.contractor.toLowerCase().includes(uFullName.toLowerCase()) && (
-          await pool.query(
-            `SELECT 1 FROM task_subcontracts ts
-             WHERE ts.task_id = $1 AND COALESCE(ts.status, '') NOT IN ('cancelled', 'replaced')
-               AND (ts.specialist_id IS NOT NULL OR COALESCE(TRIM(ts.installer_fio), '') <> '')
-               AND ($2::integer IS NULL OR ts.specialist_id IS DISTINCT FROM $2::integer)
-             LIMIT 1`,
-            [task.id, uSpecId]
-          )
-        ).rows.length === 0;
-        if (!subRows.length && !matchesSameNameIp) {
-          return res.status(403).json({ error: 'Доступ ограничен: данная заявка назначена другому исполнителю' });
-        }
-      }
-      task.amount = 0;
-      task.tmc = 0;
-      task.extras = 0;
-      task.pricePerUnit = 0;
-      task.price_per_unit = 0;
-      task.kmRate = 0;
+      task = forWorker(task);
     } else if (role === 'manager') {
       const uFullName = (dbUser.full_name || '').trim();
       const uUsername = (dbUser.username || '').trim();
@@ -498,7 +435,7 @@ router.get('/tasks/:id', authenticateToken, async (req, res) => {
 
     res.json(task);
   } catch(e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -506,21 +443,12 @@ router.get('/tasks/:id', authenticateToken, async (req, res) => {
 router.get('/tasks/:id/chat', authenticateToken, async (req, res) => {
   try {
     const taskId = req.params.id;
-    let { rows: rooms } = await pool.query(
-      "SELECT * FROM chat_rooms WHERE task_id = $1 AND type = 'task' LIMIT 1",
-      [taskId]
-    );
-    let room = rooms[0];
+    if (!(await canAccessTask(req.user, taskId))) {
+      return res.status(403).json({ error: 'Нет доступа к чату этой заявки' });
+    }
+    const room = await getOrCreateTaskRoom(taskId);
     if (!room) {
-      const { rows: taskExists } = await pool.query('SELECT id FROM tasks WHERE id = $1', [taskId]);
-      if (!taskExists.length) {
-        return res.status(404).json({ error: 'Заявка не найдена' });
-      }
-      const { rows: newRooms } = await pool.query(
-        "INSERT INTO chat_rooms (name, type, task_id) VALUES ($1, 'task', $2) RETURNING *",
-        [`Чат по заявке ${taskId}`, taskId]
-      );
-      room = newRooms[0];
+      return res.status(404).json({ error: 'Заявка не найдена' });
     }
     const { rows: messages } = await pool.query(`
       SELECT m.id, m.room_id, m.sender_id, m.message_text, m.attachments, m.created_at,
@@ -533,7 +461,7 @@ router.get('/tasks/:id/chat', authenticateToken, async (req, res) => {
     `, [room.id]);
     res.json({ room, messages });
   } catch(e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -573,8 +501,7 @@ router.post('/tasks', authenticateToken, requireRole('admin', 'director', 'manag
           if (c.own_company_id) {
             ownCompanyId = c.own_company_id;
           } else if (c.our_entity_name) {
-            const ent = String(c.our_entity_name).toLowerCase();
-            ownCompanyId = ent.includes('к10') ? 2 : (ent.includes('кабельн') ? 1 : 3);
+            ownCompanyId = await resolveOwnCompanyId(pool, c.our_entity_name);
           }
         }
         if ((!t.amount || Number(t.amount) === 0) && c.amount && Number(c.amount) > 0) {
@@ -598,19 +525,19 @@ router.post('/tasks', authenticateToken, requireRole('admin', 'director', 'manag
         const { rows: matchedNum } = await pool.query(`
           SELECT c.id, c.our_entity_name, c.customer_name, ca.id AS matched_ag_id 
           FROM contracts c
-          LEFT JOIN contract_agreements ca ON ca.contract_id = c.id AND (ca.external_number ILIKE $1 OR ca.region ILIKE $2)
-          WHERE c.contract_number ILIKE $1 OR c.lots::text ILIKE $1 OR c.raw_data::text ILIKE $1 OR ca.external_number ILIKE $1
+          LEFT JOIN contract_agreements ca ON ca.contract_id = c.id AND (ca.external_number = $1 OR ca.region ILIKE $2)
+          WHERE c.contract_number = $1
+             OR EXISTS (SELECT 1 FROM contract_agreements ca2 WHERE ca2.contract_id = c.id AND ca2.external_number = $1)
           LIMIT 1
-        `, [`%${mNum[1]}%`, `%${t.region || ''}%`]);
+        `, [mNum[1], `%${t.region || ''}%`]);
         if (matchedNum.length > 0) {
           contractId = matchedNum[0].id;
           if (matchedNum[0].matched_ag_id && !t.contract_agreement_id) {
             t.contract_agreement_id = matchedNum[0].matched_ag_id;
           }
           if (!customerName) customerName = matchedNum[0].customer_name;
-          if (!ownCompanyId) {
-            const ent = String(matchedNum[0].our_entity_name || '').toLowerCase();
-            ownCompanyId = ent.includes('к10') ? 2 : (ent.includes('кабельн') ? 1 : 3);
+          if (!ownCompanyId && matchedNum[0].our_entity_name) {
+            ownCompanyId = await resolveOwnCompanyId(pool, matchedNum[0].our_entity_name);
           }
         }
       }
@@ -631,9 +558,8 @@ router.post('/tasks', authenticateToken, requireRole('admin', 'director', 'manag
             t.contract_agreement_id = matchedReg[0].matched_ag_id;
           }
           if (!customerName) customerName = matchedReg[0].customer_name;
-          if (!ownCompanyId) {
-            const ent = String(matchedReg[0].our_entity_name || '').toLowerCase();
-            ownCompanyId = ent.includes('к10') ? 2 : (ent.includes('кабельн') ? 1 : 3);
+          if (!ownCompanyId && matchedReg[0].our_entity_name) {
+            ownCompanyId = await resolveOwnCompanyId(pool, matchedReg[0].our_entity_name);
           }
         }
       }
@@ -641,7 +567,7 @@ router.post('/tasks', authenticateToken, requireRole('admin', 'director', 'manag
 
     if (!customerName && (cleanId.startsWith('СЗБ-') || cleanId.startsWith('ВВБ-') || cleanId.startsWith('СИБ-') || String(t.sheet || '').includes('Сбер'))) {
       customerName = 'ПАО Сбербанк';
-      if (!ownCompanyId) ownCompanyId = 2; // ООО «К10»
+      if (!ownCompanyId) ownCompanyId = await resolveOwnCompanyId(pool, 'к10');
     }
     const contractLot = (t.contractLot || t.contract_lot) ? Number(t.contractLot || t.contract_lot) : null;
     const contractAgreementId = (t.contractAgreementId || t.contract_agreement_id) ? Number(t.contractAgreementId || t.contract_agreement_id) : null;
@@ -694,7 +620,7 @@ router.post('/tasks', authenticateToken, requireRole('admin', 'director', 'manag
     res.json({ success: true, id: cleanId });
   } catch(e) { 
     console.error('POST task error:', e.message); 
-    res.status(500).json({ error: e.message }); 
+    sendError(res, e);
   }
 });
 
@@ -708,60 +634,28 @@ router.put('/tasks/:id', authenticateToken, async (req, res) => {
     if (!currentRows.length) return res.status(404).json({ error: 'Заявка не найдена' });
     const currentTask = currentRows[0];
 
-    // Защита полей от несанкционированного изменения по ролям
-    if (!isAdminOrDirector) {
-      if (role === 'worker' || role === 'installer' || role === 'contractor') {
-        // Защита от BOLA/IDOR: монтажник/подрядчик может обновлять только свою назначенную задачу
-        const uName = (req.user.fullName || '').toLowerCase().trim();
-        const uLogin = (req.user.username || '').toLowerCase().trim();
-        const tAssignee = (currentTask.assignee || '').toLowerCase().trim();
-        const tContractor = (currentTask.contractor || '').toLowerCase().trim();
-        
-        let isMyTask = false;
-        if (tAssignee && (tAssignee === uName || tAssignee === uLogin)) isMyTask = true;
-        if (tContractor && uName && (tContractor === uName || tContractor.includes(uName) || uName.includes(tContractor))) isMyTask = true;
-        if (req.user.contractorId && currentTask.contractor_id === req.user.contractorId) isMyTask = true;
+    // Защита полей от несанкционированного изменения по ролям (fail-closed)
+    delete d._history;
+    delete d.history;
 
-        if (!isMyTask) {
-          const { rows: subCheck } = await pool.query(
-            `SELECT 1 FROM task_subcontracts WHERE task_id = $1 AND (
-              installer_fio ILIKE $2 OR installer_fio ILIKE $3 OR (contractor_id IS NOT NULL AND $4::integer IS NOT NULL AND contractor_id = $4::integer)
-            ) LIMIT 1`,
-            [req.params.id, `%${req.user.fullName || ''}%`, `%${req.user.username || ''}%`, req.user.contractorId || null]
-          );
-          if (subCheck.length) isMyTask = true;
-        }
+    const FIELDS_BY_ROLE = {
+      installer: ['fact', 'dataVyhoda', 'data_vyhoda', 'smrActualEndDate', 'smr_actual_end_date', 'statusSmr', 'status_smr', 'obsledovanie', 'dostup', 'priemka', 'assignmentStatus'],
+      worker: null,
+      contractor_admin: null,
+      contractor: null,
+      designer: ['materialsLink', 'idLink', 'supplierIdUploaded', 'techLink', 'comment', 'idStatus'],
+      logistics: ['tmc', 'comment', 'supplierOrderSigned', 'dostup', 'statusSupply'],
+      accountant: ['edoNumber', 'invoiceInfo', 'vedoStatus', 'oplata', 'comment', 'statusFinance']
+    };
+    FIELDS_BY_ROLE.worker = FIELDS_BY_ROLE.installer;
+    FIELDS_BY_ROLE.contractor_admin = FIELDS_BY_ROLE.installer;
+    FIELDS_BY_ROLE.contractor = FIELDS_BY_ROLE.installer;
 
-        if (!isMyTask) {
-          return res.status(403).json({ error: 'Доступ ограничен: данная заявка назначена другому специалисту' });
-        }
-
-        const allowed = ['fact', 'dataVyhoda', 'data_vyhoda', 'smrActualEndDate', 'smr_actual_end_date', 'statusSmr', 'status_smr', 'obsledovanie', 'dostup', 'priemka', 'assignmentStatus'];
-        for (const k of Object.keys(d)) {
-          if (!allowed.includes(k) && k !== '_history' && k !== 'history') {
-            delete d[k];
-          }
-        }
-      } else if (role === 'designer') {
-        const allowed = ['materialsLink', 'idLink', 'supplierIdUploaded', 'techLink', 'comment', 'idStatus'];
-        for (const k of Object.keys(d)) {
-          if (!allowed.includes(k) && k !== '_history' && k !== 'history') {
-            delete d[k];
-          }
-        }
-      } else if (role === 'logistics') {
-        const allowed = ['tmc', 'comment', 'supplierOrderSigned', 'dostup', 'statusSupply'];
-        for (const k of Object.keys(d)) {
-          if (!allowed.includes(k) && k !== '_history' && k !== 'history') {
-            delete d[k];
-          }
-        }
-      } else if (role === 'accountant') {
-        const allowed = ['edoNumber', 'invoiceInfo', 'vedoStatus', 'oplata', 'comment', 'statusFinance'];
-        for (const k of Object.keys(d)) {
-          if (!allowed.includes(k) && k !== '_history' && k !== 'history') {
-            delete d[k];
-          }
+    if (!MGR.includes(role)) {
+      const allowed = FIELDS_BY_ROLE[role] || [];
+      for (const k of Object.keys(d)) {
+        if (!allowed.includes(k)) {
+          delete d[k];
         }
       }
     }
@@ -769,7 +663,7 @@ router.put('/tasks/:id', authenticateToken, async (req, res) => {
     if (!d.contractor && d.assignee !== undefined && d.assignee) {
       try {
         const { rows: workerRows } = await pool.query(
-          `SELECT c.name_short FROM users u JOIN contractors c ON c.id = u.contractor_id WHERE u.full_name = $1 AND u.role = 'worker' LIMIT 1`,
+          `SELECT c.name_short FROM users u JOIN contractors c ON c.id = u.contractor_id WHERE u.full_name = $1 AND u.role IN ('worker', 'installer') LIMIT 1`,
           [d.assignee]
         );
         if (workerRows[0]) d.contractor = workerRows[0].name_short;
@@ -958,18 +852,7 @@ router.put('/tasks/:id', authenticateToken, async (req, res) => {
     if (d.overdueReason !== undefined) checkChange('Причина просрочки', currentTask.overdue_reason, d.overdueReason);
     if (d.assignmentStatus !== undefined || d.assignment_status !== undefined) checkChange('Статус назначения', currentTask.assignment_status, d.assignmentStatus || d.assignment_status);
 
-    let finalHistory = Array.isArray(currentTask.history) ? [...currentTask.history] : [];
-    const clientHist = Array.isArray(d._history) ? d._history : (Array.isArray(d.history) ? d.history : []);
-    for (const ch of clientHist) {
-      if (ch && ch.field && !finalHistory.some(eh => eh.field === ch.field && eh.date === ch.date)) {
-        if (!newHistoryEntries.some(nh => nh.field === ch.field)) {
-          finalHistory.push(ch);
-        }
-      }
-    }
-    if (newHistoryEntries.length > 0) {
-      finalHistory = finalHistory.concat(newHistoryEntries);
-    }
+    // История формируется только сервером; клиентские _history/history отброшены выше
 
 const updateFields = [];
     const updateValues = [];
@@ -1068,7 +951,18 @@ const updateFields = [];
       addField('contract_lot', clot ? Number(clot) : null, 'integer');
     }
     if (d.rawData !== undefined || d.raw_data !== undefined) {
-      addField('raw_data', JSON.stringify(d.rawData || d.raw_data), 'jsonb');
+      const PROTECTED_RAW_KEYS = [
+        'tmcAccepted', 'tmcAcceptedAt', 'tmcAcceptedBy', 'tmcAcceptedUserId',
+        'tmcLogistAccepted', 'tmcLogistAcceptedAt', 'tmcLogistAcceptedBy', 'tmcLogistAcceptedUserId',
+        'adminRollbacks', 'id_moderation', 'id_moderation_status', 'idChecklist', 'id_checklist'
+      ];
+      const rawIn = d.rawData !== undefined ? d.rawData : d.raw_data;
+      const patch = (rawIn && typeof rawIn === 'object' && !Array.isArray(rawIn)) ? { ...rawIn } : {};
+      if (!isAdminOrDirector) {
+        PROTECTED_RAW_KEYS.forEach(k => delete patch[k]);
+      }
+      updateFields.push(`raw_data = COALESCE(raw_data, '{}'::jsonb) || $${pIdx++}::jsonb`);
+      updateValues.push(JSON.stringify(patch));
     }
     if (d.own_company_id !== undefined || d.ownCompanyId !== undefined) {
       const oid = d.own_company_id !== undefined ? d.own_company_id : d.ownCompanyId;
@@ -1120,8 +1014,10 @@ const updateFields = [];
       addField('status_payment_customer', (d.statusPaymentCustomer || d.status_payment_customer) || null);
     }
 
-    // Всегда обновляем историю, версию и updated_at
-    addField('history', JSON.stringify(finalHistory.slice(-500)), 'jsonb');
+    if (newHistoryEntries.length > 0) {
+      updateFields.push(`history = COALESCE(history, '[]'::jsonb) || $${pIdx++}::jsonb`);
+      updateValues.push(JSON.stringify(newHistoryEntries));
+    }
     updateFields.push('version = version + 1');
     updateFields.push('updated_at = NOW()');
 
@@ -1130,13 +1026,15 @@ const updateFields = [];
       UPDATE tasks SET ${updateFields.join(', ')} WHERE id = $${pIdx}
     `, updateValues);
 
-    // Сквозная синхронизация фактического объема портов с активным договором подряда
+    // Сквозная синхронизация фактического объема портов с активным договором подряда (только если исполнитель один)
     if (d.fact !== undefined && d.fact !== null && d.fact !== '') {
       const fPorts = parseInt(d.fact, 10);
       if (!isNaN(fPorts) && fPorts >= 0) {
         try {
           await pool.query(
-            `UPDATE task_subcontracts SET ports_count = $1, updated_at = NOW() WHERE task_id = $2 AND status = 'active'`,
+            `UPDATE task_subcontracts SET ports_count = $1, updated_at = NOW()
+             WHERE task_id = $2 AND status = 'active'
+               AND (SELECT COUNT(*) FROM task_subcontracts WHERE task_id = $2 AND status = 'active') = 1`,
             [fPorts, req.params.id]
           );
         } catch(scErr) {
@@ -1147,6 +1045,8 @@ const updateFields = [];
 
     // Синхронизация с таблицей task_subcontracts при смене или снятии подрядчика
     if (hasContractor) {
+      const oldName = (currentTask.contractor || '').trim();
+      const oldId = currentTask.contractor_id || null;
       if (cleanContractor) {
         try {
           const { rows: cRows } = await pool.query(
@@ -1157,10 +1057,22 @@ const updateFields = [];
           const cId = cObj ? cObj.id : null;
           const cInn = cObj ? cObj.inn : null;
 
-          const { rows: existingSubs } = await pool.query(
-            'SELECT id FROM task_subcontracts WHERE task_id = $1 ORDER BY id DESC LIMIT 1',
-            [req.params.id]
-          );
+          let existingSubs = [];
+          if (oldId !== null || oldName) {
+            ({ rows: existingSubs } = await pool.query(
+              `SELECT id FROM task_subcontracts
+               WHERE task_id = $1 AND (($2::int IS NOT NULL AND contractor_id = $2) OR ($3 <> '' AND LOWER(TRIM(contractor_name)) = LOWER(TRIM($3))))
+               ORDER BY id DESC LIMIT 1`,
+              [req.params.id, oldId, oldName]
+            ));
+          } else {
+            ({ rows: existingSubs } = await pool.query(
+              `SELECT id FROM task_subcontracts
+               WHERE task_id = $1 AND (($2::int IS NOT NULL AND contractor_id = $2) OR LOWER(TRIM(contractor_name)) = LOWER(TRIM($3)))
+               ORDER BY id DESC LIMIT 1`,
+              [req.params.id, cId, cleanContractor]
+            ));
+          }
 
           if (existingSubs.length > 0) {
             await pool.query(
@@ -1179,12 +1091,13 @@ const updateFields = [];
         } catch(subErr) {
           console.error('Error auto-syncing contractor subcontract:', subErr.message);
         }
-      } else {
-        // Подрядчик снят с заявки
+      } else if (oldId !== null || oldName) {
+        // Подрядчик снят с заявки — отменяем только его строку субподряда
         try {
           await pool.query(
-            `UPDATE task_subcontracts SET status = 'cancelled', updated_at = NOW() WHERE task_id = $1`,
-            [req.params.id]
+            `UPDATE task_subcontracts SET status = 'cancelled', updated_at = NOW()
+             WHERE task_id = $1 AND (($2::int IS NOT NULL AND contractor_id = $2) OR ($3 <> '' AND LOWER(TRIM(contractor_name)) = LOWER(TRIM($3))))`,
+            [req.params.id, oldId, oldName]
           );
         } catch(subErr) {
           console.error('Error cancelling subcontract on contractor removal:', subErr.message);
@@ -1211,13 +1124,13 @@ const updateFields = [];
             if (targetUser.email) {
               sendEmail({
                 to: targetUser.email,
-                subject: `📋 Новая заявка: ${req.params.id}`,
+                subject: `📋 Новая заявка: ${escHtml(req.params.id)}`,
                 html: `
                   <div style="font-family: 'Golos Text', sans-serif, Arial; max-width: 500px; padding: 24px; background: #FFF4EE; border-radius: 12px; border: 1px solid #FFEDD5;">
-                    <h2 style="color: #FF6200; margin-top: 0;">Вам назначена заявка ${req.params.id}</h2>
-                    <p style="font-size: 14px; color: #333;"><b>Адрес объекта:</b> ${d.address || 'Указан в системе'}</p>
-                    <p style="font-size: 14px; color: #333;"><b>Тип работ:</b> ${d.workType || '—'}</p>
-                    <p style="font-size: 14px; color: #333;"><b>Контакт на объекте:</b> ${d.contact || '—'}</p>
+                    <h2 style="color: #FF6200; margin-top: 0;">Вам назначена заявка ${escHtml(req.params.id)}</h2>
+                    <p style="font-size: 14px; color: #333;"><b>Адрес объекта:</b> ${escHtml(d.address || 'Указан в системе')}</p>
+                    <p style="font-size: 14px; color: #333;"><b>Тип работ:</b> ${escHtml(d.workType || '—')}</p>
+                    <p style="font-size: 14px; color: #333;"><b>Контакт на объекте:</b> ${escHtml(d.contact || '—')}</p>
                     <br>
                     <a href="https://app.stockeasy.ru" style="display: inline-block; background: #FF6200; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold; font-size: 14px;">Открыть в Stockeasy</a>
                   </div>
@@ -1258,34 +1171,39 @@ const updateFields = [];
       }
     }
 
-    const fullTask = updatedRows[0] ? rowToTask(updatedRows[0]) : null;
+    let fullTask = updatedRows[0] ? rowToTask(updatedRows[0]) : null;
+    if (fullTask && !isStaffRole(req.user)) fullTask = forWorker(fullTask);
     res.json({ success: true, task: fullTask });
-  } catch(e) { console.error('PUT task error:', e.message); res.status(500).json({ error: e.message }) }
+  } catch(e) { console.error('PUT task error:', e.message); sendError(res, e); }
 });
 
 // ─── ПРИНЯЛ / ОТКАЗАЛСЯ (ВХОДНОЙ КОНТРОЛЬ) ───────────────────────────────────
 router.post('/tasks/:id/accept', authenticateToken, async (req, res) => {
   try {
-    const { rows } = await pool.query('SELECT assignee, assignment_status, history FROM tasks WHERE id=$1', [req.params.id]);
+    const { rows } = await pool.query('SELECT assignee, assignment_status, status, history FROM tasks WHERE id=$1', [req.params.id]);
     const task = rows[0];
     if (!task) return res.status(404).json({ error: 'Заявка не найдена' });
-    const isManager = ['admin', 'director', 'manager', 'to_engineer'].includes(req.user.role);
-    if (!isManager && task.assignee && task.assignee !== req.user.fullName && task.assignee !== req.user.username) {
+    const isManager = MGR.includes(String(req.user.role || '').toLowerCase());
+    const me = String(req.user.fullName || '').trim().toLowerCase();
+    if (!isManager && (!task.assignee || String(task.assignee).trim().toLowerCase() !== me)) {
       return res.status(403).json({ error: 'Эта заявка назначена не вам' });
     }
+    if (!isManager && String(task.status || '').toLowerCase() === 'cancelled') {
+      return res.status(409).json({ error: 'Отменённую заявку может вернуть в работу только менеджер или администратор' });
+    }
 
-    const { assignee, controller, own_company_id, tech_link } = req.body || {};
+    const { assignee, controller, own_company_id, tech_link } = isManager ? (req.body || {}) : {};
     const nowRu = new Date().toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' });
     const authorName = (req.user && (req.user.fullName || req.user.username)) || 'Система';
-    let hist = Array.isArray(task.history) ? [...task.history] : [];
-    hist.push({
+    const acceptEntry = [{
       date: nowRu,
       author: authorName,
       field: 'Входной контроль',
       old: task.assignment_status || 'Ожидает входного контроля',
       new: `Принято в работу (ПМ: ${assignee || task.assignee || authorName})`
-    });
+    }];
 
+    const reopenStatuses = isManager ? `('new', 'pending', 'cancelled')` : `('new', 'pending')`;
     await pool.query(`
       UPDATE tasks 
       SET 
@@ -1294,18 +1212,18 @@ router.post('/tasks/:id/accept', authenticateToken, async (req, res) => {
         controller        = COALESCE(NULLIF($3, ''), controller),
         own_company_id    = COALESCE($4::integer, own_company_id),
         tech_link         = COALESCE(NULLIF($5, ''), tech_link),
-        status            = CASE WHEN status IN ('new', 'pending', 'cancelled') THEN 'progress' ELSE status END,
+        status            = CASE WHEN status IN ${reopenStatuses} THEN 'progress' ELSE status END,
         stage_num         = CASE WHEN stage_num = 0 THEN 1 ELSE stage_num END,
-        history           = $6::jsonb,
+        history           = COALESCE(history, '[]'::jsonb) || $6::jsonb,
         updated_at        = NOW()
       WHERE id = $1
     `, [
       req.params.id,
-      assignee,
-      controller,
+      assignee || null,
+      controller || null,
       own_company_id ? Number(own_company_id) : null,
-      tech_link,
-      JSON.stringify(hist.slice(-500))
+      tech_link || null,
+      JSON.stringify(acceptEntry)
     ]);
 
     pool.query('SELECT id FROM users WHERE role=$1', ['admin']).then(({ rows: admins }) => {
@@ -1318,14 +1236,15 @@ router.post('/tasks/:id/accept', authenticateToken, async (req, res) => {
       FROM tasks t WHERE t.id = $1
     `, [req.params.id]);
 
-    const fullTask = updatedRows[0] ? rowToTask(updatedRows[0]) : null;
+    let fullTask = updatedRows[0] ? rowToTask(updatedRows[0]) : null;
+    if (fullTask && !isStaffRole(req.user)) fullTask = forWorker(fullTask);
     res.json({ success: true, task: fullTask });
-  } catch(e) { res.status(500).json({ error: e.message }) }
+  } catch(e) { sendError(res, e); }
 });
 
 
 // Автоматическое создание папки объекта на Seafile (Cloud StockEasy)
-router.post('/tasks/:id/create-seafile-folder', authenticateToken, async (req, res) => {
+router.post('/tasks/:id/create-seafile-folder', authenticateToken, requireRole(...MGR), async (req, res) => {
   try {
     const { rows } = await pool.query('SELECT * FROM tasks WHERE id = $1', [req.params.id]);
     if (!rows[0]) return res.status(404).json({ error: 'Заявка не найдена' });
@@ -1334,7 +1253,7 @@ router.post('/tasks/:id/create-seafile-folder', authenticateToken, async (req, r
     res.json(result);
   } catch (err) {
     console.error('Error creating Seafile folder:', err);
-    res.status(500).json({ error: err.message || 'Ошибка создания папки на Seafile' });
+    sendError(res, err);
   }
 });
 
@@ -1343,26 +1262,26 @@ router.post('/tasks/:id/decline', authenticateToken, async (req, res) => {
     const { rows } = await pool.query('SELECT assignee, history, assignment_status FROM tasks WHERE id=$1', [req.params.id]);
     const task = rows[0];
     if (!task) return res.status(404).json({ error: 'Заявка не найдена' });
-    const isManager = ['admin', 'director', 'manager', 'to_engineer'].includes(req.user.role);
-    if (!isManager && task.assignee && task.assignee !== req.user.fullName && task.assignee !== req.user.username) {
+    const isManager = MGR.includes(String(req.user.role || '').toLowerCase());
+    const me = String(req.user.fullName || '').trim().toLowerCase();
+    if (!isManager && (!task.assignee || String(task.assignee).trim().toLowerCase() !== me)) {
       return res.status(403).json({ error: 'Эта заявка назначена не вам' });
     }
 
     const reason = req.body && req.body.reason ? String(req.body.reason).trim() : '';
     const nowRu = new Date().toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' });
     const authorName = (req.user && (req.user.fullName || req.user.username)) || 'Система';
-    let hist = Array.isArray(task.history) ? [...task.history] : [];
-    hist.push({
+    const declineEntry = [{
       date: nowRu,
       author: authorName,
       field: 'Входной контроль',
       old: task.assignment_status || 'Ожидает входного контроля',
       new: 'Отклонено' + (reason ? ': ' + reason : '')
-    });
+    }];
 
     await pool.query(
-      `UPDATE tasks SET assignment_status='declined', overdue_reason = COALESCE(NULLIF($2, ''), overdue_reason), raw_data = jsonb_set(COALESCE(raw_data, '{}'::jsonb), '{rejectReason}', to_jsonb($2::text)), status = 'cancelled', history = $3::jsonb, updated_at = NOW() WHERE id=$1`,
-      [req.params.id, reason, JSON.stringify(hist.slice(-500))]
+      `UPDATE tasks SET assignment_status='declined', overdue_reason = COALESCE(NULLIF($2, ''), overdue_reason), raw_data = jsonb_set(COALESCE(raw_data, '{}'::jsonb), '{rejectReason}', to_jsonb($2::text)), status = 'cancelled', history = COALESCE(history, '[]'::jsonb) || $3::jsonb, updated_at = NOW() WHERE id=$1`,
+      [req.params.id, reason, JSON.stringify(declineEntry)]
     );
 
     pool.query('SELECT id FROM users WHERE role=$1', ['admin']).then(({ rows: admins }) => {
@@ -1375,9 +1294,10 @@ router.post('/tasks/:id/decline', authenticateToken, async (req, res) => {
       FROM tasks t WHERE t.id = $1
     `, [req.params.id]);
 
-    const fullTask = updatedRows[0] ? rowToTask(updatedRows[0]) : null;
+    let fullTask = updatedRows[0] ? rowToTask(updatedRows[0]) : null;
+    if (fullTask && !isStaffRole(req.user)) fullTask = forWorker(fullTask);
     res.json({ success: true, task: fullTask });
-  } catch(e) { res.status(500).json({ error: e.message }) }
+  } catch(e) { sendError(res, e); }
 });
 
 router.delete('/tasks/:id', authenticateToken, requireRole('admin', 'director'), async (req, res) => {
@@ -1385,7 +1305,7 @@ router.delete('/tasks/:id', authenticateToken, requireRole('admin', 'director'),
     await pool.query('DELETE FROM notifications WHERE link=$1', [req.params.id]);
     await pool.query('DELETE FROM tasks WHERE id=$1', [req.params.id]);
     res.json({ success: true });
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { sendError(res, e); }
 });
 
 // ─── EXT-2: ГРУППОВЫЕ ДЕЙСТВИЯ СО СПИСКОМ ЗАЯВОК ──────────────────────────────
@@ -1399,6 +1319,14 @@ router.post('/tasks/batch-action', authenticateToken, requireRole('admin', 'dire
   if (!allowedActions.includes(action)) {
     return res.status(400).json({ error: `Недопустимое действие: ${action}` });
   }
+  const ALLOWED_BATCH_STATUSES = ['pending', 'progress', 'done', 'cancelled'];
+  if (action === 'set_status' && !ALLOWED_BATCH_STATUSES.includes(String(status || '').trim())) {
+    return res.status(400).json({ error: 'Недопустимый статус заявки' });
+  }
+  const contrNameBatch = (contractor_name || contractor) ? String(contractor_name || contractor).trim() : '';
+  if (action === 'assign_contractor' && !contrNameBatch) {
+    return res.status(400).json({ error: 'Не указано имя субподрядчика' });
+  }
 
   const client = await pool.connect();
   try {
@@ -1408,7 +1336,32 @@ router.post('/tasks/batch-action', authenticateToken, requireRole('admin', 'dire
     const nowRu = new Date().toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' });
     let updatedCount = 0;
 
-    for (const tid of task_ids) {
+    if (action === 'assign_contractor') {
+      let targetCId = contractor_id ? parseInt(contractor_id, 10) : null;
+      if (!targetCId && contrNameBatch) {
+        const { rows: cMatch } = await client.query(
+          'SELECT id FROM contractors WHERE LOWER(TRIM(name_short)) = LOWER(TRIM($1)) OR LOWER(TRIM(name_full)) = LOWER(TRIM($1)) LIMIT 1',
+          [contrNameBatch]
+        );
+        if (cMatch.length) targetCId = cMatch[0].id;
+      }
+      const bulkRes = await client.query(`
+        UPDATE tasks
+        SET contractor = $2,
+            contractor_id = $3,
+            history = COALESCE(history, '[]'::jsonb) || jsonb_build_array(jsonb_build_object(
+              'date', $4::text,
+              'author', $5::text,
+              'field', 'Субподрядчик',
+              'old', COALESCE(contractor, 'Не назначен'),
+              'new', $6::text
+            )),
+            updated_at = NOW()
+        WHERE id = ANY($1::text[])
+      `, [task_ids, contrNameBatch, targetCId, nowRu, authorName, `Назначен (пакетно): ${contrNameBatch}`]);
+      updatedCount = bulkRes.rowCount || 0;
+    } else {
+      for (const tid of task_ids) {
       const { rows } = await client.query('SELECT id, status, assignee, contractor, assignment_status, history, raw_data FROM tasks WHERE id = $1', [tid]);
       if (!rows.length) continue;
       const t = rows[0];
@@ -1417,62 +1370,64 @@ router.post('/tasks/batch-action', authenticateToken, requireRole('admin', 'dire
 
       if (action === 'set_status') {
         if (!status) throw new Error('Не указан статус для обновления');
-        hist.push({
+        const statusEntry = [{
           date: nowRu,
           author: authorName,
           field: 'Статус заявки',
           old: t.status || '—',
           new: `Пакетное изменение: ${status}`
-        });
+        }];
         await client.query(`
           UPDATE tasks
           SET status = $2,
-              history = $3::jsonb,
+              history = COALESCE(history, '[]'::jsonb) || $3::jsonb,
               updated_at = NOW()
           WHERE id = $1
-        `, [tid, status, JSON.stringify(hist.slice(-500))]);
+        `, [tid, status, JSON.stringify(statusEntry)]);
         updatedCount++;
       } else if (action === 'accept') {
-        hist.push({
+        const acceptEntry = [{
           date: nowRu,
           author: authorName,
           field: 'Входной контроль',
           old: t.assignment_status || 'Ожидает входного контроля',
           new: `Принято в работу (пакетно, автор: ${authorName})`
-        });
+        }];
         await client.query(`
           UPDATE tasks
           SET assignment_status = 'accepted',
               status = CASE WHEN status IN ('new', 'pending', 'in_progress', 'cancelled', 'rejected') THEN 'progress' ELSE status END,
               stage_num = CASE WHEN stage_num = 0 THEN 1 ELSE stage_num END,
               assignee = COALESCE(NULLIF(assignee, ''), $2),
-              history = $3::jsonb,
+              history = COALESCE(history, '[]'::jsonb) || $3::jsonb,
               updated_at = NOW()
           WHERE id = $1
-        `, [tid, authorName, JSON.stringify(hist.slice(-500))]);
+        `, [tid, authorName, JSON.stringify(acceptEntry)]);
         updatedCount++;
       } else if (action === 'reject') {
         const rejReason = reason ? String(reason).trim() : 'Отклонено при групповом разборе';
-        rawData.rejectReason = rejReason;
-        rawData.rejectedAt = new Date().toISOString();
-        rawData.rejectedBy = authorName;
-        hist.push({
+        const rawPatch = {
+          rejectReason: rejReason,
+          rejectedAt: new Date().toISOString(),
+          rejectedBy: authorName
+        };
+        const rejectEntry = [{
           date: nowRu,
           author: authorName,
           field: 'Входной контроль',
           old: t.assignment_status || 'Ожидает входного контроля',
           new: `Отклонено на доработку (пакетно): ${rejReason}`
-        });
+        }];
         await client.query(`
           UPDATE tasks
           SET assignment_status = 'declined',
               status = 'cancelled',
               overdue_reason = $2,
-              raw_data = $3::jsonb,
-              history = $4::jsonb,
+              raw_data = COALESCE(raw_data, '{}'::jsonb) || $3::jsonb,
+              history = COALESCE(history, '[]'::jsonb) || $4::jsonb,
               updated_at = NOW()
           WHERE id = $1
-        `, [tid, rejReason, JSON.stringify(rawData), JSON.stringify(hist.slice(-500))]);
+        `, [tid, rejReason, JSON.stringify(rawPatch), JSON.stringify(rejectEntry)]);
         updatedCount++;
       } else if (action === 'assign_contractor') {
         const contrName = (contractor_name || contractor) ? String(contractor_name || contractor).trim() : '';
@@ -1482,39 +1437,40 @@ router.post('/tasks/batch-action', authenticateToken, requireRole('admin', 'dire
           const { rows: cMatch } = await client.query('SELECT id FROM contractors WHERE LOWER(TRIM(name_short)) = LOWER(TRIM($1)) OR LOWER(TRIM(name_full)) = LOWER(TRIM($1)) LIMIT 1', [contrName]);
           if (cMatch.length) targetCId = cMatch[0].id;
         }
-        hist.push({
+        const assignEntry = [{
           date: nowRu,
           author: authorName,
           field: 'Субподрядчик',
           old: t.contractor || 'Не назначен',
           new: `Назначен субподрядчик (пакетно): ${contrName}`
-        });
+        }];
         await client.query(`
           UPDATE tasks
           SET contractor = $2,
               contractor_id = $3,
-              history = $4::jsonb,
+              history = COALESCE(history, '[]'::jsonb) || $4::jsonb,
               updated_at = NOW()
           WHERE id = $1
-        `, [tid, contrName, targetCId, JSON.stringify(hist.slice(-500))]);
+        `, [tid, contrName, targetCId, JSON.stringify(assignEntry)]);
         updatedCount++;
       } else if (action === 'clear_contractor') {
-        hist.push({
+        const clearEntry = [{
           date: nowRu,
           author: authorName,
           field: 'Субподрядчик',
           old: t.contractor || 'Не назначен',
           new: 'Снят субподрядчик (пакетно)'
-        });
+        }];
         await client.query(`
           UPDATE tasks
           SET contractor = NULL,
               contractor_id = NULL,
-              history = $2::jsonb,
+              history = COALESCE(history, '[]'::jsonb) || $2::jsonb,
               updated_at = NOW()
           WHERE id = $1
-        `, [tid, JSON.stringify(hist.slice(-500))]);
+        `, [tid, JSON.stringify(clearEntry)]);
         updatedCount++;
+      }
       }
     }
 
@@ -1525,7 +1481,7 @@ router.post('/tasks/batch-action', authenticateToken, requireRole('admin', 'dire
     res.json({ success: true, updated_count: updatedCount, updatedCount, tasks: updatedTasks });
   } catch (err) {
     await client.query('ROLLBACK');
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   } finally {
     client.release();
   }
@@ -1560,27 +1516,26 @@ router.post('/tasks/:id/reschedule', authenticateToken, requireRole('admin', 'di
       updated_at: new Date().toISOString()
     };
 
-    if (!Array.isArray(rawData.rescheduleRequests)) {
-      rawData.rescheduleRequests = [];
-    }
-    rawData.rescheduleRequests.push(reqItem);
-    rawData.rescheduleStatus = validStatus;
-    rawData.lastRescheduleReason = reqItem.reason;
+    const reschedRawPatch = {
+      rescheduleRequests: [...(Array.isArray(rawData.rescheduleRequests) ? rawData.rescheduleRequests : []), reqItem],
+      rescheduleStatus: validStatus,
+      lastRescheduleReason: reqItem.reason
+    };
 
-    hist.push({
+    const reschedEntry = [{
       date: nowRu,
       author: authorName,
       field: 'Срок окончания работ (перенос)',
       old: task.deadline ? new Date(task.deadline).toLocaleDateString('en-CA') : '—',
       new: `${new_deadline} (Статус согласования: ${validStatus}${reqItem.reason ? ', причина: ' + reqItem.reason : ''})`
-    });
+    }];
 
     const { rows: updatedRows } = await pool.query(`
       UPDATE tasks
       SET deadline = $2::date,
           overdue_reason = COALESCE(NULLIF($3, ''), overdue_reason),
-          raw_data = $4::jsonb,
-          history = $5::jsonb,
+          raw_data = COALESCE(raw_data, '{}'::jsonb) || $4::jsonb,
+          history = COALESCE(history, '[]'::jsonb) || $5::jsonb,
           updated_at = NOW()
       WHERE id = $1
       RETURNING *
@@ -1588,14 +1543,14 @@ router.post('/tasks/:id/reschedule', authenticateToken, requireRole('admin', 'di
       req.params.id,
       new_deadline,
       reqItem.reason,
-      JSON.stringify(rawData),
-      JSON.stringify(hist.slice(-500))
+      JSON.stringify(reschedRawPatch),
+      JSON.stringify(reschedEntry)
     ]);
 
     const updatedTask = updatedRows[0] ? rowToTask(updatedRows[0]) : null;
     res.json({ success: true, task: updatedTask, request: reqItem });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -1610,21 +1565,20 @@ router.post('/tasks/:id/smr/submit', authenticateToken, async (req, res) => {
     if (!rows.length) return res.status(404).json({ error: 'Заявка не найдена' });
 
     const author = req.user ? (req.user.fullName || req.user.username) : 'Монтажник';
-    const hist = rows[0].history || [];
-    hist.push({
+    const smrSubmitEntry = [{
       date: new Date().toLocaleString('ru-RU'),
       author: author,
       field: 'СМР',
       old: rows[0].status_smr || 'in_progress',
       new: 'Сдано на проверку куратору'
-    });
+    }];
 
     await pool.query(
-      "UPDATE tasks SET status_smr = 'review', history = $2::jsonb, updated_at = NOW() WHERE id = $1",
-      [req.params.id, JSON.stringify(hist)]
+      "UPDATE tasks SET status_smr = 'review', history = COALESCE(history, '[]'::jsonb) || $2::jsonb, updated_at = NOW() WHERE id = $1",
+      [req.params.id, JSON.stringify(smrSubmitEntry)]
     );
     res.json({ success: true, status_smr: 'review' });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 // 2. Менеджер / Руководитель принимает СМР (разрешает оплату монтажнику и передачу Заказчику)
@@ -1634,21 +1588,20 @@ router.post('/tasks/:id/smr/accept', authenticateToken, requireRole('admin', 'di
     if (!rows.length) return res.status(404).json({ error: 'Заявка не найдена' });
 
     const author = req.user ? (req.user.fullName || req.user.username) : 'Менеджер';
-    const hist = rows[0].history || [];
-    hist.push({
+    const smrAcceptEntry = [{
       date: new Date().toLocaleString('ru-RU'),
       author: author,
       field: 'СМР',
       old: rows[0].status_smr || 'review',
       new: 'Принято куратором (оплата монтажнику разрешена)'
-    });
+    }];
 
     await pool.query(
-      "UPDATE tasks SET status_smr = 'done', macro_status = 'smr_done', history = $2::jsonb, updated_at = NOW() WHERE id = $1",
-      [req.params.id, JSON.stringify(hist)]
+      "UPDATE tasks SET status_smr = 'done', macro_status = 'smr_done', history = COALESCE(history, '[]'::jsonb) || $2::jsonb, updated_at = NOW() WHERE id = $1",
+      [req.params.id, JSON.stringify(smrAcceptEntry)]
     );
     res.json({ success: true, status_smr: 'done' });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 // 3. Менеджер возвращает СМР на доработку
@@ -1659,21 +1612,20 @@ router.post('/tasks/:id/smr/reject', authenticateToken, requireRole('admin', 'di
 
     const reason = (req.body && req.body.reason) ? req.body.reason.trim() : 'Замечания по монтажу';
     const author = req.user ? (req.user.fullName || req.user.username) : 'Менеджер';
-    const hist = rows[0].history || [];
-    hist.push({
+    const smrRejectEntry = [{
       date: new Date().toLocaleString('ru-RU'),
       author: author,
       field: 'СМР',
       old: rows[0].status_smr || 'review',
       new: 'Возврат на доработку: ' + reason
-    });
+    }];
 
     await pool.query(
-      "UPDATE tasks SET status_smr = 'in_progress', history = $2::jsonb, updated_at = NOW() WHERE id = $1",
-      [req.params.id, JSON.stringify(hist)]
+      "UPDATE tasks SET status_smr = 'in_progress', history = COALESCE(history, '[]'::jsonb) || $2::jsonb, updated_at = NOW() WHERE id = $1",
+      [req.params.id, JSON.stringify(smrRejectEntry)]
     );
     res.json({ success: true, status_smr: 'in_progress' });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 // Сохраняем обратную совместимость для complete
@@ -1687,10 +1639,10 @@ router.post('/tasks/:id/smr/complete', authenticateToken, requireRole('admin', '
       [req.params.id]
     );
     res.json({ success: true, status_smr: 'done' });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
-router.post('/tasks/:id/id/review', authenticateToken, async (req, res) => {
+router.post('/tasks/:id/id/review', authenticateToken, requireRole(...MGR, 'designer'), async (req, res) => {
   try {
     const role = String(req.user?.role || '').toLowerCase();
     if (['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master'].includes(role)) {
@@ -1700,12 +1652,11 @@ router.post('/tasks/:id/id/review', authenticateToken, async (req, res) => {
     if (!rows.length) return res.status(404).json({ error: 'Заявка не найдена' });
     const nowRu = new Date().toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' });
     const authorName = (req.user && (req.user.fullName || req.user.username)) || 'Система';
-    let hist = Array.isArray(rows[0].history) ? [...rows[0].history] : [];
-    hist.push({ date: nowRu, author: authorName, field: 'Статус ИД', old: rows[0].status_id || '—', new: 'На согласовании (review)' });
+    const reviewEntry = [{ date: nowRu, author: authorName, field: 'Статус ИД', old: rows[0].status_id || '—', new: 'На согласовании (review)' }];
 
     await pool.query(
-      "UPDATE tasks SET status_id = 'review', macro_status = 'review', history = $2::jsonb, updated_at = NOW() WHERE id = $1",
-      [req.params.id, JSON.stringify(hist.slice(-500))]
+      "UPDATE tasks SET status_id = 'review', macro_status = 'review', history = COALESCE(history, '[]'::jsonb) || $2::jsonb, updated_at = NOW() WHERE id = $1",
+      [req.params.id, JSON.stringify(reviewEntry)]
     );
     const { rows: updatedRows } = await pool.query(`
       SELECT t.*,
@@ -1713,23 +1664,23 @@ router.post('/tasks/:id/id/review', authenticateToken, async (req, res) => {
       FROM tasks t WHERE t.id = $1
     `, [req.params.id]);
 
-    const fullTask = updatedRows[0] ? rowToTask(updatedRows[0]) : null;
+    let fullTask = updatedRows[0] ? rowToTask(updatedRows[0]) : null;
+    if (fullTask && !isStaffRole(req.user)) fullTask = forWorker(fullTask);
     res.json({ success: true, task: fullTask });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
-router.post('/tasks/:id/finance/paid', authenticateToken, async (req, res) => {
+router.post('/tasks/:id/finance/paid', authenticateToken, requireRole('admin', 'director', 'accountant'), async (req, res) => {
   try {
     const { rows } = await pool.query('SELECT * FROM tasks WHERE id=$1', [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Заявка не найдена' });
     const nowRu = new Date().toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' });
     const authorName = (req.user && (req.user.fullName || req.user.username)) || 'Система';
-    let hist = Array.isArray(rows[0].history) ? [...rows[0].history] : [];
-    hist.push({ date: nowRu, author: authorName, field: 'Финансы / Оплата', old: 'В процессе', new: 'Оплачено Заказчиком и подрядчику' });
+    const paidEntry = [{ date: nowRu, author: authorName, field: 'Финансы / Оплата', old: 'В процессе', new: 'Оплачено Заказчиком и подрядчику' }];
 
     await pool.query(
-      "UPDATE tasks SET status_payment_customer = 'paid', status_payment_sub = 'paid', macro_status = 'paid', history = $2::jsonb, updated_at = NOW() WHERE id = $1",
-      [req.params.id, JSON.stringify(hist.slice(-500))]
+      "UPDATE tasks SET status_payment_customer = 'paid', status_payment_sub = 'paid', macro_status = 'paid', history = COALESCE(history, '[]'::jsonb) || $2::jsonb, updated_at = NOW() WHERE id = $1",
+      [req.params.id, JSON.stringify(paidEntry)]
     );
     const { rows: updatedRows } = await pool.query(`
       SELECT t.*,
@@ -1737,9 +1688,10 @@ router.post('/tasks/:id/finance/paid', authenticateToken, async (req, res) => {
       FROM tasks t WHERE t.id = $1
     `, [req.params.id]);
 
-    const fullTask = updatedRows[0] ? rowToTask(updatedRows[0]) : null;
+    let fullTask = updatedRows[0] ? rowToTask(updatedRows[0]) : null;
+    if (fullTask && !isStaffRole(req.user)) fullTask = forWorker(fullTask);
     res.json({ success: true, task: fullTask });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { sendError(res, e); }
 });
 
 // Откат на предыдущий этап
@@ -1760,32 +1712,31 @@ router.post('/tasks/:id/undo', authenticateToken, async (req, res) => {
     }
 
     const prevStage = curStage - 1;
-    const history = Array.isArray(task.history) ? [...task.history] : [];
-    history.push({
+    const undoEntry = [{
       date: new Date().toISOString(),
       user: req.user.fullName || req.user.username,
       userId: req.user.id,
       action: `Откат этапа: ${ID_STAGES[curStage]} ➔ ${ID_STAGES[prevStage]}`,
       reason: reason || 'Без указания причины',
       revert: true
-    });
+    }];
 
     await pool.query(`
       UPDATE tasks SET
         stage_num  = $1,
         version    = version + 1,
-        history    = $2::jsonb,
+        history    = COALESCE(history, '[]'::jsonb) || $2::jsonb,
         updated_at = NOW()
       WHERE id = $3
-    `, [prevStage, JSON.stringify(history), req.params.id]);
+    `, [prevStage, JSON.stringify(undoEntry), req.params.id]);
 
     const { rows: updatedRows } = await pool.query('SELECT * FROM tasks WHERE id = $1', [req.params.id]);
     const updatedTask = rowToTask(updatedRows[0]);
-    io.emit('task-updated', updatedTask);
+    if (io) io.to('staff').emit('task-updated', updatedTask);
     res.json({ success: true, task: updatedTask, stageNum: prevStage });
   } catch(e) {
     console.error('Undo error:', e.message);
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -1804,31 +1755,30 @@ router.post('/tasks/:id/cancel', authenticateToken, async (req, res) => {
       return res.status(403).json({ error: 'У вас нет прав для отмены заявки' });
     }
 
-    const history = Array.isArray(task.history) ? [...task.history] : [];
-    history.push({
+    const cancelEntry = [{
       date: new Date().toISOString(),
       user: req.user.fullName || req.user.username,
       userId: req.user.id,
       action: 'Отмена заявки',
       note: reason.trim()
-    });
+    }];
 
     await pool.query(`
       UPDATE tasks SET
         status = 'cancelled',
         overdue_reason = $2,
-        history = $3::jsonb,
+        history = COALESCE(history, '[]'::jsonb) || $3::jsonb,
         updated_at = NOW()
       WHERE id = $1
-    `, [req.params.id, reason.trim(), JSON.stringify(history)]);
+    `, [req.params.id, reason.trim(), JSON.stringify(cancelEntry)]);
 
     const { rows: updatedRows } = await pool.query('SELECT * FROM tasks WHERE id = $1', [req.params.id]);
     const updatedTask = rowToTask(updatedRows[0]);
-    io.emit('task-updated', updatedTask);
+    if (io) io.to('staff').emit('task-updated', updatedTask);
     res.json({ success: true, task: updatedTask, status: 'cancelled' });
   } catch(e) {
     console.error('Cancel error:', e.message);
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -1860,12 +1810,12 @@ router.get('/tasks/:id/remarks', authenticateToken, async (req, res) => {
     }));
     res.json(remarks);
   } catch(e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
 // Замечания Сбера: добавить новое замечание (сохраняется на rootId)
-router.post('/tasks/:id/remarks', authenticateToken, async (req, res) => {
+router.post('/tasks/:id/remarks', authenticateToken, requireRole(...MGR, 'designer'), async (req, res) => {
   try {
     const text = (req.body?.text || req.body?.body || '').trim();
     const link = (req.body?.link || req.body?.doc_link || '').trim();
@@ -1914,15 +1864,15 @@ router.post('/tasks/:id/remarks', authenticateToken, async (req, res) => {
       }
     }).catch(e => console.error('Remark notify error:', e.message));
 
-    io.emit('task-remarks-updated', { taskId: rootId, remark });
+    if (io) io.to('staff').emit('task-remarks-updated', { taskId: rootId, remark });
     res.json({ success: true, remark, id: remark.id, text: remark.text });
   } catch(e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
 // Замечания Сбера: закрыть (устранить) замечание
-router.post('/tasks/:id/remarks/:remarkId/resolve', authenticateToken, async (req, res) => {
+router.post('/tasks/:id/remarks/:remarkId/resolve', authenticateToken, requireRole(...MGR, 'designer'), async (req, res) => {
   try {
     const resolution = (req.body?.resolution || '').trim();
     const fixedLink = (req.body?.fixedLink || req.body?.resolutionLink || '').trim();
@@ -1971,10 +1921,10 @@ router.post('/tasks/:id/remarks/:remarkId/resolve', authenticateToken, async (re
       resolution_link: r.resolution_link
     };
 
-    io.emit('task-remarks-updated', { taskId: req.params.id, remark });
+    if (io) io.to('staff').emit('task-remarks-updated', { taskId: req.params.id, remark });
     res.json({ success: true, remark, id: remark.id });
   } catch(e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -1984,7 +1934,7 @@ router.post('/tasks/:id/remarks/:remarkId/resolve', authenticateToken, async (re
 // --- ИИ ПАРСЕР PDF ЗАЯВОК ---
 // --- ИИ ПАРСЕР PDF ЗАЯВОК (Асинхронный через WebSockets) ---
 
-router.post('/ai/parse-pdf', authenticateToken, uploadAttachment.single('file'), async (req, res) => {
+router.post('/ai/parse-pdf', authenticateToken, requireRole(...MGR, 'logistics'), uploadAttachment.single('file'), async (req, res) => {
   const io = req.app.get('io');
   console.log('[AI Parser] Запрос получен. Файл:', req.file ? 'Присутствует' : 'ОТСУТСТВУЕТ');
 
@@ -2066,77 +2016,7 @@ router.post('/ai/parse-pdf', authenticateToken, uploadAttachment.single('file'),
 
 // Хелпер: может ли этот пользователь трогать вложения и порты этой заявки
 async function canAccessTaskAttachments(user, taskId) {
-  if (!user) return false;
-  let dbUser = user;
-  if (user.id) {
-    const { rows: uRows } = await pool.query(`
-      SELECT u.id, u.username, u.role, u.full_name,
-             COALESCE(u.contractor_id, s.contractor_id) AS contractor_id,
-             COALESCE(u.specialist_id, s.id) AS specialist_id,
-             c.name_short AS contractor_name
-      FROM users u
-      LEFT JOIN specialists s ON s.id = u.specialist_id OR s.user_id = u.id
-      LEFT JOIN contractors c ON c.id = COALESCE(u.contractor_id, s.contractor_id)
-      WHERE u.id = $1 LIMIT 1
-    `, [user.id]);
-    if (uRows.length) dbUser = uRows[0];
-  }
-  const role = String(dbUser.role || user.role || '').toLowerCase();
-  if (['admin', 'director', 'manager', 'logistics', 'designer', 'accountant', 'to_engineer'].includes(role)) return true;
-  const isContractorAdmin = (role === 'contractor_admin');
-
-  const { rows } = await pool.query('SELECT assignee, contractor, contractor_id FROM tasks WHERE id = $1', [taskId]);
-  if (!rows[0]) return false;
-  const t = rows[0];
-  const uName = (dbUser.full_name || user.fullName || '').toLowerCase().trim();
-  const uLogin = (dbUser.username || user.username || '').toLowerCase().trim();
-  const uContrId = dbUser.contractor_id != null ? parseInt(dbUser.contractor_id, 10) : (user.contractorId || null);
-  const uSpecId = dbUser.specialist_id != null ? parseInt(dbUser.specialist_id, 10) : (user.specialistId || null);
-  const uContrName = (dbUser.contractor_name || '').toLowerCase().trim();
-  const tAssignee = (t.assignee || '').toLowerCase().trim();
-  const tContractor = (t.contractor || '').toLowerCase().trim();
-
-  if (tAssignee && (tAssignee === uName || tAssignee === uLogin)) return true;
-  if (isContractorAdmin) {
-    if (uContrId && Number(t.contractor_id) === uContrId) return true;
-    if (tContractor && uContrName && (tContractor === uContrName || tContractor.includes(uContrName) || uContrName.includes(tContractor))) return true;
-  }
-
-  const fioPattern = uName.length >= 2 ? `%${uName}%` : null;
-  const loginPattern = uLogin.length >= 2 ? `%${uLogin}%` : null;
-  const contrPattern = uContrName.length >= 2 ? `%${uContrName}%` : null;
-  const { rows: subRows } = await pool.query(
-    isContractorAdmin
-      ? `SELECT 1 FROM task_subcontracts WHERE task_id = $1 AND COALESCE(status, '') NOT IN ('cancelled', 'replaced') AND (
-          ($2::text IS NOT NULL AND installer_fio ILIKE $2)
-          OR ($3::text IS NOT NULL AND installer_fio ILIKE $3)
-          OR (contractor_id IS NOT NULL AND $4::integer IS NOT NULL AND contractor_id = $4::integer)
-          OR ($6::text IS NOT NULL AND contractor_name ILIKE $6)
-          OR (specialist_id IS NOT NULL AND $5::integer IS NOT NULL AND specialist_id = $5::integer)
-        ) LIMIT 1`
-      : `SELECT 1 FROM task_subcontracts WHERE task_id = $1 AND COALESCE(status, '') NOT IN ('cancelled', 'replaced') AND (
-          ($2::text IS NOT NULL AND installer_fio ILIKE $2)
-          OR ($3::text IS NOT NULL AND installer_fio ILIKE $3)
-          OR (specialist_id IS NOT NULL AND $4::integer IS NOT NULL AND specialist_id = $4::integer)
-        ) LIMIT 1`,
-    isContractorAdmin
-      ? [taskId, fioPattern, loginPattern, uContrId, uSpecId, contrPattern]
-      : [taskId, fioPattern, loginPattern, uSpecId]
-  );
-  if (subRows.length > 0) return true;
-
-  if (!isContractorAdmin && uName.length >= 3 && tContractor && tContractor.includes(uName)) {
-    const { rows: conflictSubs } = await pool.query(
-      `SELECT 1 FROM task_subcontracts
-       WHERE task_id = $1 AND COALESCE(status, '') NOT IN ('cancelled', 'replaced')
-         AND (specialist_id IS NOT NULL OR COALESCE(TRIM(installer_fio), '') <> '')
-         AND ($2::integer IS NULL OR specialist_id IS DISTINCT FROM $2::integer)
-       LIMIT 1`,
-      [taskId, uSpecId]
-    );
-    if (!conflictSubs.length) return true;
-  }
-  return false;
+  return canAccessTask(user, taskId);
 }
 
 router.get('/tasks/:id/attachments', authenticateToken, async (req, res) => {
@@ -2214,7 +2094,7 @@ router.get('/tasks/:id/attachments', authenticateToken, async (req, res) => {
     }
 
     res.json(rows);
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { sendError(res, e); }
 });
 
 router.post('/tasks/:id/attachments', authenticateToken, uploadAttachment.array('files', 50), async (req, res) => {
@@ -2238,7 +2118,7 @@ router.post('/tasks/:id/attachments', authenticateToken, uploadAttachment.array(
       inserted.push(rows[0])
     }
     res.json(inserted)
-  } catch(e) { res.status(500).json({ error: e.message }) }
+  } catch(e) { sendError(res, e); }
 });
 
 router.get('/attachments/:attachmentId/file', authenticateToken, async (req, res) => {
@@ -2265,7 +2145,7 @@ router.get('/attachments/:attachmentId/file', authenticateToken, async (req, res
     res.sendFile(path.join(UPLOADS_DIR, att.file_path), {
       headers: { 'Content-Disposition': `${disp}; filename*=UTF-8''${encodeURIComponent(cleanName)}` }
     })
-  } catch(e) { res.status(500).json({ error: e.message }) }
+  } catch(e) { sendError(res, e); }
 });
 
 router.delete('/attachments/:attachmentId', authenticateToken, async (req, res) => {
@@ -2281,7 +2161,7 @@ router.delete('/attachments/:attachmentId', authenticateToken, async (req, res) 
     await pool.query('DELETE FROM task_attachments WHERE id = $1', [req.params.attachmentId])
     fs.unlink(path.join(UPLOADS_DIR, att.file_path), () => {}) // не блокируем ответ, если файла вдруг нет
     res.json({ success: true })
-  } catch(e) { res.status(500).json({ error: e.message }) }
+  } catch(e) { sendError(res, e); }
 });
 
 // ─── Хелперы общего Кабельного журнала (КЖ) с привязкой к исполнителю ───────
@@ -2367,7 +2247,7 @@ router.get('/tasks/:id/ports', authenticateToken, async (req, res) => {
       };
     });
     res.json(enriched);
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { sendError(res, e); }
 });
 
 router.post('/tasks/:id/ports', authenticateToken, async (req, res) => {
@@ -2423,7 +2303,7 @@ router.post('/tasks/:id/ports', authenticateToken, async (req, res) => {
       ]
     );
     res.json({ ...rows[0], can_edit: true });
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { sendError(res, e); }
 });
 
 router.post('/tasks/:id/ports/batch', authenticateToken, async (req, res) => {
@@ -2436,65 +2316,74 @@ router.post('/tasks/:id/ports/batch', authenticateToken, async (req, res) => {
 
     const owner = await resolvePortOwner(req.params.id);
     const workerMode = isWorkerRole(req.user);
-
-    if (replaceExisting) {
-      if (!workerMode && owner.groupIds.length <= 1 && replaceAllGroup !== false) {
-        await pool.query('DELETE FROM task_ports WHERE task_id = ANY($1::text[])', [owner.groupIds]);
-      } else if (!workerMode && replaceAllGroup === true) {
-        await pool.query('DELETE FROM task_ports WHERE task_id = ANY($1::text[])', [owner.groupIds]);
-      } else {
-        // Удаляем строго строки только текущей части заявки (не затрагивая строки другого подрядчика)
-        await pool.query(
-          'DELETE FROM task_ports WHERE task_id = ANY($1::text[]) AND COALESCE(source_task_id, task_id) = $2',
-          [owner.groupIds, req.params.id]
-        );
-      }
-    }
-
-    const inserted = [];
-    for (const p of ports) {
-      const rowCid = (!workerMode && p.contractorId !== undefined)
-        ? (p.contractorId ? parseInt(p.contractorId, 10) : null)
+    const numVal = v => (v === '' || v == null || !Number.isFinite(Number(v))) ? null : Number(v);
+    const rowsPayload = ports.map(p => {
+      const rawCid = (!workerMode && p.contractorId !== undefined)
+        ? (p.contractorId != null && p.contractorId !== '' && Number.isFinite(Number(p.contractorId)) ? parseInt(p.contractorId, 10) : null)
         : owner.contractorId;
-      const rowCname = (!workerMode && p.contractorName !== undefined)
-        ? String(p.contractorName || '').trim()
-        : owner.contractorName;
-      const rowSrc = (!workerMode && p.sourceTaskId && owner.groupIds.includes(String(p.sourceTaskId)))
+      const rawCname = (!workerMode && p.contractorName !== undefined)
+        ? (String(p.contractorName || '').trim() || null)
+        : (owner.contractorName || null);
+      const rawSrc = (!workerMode && p.sourceTaskId && owner.groupIds.includes(String(p.sourceTaskId)))
         ? String(p.sourceTaskId)
         : owner.sourceTaskId;
+      return {
+        source_task_id: rawSrc,
+        contractor_id: rawCid,
+        contractor_name: rawCname,
+        port_number: p.portNumber ?? p.port_number ?? null,
+        patch_panel: p.patchPanel ?? p.patch_panel ?? null,
+        room: p.room ?? null,
+        marking: p.marking ?? null,
+        cable_length: numVal(p.cableLength ?? p.cable_length),
+        cabinet: p.cabinet ?? null,
+        unit: p.unit ?? null,
+        crimping: p.crimping ?? null,
+        testing_status: p.testingStatus ?? p.testing_status ?? null,
+        building: p.building ?? null,
+        floor: p.floor ?? null,
+        cable_mark: p.cableMark ?? p.cable_mark ?? null,
+        outlet_marking: p.outletMarking ?? p.outlet_marking ?? null,
+        notes: p.notes ?? null
+      };
+    });
 
-      const { rows } = await pool.query(
-        `INSERT INTO task_ports (
+    const inserted = await withTx(async (c) => {
+      if (replaceExisting) {
+        if (!workerMode && owner.groupIds.length <= 1 && replaceAllGroup !== false) {
+          await c.query('DELETE FROM task_ports WHERE task_id = ANY($1::text[])', [owner.groupIds]);
+        } else if (!workerMode && replaceAllGroup === true) {
+          await c.query('DELETE FROM task_ports WHERE task_id = ANY($1::text[])', [owner.groupIds]);
+        } else {
+          // Удаляем строго строки только текущей части заявки (не затрагивая строки другого подрядчика)
+          await c.query(
+            'DELETE FROM task_ports WHERE task_id = ANY($1::text[]) AND COALESCE(source_task_id, task_id) = $2',
+            [owner.groupIds, req.params.id]
+          );
+        }
+      }
+      if (!rowsPayload.length) return [];
+      const { rows } = await c.query(`
+        INSERT INTO task_ports (
           task_id, source_task_id, contractor_id, contractor_name,
           port_number, patch_panel, room, marking, cable_length, cabinet, unit, crimping, testing_status,
           building, floor, cable_mark, outlet_marking, notes
         )
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
-        [
-          owner.rootId,
-          rowSrc,
-          rowCid,
-          rowCname || null,
-          p.portNumber || p.port_number || null,
-          p.patchPanel || p.patch_panel || null,
-          p.room || null,
-          p.marking || null,
-          (p.cableLength != null && p.cableLength !== '') ? Number(p.cableLength) : ((p.cable_length != null && p.cable_length !== '') ? Number(p.cable_length) : null),
-          p.cabinet || null,
-          p.unit || null,
-          p.crimping || null,
-          p.testingStatus || p.testing_status || null,
-          p.building || null,
-          p.floor || null,
-          p.cableMark || p.cable_mark || null,
-          p.outletMarking || p.outlet_marking || null,
-          p.notes || null
-        ]
-      );
-      if (rows[0]) inserted.push({ ...rows[0], can_edit: true });
-    }
+        SELECT $1, x.source_task_id, x.contractor_id, x.contractor_name,
+               x.port_number, x.patch_panel, x.room, x.marking, x.cable_length, x.cabinet, x.unit, x.crimping, x.testing_status,
+               x.building, x.floor, x.cable_mark, x.outlet_marking, x.notes
+        FROM jsonb_to_recordset($2::jsonb) AS x(
+          source_task_id text, contractor_id integer, contractor_name text,
+          port_number text, patch_panel text, room text, marking text, cable_length numeric,
+          cabinet text, unit text, crimping text, testing_status text,
+          building text, floor text, cable_mark text, outlet_marking text, notes text
+        )
+        RETURNING *
+      `, [owner.rootId, JSON.stringify(rowsPayload)]);
+      return rows.map(r => ({ ...r, can_edit: true }));
+    });
     res.json({ success: true, count: inserted.length, rows: inserted });
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { sendError(res, e); }
 });
 
 router.put('/ports/:rowId', authenticateToken, async (req, res) => {
@@ -2567,7 +2456,7 @@ router.put('/ports/:rowId', authenticateToken, async (req, res) => {
       ]
     );
     res.json({ ...rows[0], can_edit: true });
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { sendError(res, e); }
 });
 
 router.delete('/ports/:rowId', authenticateToken, async (req, res) => {
@@ -2600,9 +2489,10 @@ router.delete('/ports/:rowId', authenticateToken, async (req, res) => {
       FROM tasks t WHERE t.id = $1
     `, [portRow.task_id]);
 
-    const fullTask = updatedRows[0] ? rowToTask(updatedRows[0]) : null;
+    let fullTask = updatedRows[0] ? rowToTask(updatedRows[0]) : null;
+    if (fullTask && !isStaffRole(req.user)) fullTask = forWorker(fullTask);
     res.json({ success: true, task: fullTask });
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { sendError(res, e); }
 });
 
 // ─── API: ЧЕК-ЛИСТ ОБСЛЕДОВАНИЯ ОБЪЕКТА (ТМЦ И ХАРАКТЕРИСТИКИ СКС) ───────────
@@ -2618,7 +2508,7 @@ router.get('/tasks/:id/checklist', authenticateToken, async (req, res) => {
       [rootId]
     );
     res.json(rows[0] || null);
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { sendError(res, e); }
 });
 
 router.post('/tasks/:id/checklist', authenticateToken, async (req, res) => {
@@ -2738,11 +2628,11 @@ router.post('/tasks/:id/checklist', authenticateToken, async (req, res) => {
     }
 
     res.json(result.rows[0]);
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { sendError(res, e); }
 });
 
 // Эндпоинт для сводной аналитики/прогноза по материалам на основе всех чек-листов
-router.get('/checklists/materials-summary', authenticateToken, async (req, res) => {
+router.get('/checklists/materials-summary', authenticateToken, requireRole(...STAFF), async (req, res) => {
   try {
     const { rows } = await pool.query(`
       SELECT 
@@ -2758,13 +2648,14 @@ router.get('/checklists/materials-summary', authenticateToken, async (req, res) 
       FROM task_checklists
     `);
     res.json(rows[0]);
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { sendError(res, e); }
 });
 
 
 
 
-router.get('/export/:type/:id', authenticateToken, async (req, res) => {
+router.get('/export/app2/:id', authenticateToken, requireRole(...EXPORT_ROLES), handleMaterialSpecExport);
+router.get('/export/:type/:id', authenticateToken, requireRole(...EXPORT_ROLES), async (req, res) => {
   try {
     const { rows } = await pool.query('SELECT * FROM tasks WHERE id=$1', [req.params.id]);
     if (!rows.length) return res.status(404).json({ error: 'Заявка не найдена' });
@@ -2801,7 +2692,7 @@ router.get('/export/:type/:id', authenticateToken, async (req, res) => {
     res.setHeader('Content-Disposition', "attachment; filename*=UTF-8''" + encodeURIComponent(filename));
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.send(buf);
-  } catch(e) { res.status(500).json({ error: e.message }); }
+  } catch(e) { sendError(res, e); }
 });
 
 // ─── API: ПОДТАБЛИЦА СОСТАВА РАБОТ (TASK_ITEMS) ──────────────────────────────
@@ -2835,22 +2726,38 @@ router.get('/tasks/:id/items', authenticateToken, async (req, res) => {
       rows = rows.filter(it => !isWorkTaskItem(it));
     }
 
-    // Если материалов в task_items нет, но есть task_materials — авто-синхронизируем для совместимости
+    // Если материалов в task_items нет, но есть task_materials — авто-синхронизируем сериализованно под advisory-lock
     if (!rows.length && kind !== 'works') {
-      const { rows: mats } = await pool.query(
-        `SELECT tm.*, sc.name_short AS supplier_contractor_name
-         FROM task_materials tm
-         LEFT JOIN contractors sc ON sc.id = tm.supplier_contractor_id
-         WHERE tm.task_id = $1
-         ORDER BY tm.id ASC`,
-        [req.params.id]
-      );
-      if (mats.length) {
+      rows = await withTx(async (c) => {
+        await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['items-sync:' + req.params.id]);
+        const precheck = await c.query(
+          `SELECT ti.*, c.name_short AS contractor_short_name, c.inn AS contractor_inn,
+                  sc.name_short AS supplier_contractor_name
+           FROM task_items ti
+           LEFT JOIN contractors c ON c.id = ti.contractor_id
+           LEFT JOIN contractors sc ON sc.id = ti.supplier_contractor_id
+           WHERE ti.task_id = $1
+           ORDER BY COALESCE(ti.sort_order, ti.id::numeric) ASC, ti.id ASC`,
+          [req.params.id]
+        );
+        const existingNonWorks = precheck.rows.filter(it => !isWorkTaskItem(it));
+        if (existingNonWorks.length) {
+          return kind === 'all' ? precheck.rows : existingNonWorks;
+        }
+        const { rows: mats } = await c.query(
+          `SELECT tm.*, sc.name_short AS supplier_contractor_name
+           FROM task_materials tm
+           LEFT JOIN contractors sc ON sc.id = tm.supplier_contractor_id
+           WHERE tm.task_id = $1
+           ORDER BY tm.id ASC`,
+          [req.params.id]
+        );
+        if (!mats.length) return [];
         for (const m of mats) {
           const qty = m.plan_qty !== null && m.plan_qty !== undefined ? Number(m.plan_qty) : null;
           const pr = Number(m.price || 0) || 0;
           const tot = qty !== null ? Math.round(qty * pr) : 0;
-          const { rows: insertedTi } = await pool.query(
+          const { rows: insertedTi } = await c.query(
             `INSERT INTO task_items (
               task_id, work_type, quantity, unit, price_customer, amount_customer,
               price_contractor, amount_contractor, article, article_plan,
@@ -2867,10 +2774,10 @@ router.get('/tasks/:id/items', authenticateToken, async (req, res) => {
             ]
           );
           if (insertedTi.length) {
-            await pool.query('UPDATE task_materials SET task_item_id = $1 WHERE id = $2', [insertedTi[0].id, m.id]);
+            await c.query('UPDATE task_materials SET task_item_id = $1 WHERE id = $2', [insertedTi[0].id, m.id]);
           }
         }
-        const recheck = await pool.query(
+        const recheck = await c.query(
           `SELECT ti.*, c.name_short AS contractor_short_name, c.inn AS contractor_inn,
                   sc.name_short AS supplier_contractor_name
            FROM task_items ti
@@ -2880,8 +2787,8 @@ router.get('/tasks/:id/items', authenticateToken, async (req, res) => {
            ORDER BY COALESCE(ti.sort_order, ti.id::numeric) ASC, ti.id ASC`,
           [req.params.id]
         );
-        rows = kind === 'all' ? recheck.rows : recheck.rows.filter(it => !isWorkTaskItem(it));
-      }
+        return kind === 'all' ? recheck.rows : recheck.rows.filter(it => !isWorkTaskItem(it));
+      });
     }
 
     if (isWorkerRole(req.user)) {
@@ -2900,7 +2807,7 @@ router.get('/tasks/:id/items', authenticateToken, async (req, res) => {
       res.json(rows);
     }
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -2996,10 +2903,7 @@ router.post('/tasks/:id/items', authenticateToken, requireRole('admin', 'directo
     );
 
     // Авто-пересчет суммы в tasks
-    await pool.query(
-      `UPDATE tasks SET amount = COALESCE((SELECT SUM(amount_customer) FROM task_items WHERE task_id = $1), amount) WHERE id = $1`,
-      [req.params.id]
-    );
+    await recalcTaskAmount(pool, req.params.id);
 
     // Синхронизация правок с task_materials (вкладка "Закрытие и учет ТМЦ")
     if (rows[0]) {
@@ -3037,7 +2941,7 @@ router.post('/tasks/:id/items', authenticateToken, requireRole('admin', 'directo
 
     res.json(rows[0]);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -3157,7 +3061,7 @@ router.post('/tasks/:id/items/:itemId/duplicate', authenticateToken, requireRole
 
     res.json(copy[0]);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -3166,11 +3070,7 @@ router.post('/tasks/:id/items/batch', authenticateToken, requireRole('admin', 'd
     const { items, replaceExisting } = req.body;
     if (!Array.isArray(items)) return res.status(400).json({ error: 'items must be an array' });
 
-    if (replaceExisting) {
-      await pool.query('DELETE FROM task_items WHERE task_id = $1', [req.params.id]);
-    }
-
-    const inserted = [];
+    const normalizedItems = [];
     for (const it of items) {
       const name = String(it.work_type || it.name || '').trim();
       if (!name) continue;
@@ -3186,60 +3086,84 @@ router.post('/tasks/:id/items/batch', authenticateToken, requireRole('admin', 'd
       const shipDate = it.shipment_date || null;
       const shipMethod = it.shipment_method ? String(it.shipment_method).trim() : null;
       const supplier = it.supplier ? String(it.supplier).trim() : null;
+      normalizedItems.push({
+        work_type: name,
+        quantity: qty,
+        unit,
+        price_customer: priceCust,
+        amount_customer: amountCust,
+        contractor_id: it.contractor_id ? parseInt(it.contractor_id, 10) || null : null,
+        contractor_name: it.contractor_name || null,
+        price_contractor: priceCont,
+        amount_contractor: amountCont,
+        article: artPlan,
+        supplier,
+        article_plan: artPlan,
+        article_fact: artFact,
+        shipment_date: shipDate,
+        shipment_method: shipMethod
+      });
+    }
 
-      const { rows } = await pool.query(
-        `INSERT INTO task_items (
+    const inserted = await withTx(async (c) => {
+      if (replaceExisting) {
+        await c.query('DELETE FROM task_materials WHERE task_id = $1 AND (is_written_off IS FALSE OR is_written_off IS NULL)', [req.params.id]);
+        await c.query('DELETE FROM task_items WHERE task_id = $1', [req.params.id]);
+      }
+      if (!normalizedItems.length) {
+        await recalcTaskAmount(c, req.params.id);
+        return [];
+      }
+      const { rows } = await c.query(`
+        INSERT INTO task_items (
           task_id, work_type, quantity, unit,
           price_customer, amount_customer,
           contractor_id, contractor_name,
           price_contractor, amount_contractor,
           article, supplier, status,
           article_plan, article_fact, shipment_date, shipment_method
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'pending',$13,$14,$15,$16)
-        RETURNING *`,
-        [
-          req.params.id, name, qty, unit,
-          priceCust, amountCust,
-          it.contractor_id || null, it.contractor_name || null,
-          priceCont, amountCont,
-          artPlan, supplier,
-          artPlan, artFact, shipDate, shipMethod
-        ]
-      );
-      if (rows[0]) inserted.push(rows[0]);
-    }
+        )
+        SELECT $1, x.work_type, x.quantity, x.unit,
+               x.price_customer, x.amount_customer,
+               x.contractor_id, x.contractor_name,
+               x.price_contractor, x.amount_contractor,
+               x.article, x.supplier, 'pending',
+               x.article_plan, x.article_fact, x.shipment_date, x.shipment_method
+        FROM jsonb_to_recordset($2::jsonb) AS x(
+          work_type text, quantity numeric, unit text,
+          price_customer numeric, amount_customer numeric,
+          contractor_id integer, contractor_name text,
+          price_contractor numeric, amount_contractor numeric,
+          article text, supplier text,
+          article_plan text, article_fact text, shipment_date date, shipment_method text
+        )
+        RETURNING *
+      `, [req.params.id, JSON.stringify(normalizedItems)]);
 
-    // Синхронизируем со спецификацией ТМЦ (task_materials для вкладки "Закрытие и учет ТМЦ")
-    if (replaceExisting) {
-      await pool.query('DELETE FROM task_materials WHERE task_id = $1 AND (is_written_off IS FALSE OR is_written_off IS NULL)', [req.params.id]);
-    }
-    for (let idx = 0; idx < inserted.length; idx++) {
-      const it = inserted[idx];
-      const name = it.work_type;
-      const qty = Number(it.quantity) || 1;
-      const unit = it.unit || 'шт';
-      const price = Number(it.price_customer || it.price_contractor || 0) || 0;
-      const total = Number(it.amount_customer || it.amount_contractor || (qty * price)) || 0;
-      const art = it.article_plan || it.article || null;
-      const supp = it.supplier || null;
+      const insertedIds = rows.map(r => r.id);
+      if (insertedIds.length) {
+        await c.query(`
+          INSERT INTO task_materials (
+            task_id, task_item_id, pos_num, item_name, article, unit, plan_qty, fact_qty, price, total_price, supplier, source
+          )
+          SELECT task_id, id, (ROW_NUMBER() OVER (ORDER BY id))::text, work_type, COALESCE(article_plan, article),
+                 COALESCE(NULLIF(unit, ''), 'шт'), COALESCE(quantity, 1), NULL,
+                 COALESCE(NULLIF(price_customer, 0), price_contractor, 0),
+                 COALESCE(NULLIF(amount_customer, 0), amount_contractor, COALESCE(quantity, 1) * COALESCE(NULLIF(price_customer, 0), price_contractor, 0), 0),
+                 supplier, 'items_excel'
+          FROM task_items
+          WHERE id = ANY($1::int[])
+          ORDER BY id
+        `, [insertedIds]);
+      }
 
-      await pool.query(`
-        INSERT INTO task_materials (
-          task_id, pos_num, item_name, article, unit, plan_qty, fact_qty, price, total_price, supplier, source
-        ) VALUES ($1, $2, $3, $4, $5, $6, NULL, $7, $8, $9, 'items_excel')
-      `, [
-        req.params.id, String(idx + 1), name, art, unit, qty, price, total, supp
-      ]);
-    }
-
-    await pool.query(
-      `UPDATE tasks SET amount = COALESCE((SELECT SUM(amount_customer) FROM task_items WHERE task_id = $1), amount) WHERE id = $1`,
-      [req.params.id]
-    );
+      await recalcTaskAmount(c, req.params.id);
+      return rows;
+    });
 
     res.json({ success: true, count: inserted.length, rows: inserted });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
@@ -3388,10 +3312,7 @@ router.put('/tasks/:id/items/:itemId', authenticateToken, requireRole('admin', '
     );
 
     // Авто-пересчет суммы в tasks
-    await pool.query(
-      `UPDATE tasks SET amount = COALESCE((SELECT SUM(amount_customer) FROM task_items WHERE task_id = $1), amount) WHERE id = $1`,
-      [req.params.id]
-    );
+    await recalcTaskAmount(pool, req.params.id);
 
     // Синхронизация правок с task_materials (вкладка "Закрытие и учет ТМЦ")
     if (rows[0]) {
@@ -3500,72 +3421,79 @@ router.put('/tasks/:id/items/:itemId', authenticateToken, requireRole('admin', '
 
     res.json(rows[0]);
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
 router.delete('/tasks/:id/items/:itemId', authenticateToken, requireRole('admin', 'director', 'manager'), async (req, res) => {
   try {
     await pool.query('DELETE FROM task_items WHERE id = $1 AND task_id = $2', [req.params.itemId, req.params.id]);
-    // Авто-пересчет суммы в tasks
-    await pool.query(
-      `UPDATE tasks SET amount = COALESCE((SELECT SUM(amount_customer) FROM task_items WHERE task_id = $1), 0) WHERE id = $1`,
-      [req.params.id]
-    );
+    // Авто-пересчет суммы в tasks (не обнуляет сумму при удалении последней позиции)
+    await recalcTaskAmount(pool, req.params.id);
     const { rows: updatedRows } = await pool.query(`
       SELECT t.*,
         (SELECT COUNT(*) FROM remarks rm WHERE rm.task_id = t.id AND rm.resolved_at IS NULL)::integer AS open_remarks_count
       FROM tasks t WHERE t.id = $1
     `, [req.params.id]);
 
-    const fullTask = updatedRows[0] ? rowToTask(updatedRows[0]) : null;
+    let fullTask = updatedRows[0] ? rowToTask(updatedRows[0]) : null;
+    if (fullTask && !isStaffRole(req.user)) fullTask = forWorker(fullTask);
     res.json({ success: true, task: fullTask });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
 // Получить все версии счетов/актов по заявке
-router.get('/tasks/:id/invoices', authenticateToken, async (req, res) => {
+router.get('/tasks/:id/invoices', authenticateToken, requireRole(...STAFF), async (req, res) => {
   try {
     const { rows } = await pool.query(
       'SELECT * FROM invoices WHERE task_id = $1 ORDER BY doc_type, version DESC',
       [req.params.id]
     )
     res.json(rows)
-  } catch(e) { res.status(500).json({ error: e.message }) }
+  } catch(e) { sendError(res, e); }
 });
 
 // Выпустить новую версию счёта или акта (замораживает текущие данные заявки)
-router.post('/tasks/:id/invoices', authenticateToken, async (req, res) => {
+router.post('/tasks/:id/invoices', authenticateToken, requireRole('admin', 'director', 'manager', 'accountant'), async (req, res) => {
   try {
-    const docType = req.body.docType === 'act' ? 'act' : 'invoice'
-    const { rows: taskRows } = await pool.query('SELECT * FROM tasks WHERE id=$1', [req.params.id])
-    if (!taskRows.length) return res.status(404).json({ error: 'Заявка не найдена' })
-    const task = rowToTask(taskRows[0])
+    const docType = req.body.docType === 'act' ? 'act' : 'invoice';
+    const created = await withTx(async (c) => {
+      await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`inv:${req.params.id}:${docType}`]);
+      const { rows: taskRows } = await c.query('SELECT * FROM tasks WHERE id=$1', [req.params.id]);
+      if (!taskRows.length) throw httpErr(404, 'Заявка не найдена');
+      const task = rowToTask(taskRows[0]);
 
-    const { rows: verRows } = await pool.query(
-      'SELECT COALESCE(MAX(version),0) as maxv FROM invoices WHERE task_id=$1 AND doc_type=$2',
-      [req.params.id, docType]
-    )
-    const nextVersion = Number(verRows[0].maxv) + 1
+      const { rows: verRows } = await c.query(
+        'SELECT COALESCE(MAX(version),0) as maxv FROM invoices WHERE task_id=$1 AND doc_type=$2',
+        [req.params.id, docType]
+      );
+      const nextVersion = Number(verRows[0].maxv) + 1;
 
-    const ports = task.fact || task.inOrder || 0
-    const km = Number(task.distanceKm) || 0
-    const total = calcTotal(ports, km)
+      const ports = task.fact || task.inOrder || 0;
+      const km = Number(task.distanceKm) || 0;
+      const total = calcTotal(ports, km);
 
-    const { rows } = await pool.query(
-      `INSERT INTO invoices (task_id, doc_type, version, status, amount, snapshot, issued_by, issued_at)
-       VALUES ($1,$2,$3,'issued',$4,$5,$6,NOW()) RETURNING *`,
-      [req.params.id, docType, nextVersion, total, JSON.stringify(task), req.user.id]
-    )
-    res.json(rows[0])
-  } catch(e) { res.status(500).json({ error: e.message }) }
+      const { rows } = await c.query(
+        `INSERT INTO invoices (task_id, doc_type, version, status, amount, snapshot, issued_by, issued_at)
+         VALUES ($1,$2,$3,'issued',$4,$5,$6,NOW()) RETURNING *`,
+        [req.params.id, docType, nextVersion, total, JSON.stringify(task), req.user.id]
+      );
+      return rows[0];
+    });
+    res.json(created);
+  } catch (e) { sendError(res, e); }
 });
 
 // Сменить статус конкретной версии счёта/акта
-router.put('/invoices/:invId', authenticateToken, async (req, res) => {
+router.put('/invoices/:invId', authenticateToken, requireRole('admin', 'director', 'accountant'), async (req, res) => {
   try {
+    const { rows: invCheck } = await pool.query('SELECT task_id FROM invoices WHERE id = $1', [req.params.invId]);
+    if (!invCheck.length) return res.status(404).json({ error: 'Не найдено' });
+    if (!(await canAccessTask(req.user, invCheck[0].task_id))) {
+      return res.status(403).json({ error: 'Нет доступа к заявке' });
+    }
     const status = req.body.status
     if (!['draft','issued','approved','paid'].includes(status)) {
       return res.status(400).json({ error: 'Некорректный статус' })
@@ -3577,7 +3505,7 @@ router.put('/invoices/:invId', authenticateToken, async (req, res) => {
     )
     if (!rows.length) return res.status(404).json({ error: 'Не найдено' })
     res.json(rows[0])
-  } catch(e) { res.status(500).json({ error: e.message }) }
+  } catch(e) { sendError(res, e); }
 });
 
 // ─── ВЫГРУЗКА СПЕЦИФИКАЦИИ МАТЕРИАЛОВ (ПРИЛОЖЕНИЕ № 2) В EXCEL ───────────────
@@ -3593,14 +3521,13 @@ async function handleMaterialSpecExport(req, res) {
     res.send(buffer);
   } catch (err) {
     console.error('Error exporting material spec Excel:', err);
-    res.status(500).json({ error: 'Ошибка формирования спецификации ТМЦ в Excel: ' + err.message });
+    sendError(res, err);
   }
 }
 
-router.get('/tasks/:id/materials/export-excel', authenticateToken, handleMaterialSpecExport);
-router.get('/tasks/:id/specification.xlsx', authenticateToken, handleMaterialSpecExport);
-router.get('/export/app2/:id', authenticateToken, handleMaterialSpecExport);
-router.get('/export/:id', authenticateToken, (req, res) => res.redirect('/api/tasks/' + req.params.id + '/materials/export-excel'))
+router.get('/tasks/:id/materials/export-excel', authenticateToken, requireRole(...EXPORT_ROLES), handleMaterialSpecExport);
+router.get('/tasks/:id/specification.xlsx', authenticateToken, requireRole(...EXPORT_ROLES), handleMaterialSpecExport);
+router.get('/export/:id', authenticateToken, requireRole(...EXPORT_ROLES), (req, res) => res.redirect('/api/tasks/' + req.params.id + '/materials/export-excel'))
 
 // ─── РАЗДЕЛЕНИЕ ОБЪЕКТА НА ДОЧЕРНЮЮ ЗАЯВКУ И СВОДНАЯ ЭКОНОМИКА ─────────────
 router.post('/tasks/:id/split', authenticateToken, requireRole('admin', 'director', 'manager', 'to_engineer', 'logistics'), async (req, res) => {
@@ -3707,13 +3634,11 @@ router.post('/tasks/:id/split', authenticateToken, requireRole('admin', 'directo
     }
 
     // Дописываем запись в историю родительской/исходной заявки
-    const existingHist = Array.isArray(rootTask.history) ? rootTask.history : [];
-    const nextHist = existingHist.concat([{
+    await appendHistory(client, rootId, [{
       date: nowIso,
       user: actorName,
       action: `Объект разделён: создана дочерняя заявка ${newTaskId} (часть ${nextPart})`
-    }]).slice(-500);
-    await client.query('UPDATE tasks SET history = $1, updated_at = NOW() WHERE id = $2', [JSON.stringify(nextHist), rootId]);
+    }]);
 
     // Копируем спецификацию ТМЦ (строго БЕЗ СМР-работ) из sourceTaskId в newTaskId
     const { rows: srcItems } = await client.query(
@@ -3887,7 +3812,7 @@ router.post('/tasks/:id/split', authenticateToken, requireRole('admin', 'directo
     await client.query('COMMIT');
 
     const newTask = rowToTask(createdRows[0]);
-    if (io) io.emit('task-updated', { taskId: rootId });
+    if (io) io.to('staff').emit('task-updated', { taskId: rootId });
 
     res.json({
       success: true,
@@ -3899,7 +3824,7 @@ router.post('/tasks/:id/split', authenticateToken, requireRole('admin', 'directo
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
     console.error('Error splitting task:', e);
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   } finally {
     client.release();
   }
@@ -4047,7 +3972,7 @@ router.get('/tasks/:id/split-summary', authenticateToken, async (req, res) => {
     });
   } catch (e) {
     console.error('Error computing split summary:', e);
-    res.status(500).json({ error: e.message });
+    sendError(res, e);
   }
 });
 

@@ -4,8 +4,10 @@
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
-import { pool } from '../config/db.js';
-import { authenticateToken } from '../middleware/auth.js';
+import { pool, withTx, httpErr } from '../config/db.js';
+import { sendError } from '../utils/sendError.js';
+import { authenticateToken, requireRole } from '../middleware/auth.js';
+import { MGR, isStaffRole } from '../config/roles.js';
 import { calculateSubcontractAmount } from '../services/subcontractDmsService.js';
 import { uploadAttachment } from '../middleware/upload.js';
 import { generateSubcontractAgreementDocx } from '../services/docxGenerator.js';
@@ -19,12 +21,33 @@ import {
 
 const router = express.Router();
 
+const STAFF_ACC = ['admin', 'director', 'manager', 'logistics', 'to_engineer', 'accountant'];
 const ADMIN_TARIFF_ROLES = new Set(['admin', 'director', 'manager', 'to_engineer', 'accountant']);
 
-const WORKER_ROLES = new Set(['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin']);
 function isWorkerRole(user) {
-  return Boolean(user && WORKER_ROLES.has(String(user.role || '').toLowerCase()));
+  return !isStaffRole(user);
 }
+
+router.use(
+  [
+    '/own-companies',
+    '/contractors/:id/contracts',
+    '/contractors/:id/previous-subcontracts',
+    '/contractor-contracts',
+    '/subcontract-contracts',
+    '/subcontract-pricelists',
+    '/subcontracts/calculate',
+    '/customer-tariffs'
+  ],
+  authenticateToken,
+  requireRole(...STAFF_ACC)
+);
+router.use((req, res, next) =>
+  (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) &&
+   /^\/(subcontract-contracts|subcontract-pricelists|customer-tariffs|contractors\/\d+\/contracts)/.test(req.path))
+    ? requireRole(...MGR)(req, res, next)
+    : next()
+);
 
 // 1. Получить список всех собственных юридических лиц группы («Собственные»)
 router.get('/own-companies', authenticateToken, async (req, res) => {
@@ -204,7 +227,7 @@ router.post('/contractors/:id/contracts', authenticateToken, async (req, res) =>
     res.json(newContract);
   } catch (err) {
     console.error('Error creating contractor contract:', err);
-    res.status(500).json({ error: 'Ошибка создания договора: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -371,9 +394,64 @@ router.post('/subcontract-contracts', authenticateToken, async (req, res) => {
     res.json(enriched.rows[0]);
   } catch (err) {
     console.error('Error creating subcontract contract:', err);
-    res.status(500).json({ error: 'Ошибка создания договора: ' + err.message });
+    sendError(res, err);
   }
 });
+
+const CONTRACT_STATUS_ORDER = { created: 0, agreed: 1, sent: 2, signed: 3, terminated: 4 };
+
+async function changeContractStatus(c, id, nextStatus, user, reason) {
+  const allowedStatuses = Object.keys(CONTRACT_STATUS_ORDER);
+  if (!allowedStatuses.includes(nextStatus)) {
+    throw httpErr(400, `Недопустимый статус. Разрешены: ${allowedStatuses.join(', ')}`);
+  }
+  const { rows: [cur] } = await c.query('SELECT * FROM contractor_contracts WHERE id = $1 FOR UPDATE', [id]);
+  if (!cur) throw httpErr(404, 'Договор не найден');
+  if (cur.status === nextStatus) return cur;
+
+  const curRank = CONTRACT_STATUS_ORDER[cur.status];
+  const nextRank = CONTRACT_STATUS_ORDER[nextStatus];
+  if (curRank !== undefined && nextRank < curRank) {
+    const role = String(user?.role || '').toLowerCase();
+    if (!['admin', 'director'].includes(role)) {
+      throw httpErr(403, `Откат статуса «${cur.status}» -> «${nextStatus}» разрешён только администратору или директору`);
+    }
+    if (!String(reason || '').trim()) {
+      throw httpErr(400, 'Укажите причину отката статуса договора');
+    }
+  }
+
+  const auditEntry = [{
+    at: new Date().toISOString(),
+    by: user?.fullName || user?.username || 'Система',
+    userId: user?.id || null,
+    from: cur.status,
+    to: nextStatus,
+    reason: String(reason || '').trim() || null
+  }];
+
+  const { rows: [updated] } = await c.query(`
+    UPDATE contractor_contracts
+    SET status = $1,
+        terms_json = jsonb_set(
+          COALESCE(terms_json, '{}'::jsonb),
+          '{audit}',
+          COALESCE(terms_json->'audit', '[]'::jsonb) || $2::jsonb,
+          true
+        ),
+        updated_at = NOW()
+    WHERE id = $3
+    RETURNING *
+  `, [nextStatus, JSON.stringify(auditEntry), id]);
+
+  await c.query(`
+    UPDATE task_documents
+    SET status = $1, updated_at = NOW()
+    WHERE subcontract_contract_id = $2
+  `, [nextStatus, id]);
+
+  return updated;
+}
 
 // 4.3. Обновить договор субподряда
 router.put('/subcontract-contracts/:id', authenticateToken, async (req, res) => {
@@ -395,8 +473,7 @@ router.put('/subcontract-contracts/:id', authenticateToken, async (req, res) => 
       valid_to,
       status,
       scan_url,
-      appendix_type,
-      appendix_details
+      reason
     } = req.body;
 
     const currentRes = await pool.query('SELECT * FROM contractor_contracts WHERE id = $1', [id]);
@@ -424,46 +501,50 @@ router.put('/subcontract-contracts/:id', authenticateToken, async (req, res) => 
       }
     }
 
-    const { rows } = await pool.query(`
-      UPDATE contractor_contracts SET
-        contractor_id = COALESCE($1, contractor_id),
-        own_company_id = $2,
-        contract_number = COALESCE($3, contract_number),
-        contract_date = COALESCE($4, contract_date),
-        title = COALESCE($5, title),
-        contract_essence = COALESCE($6, contract_essence),
-        parent_contract_id = $7,
-        mirror_percent = $8,
-        customer_tag = $9,
-        subject = $10,
-        territory = $11,
-        valid_from = $12,
-        valid_to = $13,
-        status = COALESCE($14, status),
-        scan_url = $15,
-        updated_at = NOW()
-      WHERE id = $16
-      RETURNING *
-    `, [
-      contractor_id,
-      own_company_id || null,
-      contract_number,
-      contract_date,
-      title,
-      contract_essence || current.contract_essence || 'subcontract',
-      parent_contract_id !== undefined ? (parent_contract_id || null) : current.parent_contract_id,
-      mirror_percent !== undefined && mirror_percent !== '' ? Number(mirror_percent) : current.mirror_percent,
-      customer_tag !== undefined ? (customer_tag || '') : current.customer_tag,
-      subject !== undefined ? (subject || '') : current.subject,
-      territory !== undefined ? (territory || '') : current.territory,
-      valid_from || null,
-      valid_to || null,
-      status || current.status || 'created',
-      scan_url !== undefined ? (scan_url || '') : current.scan_url,
-      id
-    ]);
+    await withTx(async (c) => {
+      const { rows } = await c.query(`
+        UPDATE contractor_contracts SET
+          contractor_id = COALESCE($1, contractor_id),
+          own_company_id = COALESCE($2, own_company_id),
+          contract_number = COALESCE($3, contract_number),
+          contract_date = COALESCE($4, contract_date),
+          title = COALESCE($5, title),
+          contract_essence = COALESCE($6, contract_essence),
+          parent_contract_id = $7,
+          mirror_percent = $8,
+          customer_tag = $9,
+          subject = $10,
+          territory = $11,
+          valid_from = COALESCE($12, valid_from),
+          valid_to = COALESCE($13, valid_to),
+          scan_url = $14,
+          updated_at = NOW()
+        WHERE id = $15
+        RETURNING *
+      `, [
+        contractor_id,
+        own_company_id || null,
+        contract_number,
+        contract_date,
+        title,
+        contract_essence || current.contract_essence || 'subcontract',
+        parent_contract_id !== undefined ? (parent_contract_id || null) : current.parent_contract_id,
+        mirror_percent !== undefined && mirror_percent !== '' ? Number(mirror_percent) : current.mirror_percent,
+        customer_tag !== undefined ? (customer_tag || '') : current.customer_tag,
+        subject !== undefined ? (subject || '') : current.subject,
+        territory !== undefined ? (territory || '') : current.territory,
+        valid_from || null,
+        valid_to || null,
+        scan_url !== undefined ? (scan_url || '') : current.scan_url,
+        id
+      ]);
 
-    if (!rows.length) return res.status(404).json({ error: 'Договор не найден' });
+      if (!rows.length) throw httpErr(404, 'Договор не найден');
+
+      if (status !== undefined && status !== null && status !== '' && status !== current.status) {
+        await changeContractStatus(c, id, status, req.user, reason);
+      }
+    });
 
     const enriched = await pool.query(`
       SELECT
@@ -486,7 +567,7 @@ router.put('/subcontract-contracts/:id', authenticateToken, async (req, res) => 
     res.json(enriched.rows[0]);
   } catch (err) {
     console.error('Error updating subcontract contract:', err);
-    res.status(500).json({ error: 'Ошибка обновления договора: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -494,32 +575,12 @@ router.put('/subcontract-contracts/:id', authenticateToken, async (req, res) => 
 router.patch('/subcontract-contracts/:id/status', authenticateToken, async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
-    const { status } = req.body;
-    const allowedStatuses = ['created', 'agreed', 'sent', 'signed', 'terminated'];
-    if (!allowedStatuses.includes(status)) {
-      return res.status(400).json({ error: `Недопустимый статус. Разрешены: ${allowedStatuses.join(', ')}` });
-    }
-
-    const { rows } = await pool.query(`
-      UPDATE contractor_contracts
-      SET status = $1, updated_at = NOW()
-      WHERE id = $2
-      RETURNING *
-    `, [status, id]);
-
-    if (!rows.length) return res.status(404).json({ error: 'Договор не найден' });
-
-    // Синхронизируем статус в реестре task_documents, если документ был сформирован
-    await pool.query(`
-      UPDATE task_documents
-      SET status = $1, updated_at = NOW()
-      WHERE subcontract_contract_id = $2
-    `, [status, id]);
-
-    res.json(rows[0]);
+    const { status, reason } = req.body;
+    const updated = await withTx((c) => changeContractStatus(c, id, status, req.user, reason));
+    res.json(updated);
   } catch (err) {
     console.error('Error changing contract status:', err);
-    res.status(500).json({ error: 'Ошибка смены статуса: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -542,7 +603,7 @@ router.delete('/subcontract-contracts/:id', authenticateToken, async (req, res) 
     res.json({ success: true, id });
   } catch (err) {
     console.error('Error deleting contract:', err);
-    res.status(500).json({ error: 'Ошибка удаления договора: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -584,7 +645,7 @@ router.post('/subcontract-contracts/:id/upload', authenticateToken, uploadAttach
     });
   } catch (err) {
     console.error('Error uploading contract scan:', err);
-    res.status(500).json({ error: 'Ошибка загрузки скана договора: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -618,7 +679,7 @@ router.get('/subcontract-contracts/:id/docx', authenticateToken, async (req, res
     res.send(buffer);
   } catch (err) {
     console.error('Error generating subcontract docx:', err);
-    res.status(500).json({ error: 'Ошибка генерации договора субподряда: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -720,7 +781,7 @@ router.post('/subcontract-pricelists', authenticateToken, async (req, res) => {
     });
   } catch (err) {
     console.error('Error creating subcontract pricelist:', err);
-    res.status(500).json({ error: 'Ошибка создания прайс-листа: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -761,7 +822,7 @@ router.put('/subcontract-pricelists/:id', authenticateToken, async (req, res) =>
     });
   } catch (err) {
     console.error('Error updating subcontract pricelist:', err);
-    res.status(500).json({ error: 'Ошибка обновления прайс-листа: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -792,7 +853,7 @@ router.post('/subcontract-pricelists/:id/items', authenticateToken, async (req, 
     res.json(rows[0]);
   } catch (err) {
     console.error('Error adding pricelist item:', err);
-    res.status(500).json({ error: 'Ошибка добавления позиции: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -817,7 +878,7 @@ router.put('/subcontract-pricelists/:id/items/:itemId', authenticateToken, async
     res.json(rows[0]);
   } catch (err) {
     console.error('Error updating pricelist item:', err);
-    res.status(500).json({ error: 'Ошибка обновления позиции: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -829,7 +890,7 @@ router.delete('/subcontract-pricelists/:id/items/:itemId', authenticateToken, as
     res.json({ success: true, id: itemId });
   } catch (err) {
     console.error('Error deleting pricelist item:', err);
-    res.status(500).json({ error: 'Ошибка удаления позиции: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -841,7 +902,7 @@ router.delete('/subcontract-pricelists/:id', authenticateToken, async (req, res)
     res.json({ success: true, id });
   } catch (err) {
     console.error('Error deleting pricelist:', err);
-    res.status(500).json({ error: 'Ошибка удаления прайс-листа: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -907,7 +968,7 @@ router.post('/subcontracts/calculate', authenticateToken, async (req, res) => {
     res.json(result);
   } catch (err) {
     console.error('Error calculating subcontract:', err);
-    res.status(500).json({ error: 'Ошибка расчёта стоимости: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -1009,7 +1070,7 @@ router.post('/tasks/:taskId/subcontract-wizard', authenticateToken, async (req, 
       const ownsSub =
         (wCid && existingRow.contractor_id && Number(existingRow.contractor_id) === Number(wCid)) ||
         (wSpecId && existingRow.specialist_id && Number(existingRow.specialist_id) === Number(wSpecId)) ||
-        (wName && existingRow.installer_fio && existingRow.installer_fio.toLowerCase().includes(wName));
+        (wName && existingRow.installer_fio && String(existingRow.installer_fio).trim().toLowerCase() === wName);
       if (!ownsSub) {
         return res.status(403).json({ error: 'Нет доступа к редактированию чужого поручения субподряда' });
       }
@@ -1127,117 +1188,114 @@ router.post('/tasks/:taskId/subcontract-wizard', authenticateToken, async (req, 
       }
     }
 
-    let subcontractId;
-    if (existingRow) {
-      subcontractId = existingRow.id;
-      const updCid = workerMode ? existingRow.contractor_id : cId;
-      const updCname = workerMode ? existingRow.contractor_name : cName;
-      const updOwnId = workerMode ? existingRow.own_company_id : (own_company_id || null);
-      const updContractId = workerMode ? existingRow.contractor_contract_id : (contractor_contract_id || null);
-      const updPriceListId = workerMode ? existingRow.price_list_id : (price_list_id || null);
-      const updDeadline = workerMode ? existingRow.deadline : (deadline || null);
-      const updSpecId = workerMode ? existingRow.specialist_id : finalSpecId;
-      const updFio = workerMode ? (existingRow.installer_fio || '') : (finalInstallerFio || '');
-      const updPhone = workerMode ? (existingRow.installer_phone || '') : (finalInstallerPhone || '');
-      const updPass = workerMode ? (existingRow.installer_passport || '') : (finalInstallerPass || '');
-      const updAuto = workerMode ? (existingRow.auto_number || '') : (finalAutoNumber || '');
-      const updOrderLocked = workerMode ? null : (order_locked !== undefined ? !!order_locked : null);
-      await pool.query(`
-        UPDATE task_subcontracts SET
-          contractor_id = $1,
-          contractor_name = $2,
-          own_company_id = $3,
-          contractor_contract_id = $4,
-          price_list_id = $5,
-          work_type = COALESCE($6, work_type),
-          price_agreed = $7,
-          deadline = $8,
-          specialist_id = $9,
-          installer_fio = $10,
-          installer_phone = $11,
-          installer_passport = $12,
-          auto_number = $13,
-          calculation_details = CASE WHEN $14::jsonb IS NOT NULL THEN $14::jsonb ELSE calculation_details END,
-          ports_count = $15,
-          distance_km = $16,
-          comment = COALESCE($17, comment),
-          order_locked = CASE WHEN $18::boolean IS NOT NULL THEN $18::boolean ELSE order_locked END,
+    const subcontractId = await withTx(async (tx) => {
+      let sid;
+      if (existingRow) {
+        sid = existingRow.id;
+        const updCid = workerMode ? existingRow.contractor_id : cId;
+        const updCname = workerMode ? existingRow.contractor_name : cName;
+        const updOwnId = workerMode ? existingRow.own_company_id : (own_company_id || null);
+        const updContractId = workerMode ? existingRow.contractor_contract_id : (contractor_contract_id || null);
+        const updPriceListId = workerMode ? existingRow.price_list_id : (price_list_id || null);
+        const updDeadline = workerMode ? existingRow.deadline : (deadline || null);
+        const updSpecId = workerMode ? existingRow.specialist_id : finalSpecId;
+        const updFio = workerMode ? (existingRow.installer_fio || '') : (finalInstallerFio || '');
+        const updPhone = workerMode ? (existingRow.installer_phone || '') : (finalInstallerPhone || '');
+        const updPass = workerMode ? (existingRow.installer_passport || '') : (finalInstallerPass || '');
+        const updAuto = workerMode ? (existingRow.auto_number || '') : (finalAutoNumber || '');
+        const updOrderLocked = workerMode ? null : (order_locked !== undefined ? !!order_locked : null);
+        await tx.query(`
+          UPDATE task_subcontracts SET
+            contractor_id = $1,
+            contractor_name = $2,
+            own_company_id = $3,
+            contractor_contract_id = $4,
+            price_list_id = $5,
+            work_type = COALESCE($6, work_type),
+            price_agreed = $7,
+            deadline = $8,
+            specialist_id = $9,
+            installer_fio = $10,
+            installer_phone = $11,
+            installer_passport = $12,
+            auto_number = $13,
+            calculation_details = CASE WHEN $14::jsonb IS NOT NULL THEN $14::jsonb ELSE calculation_details END,
+            ports_count = $15,
+            distance_km = $16,
+            comment = COALESCE($17, comment),
+            order_locked = CASE WHEN $18::boolean IS NOT NULL THEN $18::boolean ELSE order_locked END,
+            updated_at = NOW()
+          WHERE id = $19
+        `, [
+          updCid, updCname, updOwnId, updContractId, updPriceListId,
+          work_type, finalPriceAgreed || 0, updDeadline, updSpecId,
+          updFio, updPhone, updPass, updAuto,
+          calcObj !== null ? JSON.stringify(calcObj) : null,
+          finalPortsCount || 0, distance_km || 0, comment || '',
+          updOrderLocked,
+          sid
+        ]);
+      } else {
+        const insRes = await tx.query(`
+          INSERT INTO task_subcontracts (
+            task_id, contractor_id, contractor_name, own_company_id, contractor_contract_id, price_list_id,
+            work_type, price_agreed, deadline, specialist_id, installer_fio, installer_phone, installer_passport,
+            auto_number, calculation_details, ports_count, distance_km, comment, order_locked
+          )
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+          RETURNING id
+        `, [
+          taskId, cId, cName, own_company_id || null, contractor_contract_id || null, price_list_id || null,
+          work_type || 'Монтаж СКС', finalPriceAgreed || 0, deadline || null, finalSpecId,
+          finalInstallerFio || '', finalInstallerPhone || '', finalInstallerPass || '', finalAutoNumber || '',
+          calcObj ? JSON.stringify(calcObj) : '{}',
+          finalPortsCount || 0, distance_km || 0, comment || '',
+          order_locked !== undefined ? !!order_locked : false
+        ]);
+        sid = insRes.rows[0].id;
+      }
+
+      if (contractor_contract_id) {
+        await tx.query(
+          `UPDATE contractor_contracts SET status = 'active', updated_at = NOW() WHERE id = $1 AND status = 'created'`,
+          [contractor_contract_id]
+        );
+      }
+
+      // Синхронизируем подрядчика, собственное юрлицо и историю в таблице tasks атомарно
+      const curTaskRes = await tx.query('SELECT contractor FROM tasks WHERE id = $1', [taskId]);
+      const nowRu = new Date().toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' });
+      const authorName = (req.user && (req.user.fullName || req.user.username)) || 'Система';
+
+      const wizardEntry = [{
+        date: nowRu,
+        author: authorName,
+        field: 'Смета СМР и поручение подрядчику',
+        old: curTaskRes.rows[0] && curTaskRes.rows[0].contractor ? curTaskRes.rows[0].contractor : '—',
+        new: `${cName} (Согласовано по смете: ${Math.round(finalPriceAgreed || 0).toLocaleString('ru-RU')} ₽)`
+      }];
+
+      const incomingOrderParams = (calcObj && calcObj.order_params) || req.body.order_params || (calculation_details && calculation_details.order_params);
+      const rawPatch = incomingOrderParams ? { orderParams: incomingOrderParams } : {};
+
+      await tx.query(`
+        UPDATE tasks SET
+          contractor = CASE WHEN $8::boolean THEN COALESCE(NULLIF(contractor, ''), $1) ELSE $1 END,
+          contractor_id = CASE WHEN $8::boolean THEN COALESCE(contractor_id, $6) ELSE COALESCE($6, contractor_id) END,
+          own_company_id = COALESCE($2, own_company_id),
+          amount = CASE WHEN (amount IS NULL OR amount = 0) THEN $3 ELSE amount END,
+          status = CASE WHEN status IN ('pending', 'new', 'cancelled') THEN 'progress' ELSE status END,
+          assignment_status = CASE WHEN assignment_status = 'pending' OR assignment_status IS NULL THEN 'accepted' ELSE assignment_status END,
+          macro_status = CASE WHEN (macro_status IS NULL OR macro_status = 'new') THEN 'assigned' ELSE macro_status END,
+          stage_num = CASE WHEN (stage_num IS NULL OR stage_num = 0) THEN 1 ELSE stage_num END,
+          raw_data = COALESCE(raw_data, '{}'::jsonb) || $7::jsonb,
+          history = COALESCE(history, '[]'::jsonb) || $5::jsonb,
           updated_at = NOW()
-        WHERE id = $19
-      `, [
-        updCid, updCname, updOwnId, updContractId, updPriceListId,
-        work_type, finalPriceAgreed || 0, updDeadline, updSpecId,
-        updFio, updPhone, updPass, updAuto,
-        calcObj !== null ? JSON.stringify(calcObj) : null,
-        finalPortsCount || 0, distance_km || 0, comment || '',
-        updOrderLocked,
-        subcontractId
-      ]);
-    } else {
-      const insRes = await pool.query(`
-        INSERT INTO task_subcontracts (
-          task_id, contractor_id, contractor_name, own_company_id, contractor_contract_id, price_list_id,
-          work_type, price_agreed, deadline, specialist_id, installer_fio, installer_phone, installer_passport,
-          auto_number, calculation_details, ports_count, distance_km, comment, order_locked
-        )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
-        RETURNING id
-      `, [
-        taskId, cId, cName, own_company_id || null, contractor_contract_id || null, price_list_id || null,
-        work_type || 'Монтаж СКС', finalPriceAgreed || 0, deadline || null, finalSpecId,
-        finalInstallerFio || '', finalInstallerPhone || '', finalInstallerPass || '', finalAutoNumber || '',
-        calcObj ? JSON.stringify(calcObj) : '{}',
-        finalPortsCount || 0, distance_km || 0, comment || '',
-        order_locked !== undefined ? !!order_locked : false
-      ]);
-      subcontractId = insRes.rows[0].id;
-    }
+        WHERE id = $4
+      `, [cName, own_company_id || null, price_agreed || 0, taskId, JSON.stringify(wizardEntry), cId || null, JSON.stringify(rawPatch), conflict_mode === 'split']);
 
-    if (contractor_contract_id) {
-      await pool.query(
-        `UPDATE contractor_contracts SET status = 'active', updated_at = NOW() WHERE id = $1 AND status = 'created'`,
-        [contractor_contract_id]
-      );
-    }
-
-    // Синхронизируем подрядчика, собственное юрлицо и историю в таблице tasks
-    const curTaskRes = await pool.query('SELECT history, contractor, amount, raw_data FROM tasks WHERE id = $1', [taskId]);
-    let tHist = (curTaskRes.rows[0] && Array.isArray(curTaskRes.rows[0].history)) ? [...curTaskRes.rows[0].history] : [];
-    const nowRu = new Date().toLocaleString('ru-RU', { timeZone: 'Europe/Moscow' });
-    const authorName = (req.user && (req.user.fullName || req.user.username)) || 'Система';
-
-    tHist.push({
-      date: nowRu,
-      author: authorName,
-      field: 'Смета СМР и поручение подрядчику',
-      old: curTaskRes.rows[0] && curTaskRes.rows[0].contractor ? curTaskRes.rows[0].contractor : '—',
-      new: `${cName} (Согласовано по смете: ${Math.round(finalPriceAgreed || 0).toLocaleString('ru-RU')} ₽)`
+      return sid;
     });
-
-    let updatedRawData = curTaskRes.rows[0]?.raw_data || {};
-    if (typeof updatedRawData === 'string') {
-      try { updatedRawData = JSON.parse(updatedRawData); } catch {}
-    }
-    const incomingOrderParams = (calcObj && calcObj.order_params) || req.body.order_params || (calculation_details && calculation_details.order_params);
-    if (incomingOrderParams) {
-      updatedRawData.orderParams = incomingOrderParams;
-    }
-
-    await pool.query(`
-      UPDATE tasks SET
-        contractor = CASE WHEN $8::boolean THEN COALESCE(NULLIF(contractor, ''), $1) ELSE $1 END,
-        contractor_id = CASE WHEN $8::boolean THEN COALESCE(contractor_id, $6) ELSE COALESCE($6, contractor_id) END,
-        own_company_id = COALESCE($2, own_company_id),
-        amount = CASE WHEN (amount IS NULL OR amount = 0) THEN $3 ELSE amount END,
-        status = CASE WHEN status IN ('pending', 'new', 'cancelled') THEN 'progress' ELSE status END,
-        assignment_status = CASE WHEN assignment_status = 'pending' OR assignment_status IS NULL THEN 'accepted' ELSE assignment_status END,
-        macro_status = CASE WHEN (macro_status IS NULL OR macro_status = 'new') THEN 'assigned' ELSE macro_status END,
-        stage_num = CASE WHEN (stage_num IS NULL OR stage_num = 0) THEN 1 ELSE stage_num END,
-        raw_data = $7::jsonb,
-        history = $5::jsonb,
-        updated_at = NOW()
-      WHERE id = $4
-    `, [cName, own_company_id || null, price_agreed || 0, taskId, JSON.stringify(tHist.slice(-500)), cId || null, JSON.stringify(updatedRawData), conflict_mode === 'split']);
 
     // Возвращаем полный объект субподряда
     const fullRes = await pool.query(`
@@ -1259,7 +1317,7 @@ router.post('/tasks/:taskId/subcontract-wizard', authenticateToken, async (req, 
     });
   } catch (err) {
     console.error('Error saving subcontract wizard:', err);
-    res.status(500).json({ error: 'Ошибка сохранения назначения: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -1702,7 +1760,7 @@ router.get('/customer-tariffs', authenticateToken, async (req, res) => {
       return res.json({ total: 0, rows: [] });
     }
     console.error('Error fetching customer tariffs:', err);
-    res.status(500).json({ error: 'Ошибка получения тарифов: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -1750,7 +1808,7 @@ router.post('/customer-tariffs/audit', authenticateToken, async (req, res) => {
     res.json(auditResult);
   } catch (err) {
     console.error('Error auditing tariff:', err);
-    res.status(500).json({ error: 'Ошибка аудита тарифа: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -1771,7 +1829,7 @@ router.post('/customer-tariffs/match-lines', authenticateToken, async (req, res)
     res.json(auditResult);
   } catch (err) {
     console.error('Error matching tariff lines:', err);
-    res.status(500).json({ error: 'Ошибка сопоставления строк: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -1812,7 +1870,7 @@ router.get('/customer-tariffs/audit-task/:id', authenticateToken, async (req, re
     });
   } catch (err) {
     console.error('Error auditing task tariff:', err);
-    res.status(500).json({ error: 'Ошибка аудита: ' + err.message });
+    sendError(res, err);
   }
 });
 
@@ -1843,50 +1901,53 @@ router.post('/customer-tariffs/generate-subcontract-price', authenticateToken, a
     const subFactor = Math.max(0.1, (100 - Number(marginPercent || 60)) / 100);
     const plName = name || `Прайс субподряда 2026 (${region}) — маржа ${marginPercent}%`;
 
-    // Создаем новый прайс-лист в contractor_price_lists
-    const insPl = await pool.query(`
-      INSERT INTO contractor_price_lists (name, customer_tag, region, contractor_id, is_default, is_active)
-      VALUES ($1, $2, $3, $4, $5, true)
-      RETURNING id
-    `, [plName, `ПАО Сбербанк (${region})`, region, contractorId ? parseInt(contractorId, 10) : null, !!isDefault]);
+    const newPlId = await withTx(async (c) => {
+      // Создаем новый прайс-лист в contractor_price_lists
+      const insPl = await c.query(`
+        INSERT INTO contractor_price_lists (name, customer_tag, region, contractor_id, is_default, is_active)
+        VALUES ($1, $2, $3, $4, $5, true)
+        RETURNING id
+      `, [plName, `ПАО Сбербанк (${region})`, region, contractorId ? parseInt(contractorId, 10) : null, !!isDefault]);
 
-    const newPlId = insPl.rows[0].id;
+      const plId = insPl.rows[0].id;
 
-    // Генерируем элементы прайса
-    let sortOrder = 1;
-    for (const t of tariffsRes.rows) {
-      const origPrice = Number(t.price);
-      let pTier1 = Math.round((origPrice * subFactor) / 50) * 50;
-      let pTier2 = Math.round((pTier1 * 0.9) / 50) * 50;
-      let isVar = t.work_category && t.work_category.includes('Логистика');
+      // Генерируем элементы прайса
+      let sortOrder = 1;
+      for (const t of tariffsRes.rows) {
+        const origPrice = Number(t.price);
+        let pTier1 = Math.round((origPrice * subFactor) / 50) * 50;
+        let pTier2 = Math.round((pTier1 * 0.9) / 50) * 50;
+        let isVar = t.work_category && t.work_category.includes('Логистика');
 
-      let workCode = t.work_code || ('WORK_' + sortOrder);
-      if (!t.work_code) {
-        if (t.work_category === 'СКС') workCode = 'PORT_5E_' + (t.tier_range || '1');
-        else if (t.work_category === 'Оптика') workCode = 'PORT_OPT_' + (t.tier_range || '1');
-        else if (t.work_category === 'Шкафы') workCode = 'CAB_INSTALL_' + sortOrder;
-        else if (t.work_category && t.work_category.includes('Логистика')) workCode = 'ROAD_KM_' + sortOrder;
+        let workCode = t.work_code || ('WORK_' + sortOrder);
+        if (!t.work_code) {
+          if (t.work_category === 'СКС') workCode = 'PORT_5E_' + (t.tier_range || '1');
+          else if (t.work_category === 'Оптика') workCode = 'PORT_OPT_' + (t.tier_range || '1');
+          else if (t.work_category === 'Шкафы') workCode = 'CAB_INSTALL_' + sortOrder;
+          else if (t.work_category && t.work_category.includes('Логистика')) workCode = 'ROAD_KM_' + sortOrder;
+        }
+
+        await c.query(`
+          INSERT INTO price_list_items (
+            price_list_id, work_code, work_name, unit, price_tier_1, price_tier_2,
+            tier_threshold, is_variable_cost, comment, sort_order
+          )
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        `, [
+          plId,
+          workCode,
+          t.work_name,
+          t.unit || 'шт',
+          pTier1,
+          pTier2,
+          t.tier_range === 'до 48' ? 48 : (t.tier_range === '49-96' ? 96 : 3),
+          isVar,
+          `Сформирован из тарифа Сбера 2026: ${origPrice.toLocaleString('ru-RU')} ₽ (маржа: ${marginPercent}%)`,
+          sortOrder++
+        ]);
       }
-
-      await pool.query(`
-        INSERT INTO price_list_items (
-          price_list_id, work_code, work_name, unit, price_tier_1, price_tier_2,
-          tier_threshold, is_variable_cost, comment, sort_order
-        )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-      `, [
-        newPlId,
-        workCode,
-        t.work_name,
-        t.unit || 'шт',
-        pTier1,
-        pTier2,
-        t.tier_range === 'до 48' ? 48 : (t.tier_range === '49-96' ? 96 : 3),
-        isVar,
-        `Сформирован из тарифа Сбера 2026: ${origPrice.toLocaleString('ru-RU')} ₽ (маржа: ${marginPercent}%)`,
-        sortOrder++
-      ]);
-    }
+      return plId;
+    });
 
     res.json({
       success: true,
@@ -1896,7 +1957,7 @@ router.post('/customer-tariffs/generate-subcontract-price', authenticateToken, a
     });
   } catch (err) {
     console.error('Error generating subcontract price from tariffs:', err);
-    res.status(500).json({ error: 'Ошибка генерации прайса: ' + err.message });
+    sendError(res, err);
   }
 });
 

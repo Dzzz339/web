@@ -3,6 +3,8 @@ import fs from 'fs';
 import path from 'path';
 import { pool } from '../config/db.js';
 import { authenticateToken } from '../middleware/auth.js';
+import { canAccessTask } from '../middleware/taskAccess.js';
+import { isStaffRole } from '../config/roles.js';
 import { UPLOADS_DIR } from '../middleware/upload.js';
 import { convertDocxToHtml } from '../services/docxPreview.js';
 import { convertXlsxToHtml } from '../services/xlsxPreview.js';
@@ -50,39 +52,9 @@ async function resolveUploadFile(rawPath) {
   }
 }
 
-async function canAccessTask(user, taskId) {
-  if (!user || !taskId) return false;
-  const role = String(user.role || '').toLowerCase();
-  if (['admin', 'director', 'manager', 'logistics', 'designer', 'accountant', 'to_engineer'].includes(role)) return true;
-  const { rows } = await pool.query('SELECT assignee, contractor, contractor_id FROM tasks WHERE id = $1', [taskId]);
-  if (!rows[0]) return false;
-  const task = rows[0];
-  const userName = String(user.fullName || '').toLowerCase().trim();
-  const userLogin = String(user.username || '').toLowerCase().trim();
-  const assignee = String(task.assignee || '').toLowerCase().trim();
-  const contractor = String(task.contractor || '').toLowerCase().trim();
-  if (assignee && (assignee === userName || assignee === userLogin)) return true;
-  if (contractor && userName && (contractor === userName || contractor.includes(userName) || userName.includes(contractor))) return true;
-  if (user.contractorId && task.contractor_id === user.contractorId) return true;
-  const fullName = typeof user.fullName === 'string' ? user.fullName.trim() : '';
-  const username = typeof user.username === 'string' ? user.username.trim() : '';
-  const namePattern = fullName ? `%${fullName}%` : null;
-  const loginPattern = username ? `%${username}%` : null;
-  const { rows: subRows } = await pool.query(
-    `SELECT 1 FROM task_subcontracts WHERE task_id = $1 AND (
-      ($2::text IS NOT NULL AND installer_fio ILIKE $2) OR
-      ($3::text IS NOT NULL AND installer_fio ILIKE $3) OR
-      (contractor_id IS NOT NULL AND $4::integer IS NOT NULL AND contractor_id = $4::integer)
-    ) LIMIT 1`,
-    [taskId, namePattern, loginPattern, user.contractorId || null]
-  );
-  return subRows.length > 0;
-}
-
 async function canAccessContract(user, contractId) {
   if (!user || !contractId) return false;
-  const role = String(user.role || '').toLowerCase();
-  if (['worker', 'contractor', 'installer'].includes(role)) return false;
+  if (!isStaffRole(user)) return false;
   const { rows } = await pool.query('SELECT 1 FROM contracts WHERE id = $1', [contractId]);
   return rows.length > 0;
 }

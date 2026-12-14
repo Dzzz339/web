@@ -17,6 +17,7 @@
     "openai": "^7.8.0",
     "pg": "^8.20.0",
     "puppeteer-core": "^25.11.0",
+    "sanitize-html": "^2.18.2",
     "socket.io": "^4.8.3",
     "xlsx": "^0.18.5"
   }

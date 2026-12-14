@@ -2,6 +2,7 @@ import express from 'express';
 import { pool } from '../config/db.js';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
 import { createDatabaseBackup, listBackups } from '../scripts/backup_db.js';
+import { sendError } from '../utils/sendError.js';
 
 const router = express.Router();
 
@@ -54,7 +55,7 @@ router.get('/health', async (req, res) => {
       }
     });
   } catch (err) {
-    res.status(500).json({ error: 'Ошибка диагностики здоровья системы: ' + err.message });
+    return sendError(res, err);
   }
 });
 
@@ -67,7 +68,7 @@ router.get('/backups', (req, res) => {
     const list = listBackups();
     res.json(list);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    return sendError(res, err);
   }
 });
 
@@ -84,8 +85,7 @@ router.post('/backup', async (req, res) => {
       backup: backupInfo
     });
   } catch (err) {
-    console.error('Admin backup error:', err);
-    res.status(500).json({ error: 'Ошибка создания резервной копии: ' + err.message });
+    return sendError(res, err);
   }
 });
 

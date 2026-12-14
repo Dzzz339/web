@@ -1,8 +1,10 @@
 import express from 'express';
 import path from 'path';
 import fs from 'fs';
-import { pool } from '../config/db.js';
-import { authenticateToken } from '../middleware/auth.js';
+import { pool, withTx } from '../config/db.js';
+import { sendError } from '../utils/sendError.js';
+import { authenticateToken, requireRole } from '../middleware/auth.js';
+import { STAFF } from '../config/roles.js';
 import { uploadAttachment, UPLOADS_DIR, fixUtf8Filename } from '../middleware/upload.js';
 import { importContractsFromExcel, computeDeadlineDate } from '../services/contractsImporter.js';
 import { resolveCityCoordinates } from '../services/cityCoordinates.js';
@@ -16,6 +18,11 @@ const CONTRACT_TRACKED_KEYS = [
 ];
 
 const router = express.Router();
+
+router.use('/contracts', authenticateToken, requireRole(...STAFF));
+router.use('/contracts', (req, res, next) =>
+  req.method === 'GET' ? next() : requireRole('admin', 'director', 'manager', 'accountant', 'to_engineer')(req, res, next)
+);
 
 /**
  * Получить список всех договоров с фильтрацией и агрегированной статистикой
@@ -79,14 +86,15 @@ router.get('/contracts', authenticateToken, async (req, res) => {
     }
 
     // 5. Фильтр по году
-    if (year && year !== 'all') {
-      const yr = parseInt(year, 10);
-      const twoDigit = String(yr).slice(-2);
+    const yr = (year && year !== 'all') ? parseInt(year, 10) : NaN;
+    const validYear = Number.isInteger(yr) && yr >= 1900 && yr <= 2100 ? yr : null;
+    if (validYear !== null) {
+      const twoDigit = String(validYear).slice(-2);
       whereConditions.push(`(
         EXTRACT(YEAR FROM c.contract_date) = $${paramIndex} OR
         (c.contract_date IS NULL AND c.internal_number ~ ('(?:^|\\D)' || '${twoDigit}' || '-\\d+'))
       )`);
-      params.push(yr);
+      params.push(validYear);
       paramIndex++;
     }
 
@@ -184,7 +192,7 @@ router.get('/contracts', authenticateToken, async (req, res) => {
         (SELECT jsonb_agg(DISTINCT our_entity_name) FROM contracts WHERE our_entity_name IS NOT NULL AND our_entity_name != '') AS entities,
         (SELECT jsonb_agg(DISTINCT EXTRACT(YEAR FROM contract_date)::int ORDER BY EXTRACT(YEAR FROM contract_date)::int DESC) FROM contracts WHERE contract_date IS NOT NULL) AS years,
         (SELECT jsonb_agg(DISTINCT customer_name) FROM (
-          SELECT customer_name FROM contracts WHERE customer_name IS NOT NULL AND customer_name != '' ${year && year !== 'all' ? `AND (EXTRACT(YEAR FROM contract_date) = ${parseInt(year, 10)} OR internal_number ~ '(?:^|\\D)${String(parseInt(year, 10)).slice(-2)}-\\d+')` : ''} LIMIT 300
+          SELECT customer_name FROM contracts WHERE customer_name IS NOT NULL AND customer_name != '' ${validYear !== null ? `AND (EXTRACT(YEAR FROM contract_date) = ${validYear} OR internal_number ~ '(?:^|\\D)${String(validYear).slice(-2)}-\\d+')` : ''} LIMIT 300
         ) sub_cust) AS customers,
         (SELECT jsonb_agg(jsonb_build_object('id', sub_u.id, 'name', sub_u.name, 'role', sub_u.role)) FROM (
           SELECT u.id, COALESCE(NULLIF(u.full_name, ''), u.username) AS name, u.role FROM users u WHERE u.role IN ('admin', 'director', 'manager', 'pm') ORDER BY COALESCE(NULLIF(u.full_name, ''), u.username)
@@ -209,7 +217,7 @@ router.get('/contracts', authenticateToken, async (req, res) => {
     });
   } catch (err) {
     console.error('Error fetching contracts:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -286,7 +294,7 @@ router.get('/contracts/:id', authenticateToken, async (req, res) => {
     res.json(contract);
   } catch (err) {
     console.error('Error fetching contract details:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -319,7 +327,7 @@ router.patch('/contracts/:id/manager', authenticateToken, async (req, res) => {
     res.json(rows[0]);
   } catch (err) {
     console.error('Error setting contract manager:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -347,7 +355,7 @@ router.patch('/contracts/:id/status', authenticateToken, async (req, res) => {
     res.json(rows[0]);
   } catch (err) {
     console.error('Error updating contract status:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -374,7 +382,7 @@ router.patch('/contracts/:id/contacts', authenticateToken, async (req, res) => {
     res.json(rows[0]);
   } catch (err) {
     console.error('Error updating contract contacts:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -401,7 +409,7 @@ router.patch('/contracts/:id/checklist', authenticateToken, async (req, res) => 
     res.json(rows[0]);
   } catch (err) {
     console.error('Error updating contract checklist:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -434,7 +442,7 @@ router.post('/contracts/:id/attachments', authenticateToken, uploadAttachment.ar
     res.status(201).json(inserted);
   } catch (err) {
     console.error('Error uploading contract attachments:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -461,7 +469,7 @@ router.get('/contracts/:id/attachments/:attachmentId/download', authenticateToke
     res.download(fullPath, cleanName);
   } catch (err) {
     console.error('Error downloading contract attachment:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -489,7 +497,7 @@ router.delete('/contracts/:id/attachments/:attachmentId', authenticateToken, asy
     res.json({ success: true });
   } catch (err) {
     console.error('Error deleting contract attachment:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -608,7 +616,7 @@ router.post('/contracts', authenticateToken, async (req, res) => {
     res.status(201).json(rows[0]);
   } catch (err) {
     console.error('Error creating contract:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -685,7 +693,7 @@ router.put('/contracts/:id', authenticateToken, async (req, res) => {
       UPDATE contracts SET
         internal_number = COALESCE($1, internal_number),
         contract_number = COALESCE($2, contract_number),
-        contract_date = $3,
+        contract_date = COALESCE($3, contract_date),
         contract_type_summary = COALESCE($4, contract_type_summary),
         customer_name = COALESCE($5, customer_name),
         customer_id = COALESCE($6, customer_id),
@@ -696,7 +704,7 @@ router.put('/contracts/:id', authenticateToken, async (req, res) => {
         terms_text = COALESCE($11, terms_text),
         zakupki_url = COALESCE($12, zakupki_url),
         deadline_raw = COALESCE($13, deadline_raw),
-        deadline_date = $14,
+        deadline_date = COALESCE($14, deadline_date),
         payment_terms = COALESCE($15, payment_terms),
         security_amount = COALESCE($16, security_amount),
         security_condition = COALESCE($17, security_condition),
@@ -761,7 +769,7 @@ router.put('/contracts/:id', authenticateToken, async (req, res) => {
     res.json(rows[0]);
   } catch (err) {
     console.error('Error updating contract:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -790,7 +798,7 @@ router.patch('/contracts/:id/priority', authenticateToken, async (req, res) => {
     res.json(rows[0]);
   } catch (err) {
     console.error('Error updating contract priority:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -815,7 +823,7 @@ router.patch('/contracts/:id/law-type', authenticateToken, async (req, res) => {
     res.json(rows[0]);
   } catch (err) {
     console.error('Error updating contract law type:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -841,7 +849,7 @@ router.patch('/contracts/:id/payments', authenticateToken, async (req, res) => {
     res.json(rows[0]);
   } catch (err) {
     console.error('Error updating contract payments:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -866,7 +874,7 @@ router.patch('/contracts/:id/penalties', authenticateToken, async (req, res) => 
     res.json(rows[0]);
   } catch (err) {
     console.error('Error updating contract penalties:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -890,7 +898,7 @@ router.delete('/contracts/:id', authenticateToken, async (req, res) => {
     res.json({ success: true, message: 'Договор удален' });
   } catch (err) {
     console.error('Error deleting contract:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -921,7 +929,7 @@ router.post('/contracts/import', authenticateToken, uploadAttachment.single('fil
     });
   } catch (err) {
     console.error('Error importing contracts:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -991,7 +999,7 @@ router.get('/contracts/:id/available-tasks', authenticateToken, async (req, res)
     res.json(rows);
   } catch (err) {
     console.error('Error fetching available tasks for contract:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -1022,6 +1030,12 @@ router.post('/contracts/:id/link-task', authenticateToken, async (req, res) => {
     }
 
     const parsedAgreementId = agreementId ? parseInt(agreementId, 10) : null;
+    if (parsedAgreementId) {
+      const { rows: agOk } = await pool.query('SELECT 1 FROM contract_agreements WHERE id = $1 AND contract_id = $2', [parsedAgreementId, contractId]);
+      if (!agOk.length) {
+        return res.status(400).json({ error: 'ДС не принадлежит договору' });
+      }
+    }
 
     await pool.query(`
       UPDATE tasks 
@@ -1035,7 +1049,7 @@ router.post('/contracts/:id/link-task', authenticateToken, async (req, res) => {
     res.json({ success: true, taskId, contractId, agreementId: parsedAgreementId });
   } catch (err) {
     console.error('Error linking task to contract:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -1067,7 +1081,7 @@ router.post('/contracts/:id/unlink-task', authenticateToken, async (req, res) =>
     res.json({ success: true, taskId });
   } catch (err) {
     console.error('Error unlinking task from contract:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -1088,47 +1102,50 @@ router.post('/contracts/:id/agreements', authenticateToken, async (req, res) => 
       return res.status(400).json({ error: 'Укажите регион или город для допсоглашения' });
     }
 
-    // Вычисляем следующий номер соглашения
-    const { rows: maxRows } = await pool.query(
-      'SELECT COALESCE(MAX(agreement_number), 0) + 1 AS next_num FROM contract_agreements WHERE contract_id = $1',
-      [contractId]
-    );
-    const nextNum = parseInt(maxRows[0].next_num, 10) || 1;
-    const agCode = (agreement_code && agreement_code.trim()) ? agreement_code.trim() : `ДС-${nextNum}`;
-
     const targetLoc = (city || region).trim();
     const coords = resolveCityCoordinates(targetLoc) || resolveCityCoordinates(region.trim());
     const geoLat = coords ? coords.lat : null;
     const geoLon = coords ? coords.lon : null;
 
-    const { rows: newRows } = await pool.query(`
-      INSERT INTO contract_agreements (
-        contract_id, agreement_number, agreement_code, external_number,
-        region, city, price_unit, amount, comment, status, geo_lat, geo_lon,
-        agreement_date, deadline, created_at, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW(), NOW())
-      RETURNING *, 0 AS linked_tasks_count
-    `, [
-      contractId,
-      nextNum,
-      agCode,
-      (external_number || '').trim(),
-      region.trim(),
-      targetLoc,
-      price_unit ? parseFloat(price_unit) : 0,
-      amount ? parseFloat(amount) : 0,
-      comment || '',
-      status || 'active',
-      geoLat,
-      geoLon,
-      agreement_date || null,
-      deadline || null
-    ]);
+    const insertedAgreement = await withTx(async (c) => {
+      await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`agr:${contractId}`]);
+      const { rows: maxRows } = await c.query(
+        'SELECT COALESCE(MAX(agreement_number), 0) + 1 AS next_num FROM contract_agreements WHERE contract_id = $1',
+        [contractId]
+      );
+      const nextNum = parseInt(maxRows[0].next_num, 10) || 1;
+      const agCode = (agreement_code && agreement_code.trim()) ? agreement_code.trim() : `ДС-${nextNum}`;
 
-    res.json(newRows[0]);
+      const { rows: newRows } = await c.query(`
+        INSERT INTO contract_agreements (
+          contract_id, agreement_number, agreement_code, external_number,
+          region, city, price_unit, amount, comment, status, geo_lat, geo_lon,
+          agreement_date, deadline, created_at, updated_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW(), NOW())
+        RETURNING *, 0 AS linked_tasks_count
+      `, [
+        contractId,
+        nextNum,
+        agCode,
+        (external_number || '').trim(),
+        region.trim(),
+        targetLoc,
+        price_unit ? parseFloat(price_unit) : 0,
+        amount ? parseFloat(amount) : 0,
+        comment || '',
+        status || 'active',
+        geoLat,
+        geoLon,
+        agreement_date || null,
+        deadline || null
+      ]);
+      return newRows[0];
+    });
+
+    res.json(insertedAgreement);
   } catch (err) {
     console.error('Error adding contract agreement:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -1195,7 +1212,7 @@ router.patch('/contracts/agreements/:id', authenticateToken, async (req, res) =>
     res.json(updatedRows[0]);
   } catch (err) {
     console.error('Error updating contract agreement:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -1219,7 +1236,7 @@ router.delete('/contracts/agreements/:id', authenticateToken, async (req, res) =
     res.json({ success: true, message: 'Дополнительное соглашение удалено' });
   } catch (err) {
     console.error('Error deleting contract agreement:', err);
-    res.status(500).json({ error: err.message });
+    sendError(res, err);
   }
 });
 

@@ -4,6 +4,9 @@ import path from 'path';
 import fs from 'fs';
 import { pool } from '../config/db.js';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
+import { STAFF, MGR, isStaffRole } from '../config/roles.js';
+import { sanitizeDocumentHtml } from '../utils/sanitizeDocHtml.js';
+import { canAccessTask } from '../middleware/taskAccess.js';
 import { UPLOADS_DIR, uploadAttachment, fixUtf8Filename } from '../middleware/upload.js';
 import { generateIdPdfAlbum, resolveTaskChecklist, getDefaultChecklist, isSfrCustomer } from '../services/idPdfGenerator.js';
 import { generateIdExcelAlbum } from '../services/idExcelGenerator.js';
@@ -40,9 +43,24 @@ const router = express.Router();
 const DOCS_DIR = path.join(UPLOADS_DIR, 'documents');
 if (!fs.existsSync(DOCS_DIR)) fs.mkdirSync(DOCS_DIR, { recursive: true });
 
-const WORKER_ROLES = ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'];
+function moveUploadedFileToDocsDir(file) {
+  if (!file || !file.path || !file.filename) return;
+  const dest = path.join(DOCS_DIR, path.basename(file.filename));
+  if (path.resolve(file.path) === path.resolve(dest)) return;
+  try {
+    fs.renameSync(file.path, dest);
+  } catch (err) {
+    if (err && err.code === 'EXDEV') {
+      fs.copyFileSync(file.path, dest);
+      fs.unlinkSync(file.path);
+    } else {
+      throw err;
+    }
+  }
+}
+
 const WORKER_WRITABLE_DOC_TYPES = ['completion_act', 'invoice', 'tmc_act', 'equipment_acceptance_act'];
-const isWorkerRole = (u) => WORKER_ROLES.includes(String(u?.role || '').toLowerCase());
+const isWorkerRole = (u) => !isStaffRole(u);
 
 // 1. Получить список документов по задаче
 router.get('/tasks/:taskId/documents', authenticateToken, async (req, res) => {
@@ -593,6 +611,7 @@ router.post('/tasks/:taskId/documents/upload', authenticateToken, uploadAttachme
 
     const inserted = [];
     for (const file of uploaded) {
+      moveUploadedFileToDocsDir(file);
       const cleanName = fixUtf8Filename(file.originalname);
       const ext = path.extname(cleanName).replace('.', '').toLowerCase();
       const fileType = ext || 'pdf';
@@ -736,20 +755,26 @@ router.delete('/documents/:id', authenticateToken, requireRole('admin', 'directo
 });
 
 // 3.1. Загрузка скан-копии подписанного документа (автоматический перевод в статус "signed")
-router.post('/documents/:id/upload-scan', authenticateToken, uploadAttachment.single('file'), async (req, res) => {
+router.post('/documents/:id/upload-scan', authenticateToken, requireRole(...MGR), uploadAttachment.single('file'), async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
     if (!req.file) {
       return res.status(400).json({ error: 'Файл скан-копии не передан' });
     }
-    const fileUrl = '/uploads/documents/' + req.file.filename;
-    const ext = path.extname(req.file.originalname).replace('.', '').toLowerCase();
-
     const curRes = await pool.query('SELECT * FROM task_documents WHERE id = $1', [id]);
     if (!curRes.rows.length) {
+      try { if (req.file.path && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path); } catch {}
       return res.status(404).json({ error: 'Документ не найден' });
     }
     const doc = curRes.rows[0];
+    const ALLOWED_SCAN_STATUSES = ['created', 'draft', 'generated', 'sent', 'agreed'];
+    if (doc.status && !ALLOWED_SCAN_STATUSES.includes(String(doc.status).toLowerCase())) {
+      try { if (req.file.path && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path); } catch {}
+      return res.status(409).json({ error: `Загрузка скана недоступна для документа в статусе «${doc.status}»` });
+    }
+    moveUploadedFileToDocsDir(req.file);
+    const fileUrl = '/uploads/documents/' + req.file.filename;
+    const ext = path.extname(req.file.originalname).replace('.', '').toLowerCase();
     const meta = typeof doc.meta === 'string' ? JSON.parse(doc.meta || '{}') : (doc.meta || {});
     meta.status = 'signed';
     meta.scan_uploaded_at = new Date().toISOString();
@@ -1319,8 +1344,6 @@ router.post('/tasks/:taskId/id-moderation/status', authenticateToken, requireRol
       }
     }
 
-    const rawData = task.raw_data || {};
-    if (!rawData.id_moderation) rawData.id_moderation = {};
     const modEntry = {
       status,
       rejection_reason: status === 'rejected' ? normalizedReason : null,
@@ -1328,12 +1351,26 @@ router.post('/tasks/:taskId/id-moderation/status', authenticateToken, requireRol
       moderated_at: new Date().toISOString(),
       moderated_by: req.user?.id || null
     };
-    rawData.id_moderation[canonicalKey] = modEntry;
+    const modPatch = { [canonicalKey]: modEntry };
     if (canonicalKey === 'aosr') {
-      rawData.id_moderation.act = modEntry;
+      modPatch.act = modEntry;
     }
 
-    await pool.query('UPDATE tasks SET raw_data = $1 WHERE id = $2', [JSON.stringify(rawData), rootId]);
+    const updRes = await pool.query(`
+      UPDATE tasks
+      SET raw_data = jsonb_set(
+            COALESCE(raw_data, '{}'::jsonb),
+            '{id_moderation}',
+            (CASE WHEN jsonb_typeof(raw_data->'id_moderation') = 'object' THEN raw_data->'id_moderation' ELSE '{}'::jsonb END) || $1::jsonb,
+            true
+          ),
+          updated_at = NOW()
+      WHERE id = $2 AND id_moderation_status IS DISTINCT FROM 'approved'
+      RETURNING id
+    `, [JSON.stringify(modPatch), rootId]);
+    if (!updRes.rows.length) {
+      return res.status(409).json({ error: 'Комплект ИД уже согласован; изменение статуса заблокировано' });
+    }
     res.json({ success: true, docKey, canonicalKey, status, rejectionReason: modEntry.rejection_reason, comment });
   } catch (err) {
     console.error('Error updating document moderation status:', err);
@@ -1385,10 +1422,19 @@ router.post('/tasks/:taskId/id-moderation/finalize', authenticateToken, requireR
         }
       }
 
-      await pool.query(
-        "UPDATE tasks SET status_smr = 'done', stage_num = 4, id_moderation_status = 'approved', id_moderation_notes = $1 WHERE id = $2",
+      const finRes = await pool.query(
+        `UPDATE tasks
+         SET stage_num = GREATEST(COALESCE(stage_num, 0), 4),
+             id_moderation_status = 'approved',
+             id_moderation_notes = $1,
+             updated_at = NOW()
+         WHERE id = $2 AND id_moderation_status IS DISTINCT FROM 'approved'
+         RETURNING id`,
         [notes || 'Комплект ИД успешно проверен и отправлен на Портал поставщиков', rootId]
       );
+      if (!finRes.rows.length) {
+        return res.status(409).json({ error: 'Комплект ИД уже финализирован и одобрен' });
+      }
       return res.json({ success: true, message: 'Комплект ИД одобрен и отправлен на Портал поставщиков', status: 'approved' });
     }
 
@@ -1648,6 +1694,34 @@ router.post('/documents/render', authenticateToken, async (req, res) => {
     const poa_id = req.body.poa_id || req.body.poaId;
     const custom_data = req.body.custom_data || req.body.customData || {};
     const force_fresh = Boolean(req.body.force_fresh || req.body.forceFresh);
+    const staffUser = isStaffRole(req.user);
+
+    if (!staffUser) {
+      if (contract_id || subcontract_contract_id || poa_id) {
+        return res.status(403).json({ error: 'Нет доступа к договорам и доверенностям' });
+      }
+      if (!task_id || !(await canAccessTask(req.user, task_id))) {
+        return res.status(403).json({ error: 'Нет доступа к заявке' });
+      }
+      if (subcontract_id) {
+        const { rows: sRows } = await pool.query(
+          `SELECT s.contractor_id, s.specialist_id, sp.user_id AS specialist_user_id
+           FROM task_subcontracts s
+           LEFT JOIN specialists sp ON sp.id = s.specialist_id
+           WHERE s.id = $1 AND s.task_id = $2 LIMIT 1`,
+          [subcontract_id, task_id]
+        );
+        const sRow = sRows[0];
+        const ownsSub = sRow && (
+          (req.user.contractorId && sRow.contractor_id && Number(sRow.contractor_id) === Number(req.user.contractorId)) ||
+          (req.user.specialistId && sRow.specialist_id && Number(sRow.specialist_id) === Number(req.user.specialistId)) ||
+          (sRow.specialist_user_id && Number(sRow.specialist_user_id) === Number(req.user.id))
+        );
+        if (!ownsSub) {
+          return res.status(403).json({ error: 'Нет доступа к выбранному субподряду' });
+        }
+      }
+    }
 
     // 1. Ищем шаблон
     let template = null;
@@ -1763,7 +1837,7 @@ router.post('/documents/render', authenticateToken, async (req, res) => {
         doc_format: template.doc_format
       },
       rendered_html: finalHtml,
-      context,
+      context: staffUser ? context : {},
       doc_number: docNumber,
       title,
       existing_doc_id: existingDoc?.id || null,
@@ -1792,7 +1866,8 @@ router.post('/documents/save', authenticateToken, async (req, res) => {
     const doc_number = req.body.doc_number || req.body.docNumber;
     const doc_date = req.body.doc_date || req.body.docDate;
     const title = req.body.title;
-    const content_html = req.body.content_html || req.body.contentHtml;
+    const rawContentHtml = req.body.content_html || req.body.contentHtml;
+    const content_html = rawContentHtml ? sanitizeDocumentHtml(rawContentHtml) : rawContentHtml;
     const content_json = req.body.content_json || req.body.contentJson;
     const status = req.body.status || 'generated';
     const meta = req.body.meta || {};
@@ -1801,6 +1876,15 @@ router.post('/documents/save', authenticateToken, async (req, res) => {
 
     const userRole = req.user?.role || 'user';
     const workerSaving = isWorkerRole(req.user);
+
+    if (workerSaving) {
+      if (contract_id || subcontract_contract_id || poa_id) {
+        return res.status(403).json({ error: 'Монтажник не может сохранять документы контрактов и доверенностей' });
+      }
+      if (!task_id || !(await canAccessTask(req.user, task_id))) {
+        return res.status(403).json({ error: 'Нет доступа к заявке' });
+      }
+    }
 
     if (workerSaving && !WORKER_WRITABLE_DOC_TYPES.includes(doc_type)) {
       return res.status(403).json({ error: 'Монтажник не может создавать или редактировать данный тип документа' });
@@ -1832,6 +1916,12 @@ router.post('/documents/save', authenticateToken, async (req, res) => {
     if (effectiveDocId) {
       exRes = await pool.query('SELECT status, content_html, file_url, doc_type, task_id FROM task_documents WHERE id = $1', [effectiveDocId]);
       if (exRes.rows.length) {
+        if (exRes.rows[0].task_id && String(exRes.rows[0].task_id) !== String(task_id ?? '')) {
+          return res.status(403).json({ error: 'Документ принадлежит другой заявке' });
+        }
+        if (workerSaving && !exRes.rows[0].task_id) {
+          return res.status(403).json({ error: 'Нет доступа к документу' });
+        }
         if (workerSaving && !WORKER_WRITABLE_DOC_TYPES.includes(exRes.rows[0].doc_type)) {
           return res.status(403).json({ error: 'Монтажник не может редактировать данный документ' });
         }
@@ -1984,7 +2074,7 @@ router.post('/documents/save', authenticateToken, async (req, res) => {
 });
 
 // 9.9. Получить все документы контракта (прямые и по связанным заявкам)
-router.get('/contracts/:contractId/documents', authenticateToken, async (req, res) => {
+router.get('/contracts/:contractId/documents', authenticateToken, requireRole(...STAFF), async (req, res) => {
   try {
     const { contractId } = req.params;
     const query = `
@@ -2018,7 +2108,13 @@ router.get('/documents/:id', authenticateToken, async (req, res) => {
       WHERE d.id = $1
     `, [id]);
     if (!result.rows.length) return res.status(404).json({ error: 'Документ не найден' });
-    res.json(result.rows[0]);
+    const doc = result.rows[0];
+    if (!isStaffRole(req.user)) {
+      if (!doc.task_id || !(await canAccessTask(req.user, doc.task_id))) {
+        return res.status(403).json({ error: 'Нет доступа к документу' });
+      }
+    }
+    res.json(doc);
   } catch (err) {
     console.error('Error fetching document:', err);
     res.status(500).json({ error: 'Ошибка загрузки документа' });
@@ -2053,6 +2149,11 @@ router.get('/documents/:id/export-docx', authenticateToken, async (req, res) => 
     const { rows } = await pool.query('SELECT * FROM task_documents WHERE id = $1', [id]);
     if (!rows.length) return res.status(404).json({ error: 'Документ не найден' });
     const doc = rows[0];
+    if (!isStaffRole(req.user)) {
+      if (!doc.task_id || !(await canAccessTask(req.user, doc.task_id))) {
+        return res.status(403).json({ error: 'Нет доступа к документу' });
+      }
+    }
     let docxBuf;
     if (doc.content_html) {
       docxBuf = await htmlToDocxBuffer(doc.content_html, doc.title || 'Документ');

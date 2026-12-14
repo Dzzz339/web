@@ -1,12 +1,12 @@
+import '../config/loadEnv.js';
 import pg from 'pg';
 import { fixUtf8Filename } from '../middleware/upload.js';
 
-const connectionStrings = [
-  process.env.DATABASE_URL,
-  'postgres://postgres:postgres@localhost:5432/stockeasy_db',
-  'postgres://postgres:postgres@localhost:5432/stockeasy_demo',
-  'postgres://postgres:M9L4E22DPU4sUrU3tAnN@localhost:5433/stockeasy_db'
-].filter(Boolean);
+const connectionStrings = [process.env.DATABASE_URL].filter(Boolean);
+if (!connectionStrings.length) {
+  console.error('[FixMojibake] DATABASE_URL не задан в окружении/.env');
+  process.exit(1);
+}
 
 // Unique connection strings
 const uniqueUrls = [...new Set(connectionStrings)];

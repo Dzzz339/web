@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 import fs from 'fs';
 import path from 'path';
 import { pool } from '../config/db.js';
-import { JWT_SECRET, authenticateToken } from '../middleware/auth.js';
+import { JWT_SECRET, authenticateToken, invalidateUserCache } from '../middleware/auth.js';
 import { uploadAttachment, UPLOADS_DIR } from '../middleware/upload.js';
 
 // Rate limiting для /login: не более 10 неудачных попыток за 15 минут с одного IP
@@ -22,13 +22,11 @@ setInterval(() => {
 }, LOCKOUT_WINDOW_MS).unref();
 
 function getClientIp(req) {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (forwarded) return forwarded.split(',')[0].trim();
-  return req.socket?.remoteAddress || req.ip || 'unknown';
+  return req.ip || req.socket?.remoteAddress || 'unknown';
 }
 
 // Предотвращение timing-attack при переборе логинов
-const DUMMY_HASH = '$2a$10$wN9a8N4oB2M0W1j7yM7w1.eGkKkG4B0M0W1j7yM7w1eGkKkG4B0M0';
+const DUMMY_HASH = bcrypt.hashSync('timing-dummy-password-stockeasy', 10);
 
 /**
  * Проверка физического присутствия файла аватарки на сервере.
@@ -142,9 +140,9 @@ router.post('/login', async (req, res) => {
       pool.query('UPDATE users SET avatar_url = NULL WHERE id = $1', [user.id]).catch(() => {});
     }
 
-    // Устанавливаем безопасную авторизационную cookie для бесшовного открытия PDF и iframe
+    // Устанавливаем безопасную авторизационную cookie для бесшовного открытия PDF, <img> и <iframe>
     res.cookie('auth_token', token, {
-      httpOnly: false,
+      httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
       path: '/',
@@ -177,7 +175,12 @@ router.post('/login', async (req, res) => {
 
 // ─── ВЫХОД ИЗ СИСТЕМЫ (LOGOUT) ──────────────────────────────────────────────
 router.post(['/logout', '/auth/logout'], (req, res) => {
-  res.clearCookie('auth_token', { path: '/' });
+  res.clearCookie('auth_token', {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/'
+  });
   res.json({ success: true, message: 'Сессия завершена' });
 });
 
@@ -217,6 +220,13 @@ router.post(['/refresh', '/auth/refresh'], authenticateToken, async (req, res) =
       JWT_SECRET,
       { expiresIn: '7d', algorithm: 'HS256' }
     );
+    res.cookie('auth_token', newToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 7 * 24 * 3600 * 1000
+    });
     res.json({ success: true, token: newToken });
   } catch (e) {
     res.status(500).json({ error: e.message });
@@ -271,7 +281,7 @@ router.get('/profile', authenticateToken, async (req, res) => {
 
 router.put('/profile', authenticateToken, async (req, res) => {
   try {
-    const { fullName, email, currentPassword, newPassword } = req.body;
+    const { email, currentPassword, newPassword } = req.body;
     
     // Получаем текущего пользователя для проверки пароля
     const { rows } = await pool.query('SELECT * FROM users WHERE id = $1', [req.user.id]);
@@ -294,8 +304,9 @@ router.put('/profile', authenticateToken, async (req, res) => {
       newPasswordHash = await bcrypt.hash(newPassword.trim(), salt);
     }
 
-    let query = 'UPDATE users SET full_name = $1, email = $2';
-    let params = [fullName ? fullName.trim() : null, email ? email.trim() : null];
+    const cleanEmail = email && String(email).trim() ? String(email).trim() : null;
+    let query = 'UPDATE users SET email = COALESCE($1, email)';
+    let params = [cleanEmail];
 
     if (newPasswordHash) {
       query += ', password_hash = $' + (params.length + 1);
@@ -307,6 +318,7 @@ router.put('/profile', authenticateToken, async (req, res) => {
 
     const { rows: updatedRows } = await pool.query(query, params);
     const updated = updatedRows[0];
+    invalidateUserCache(req.user.id);
 
     res.json({
       success: true,

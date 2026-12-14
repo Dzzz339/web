@@ -63,21 +63,26 @@ function init() {
       renderApp();
     }
 
-    var isWorkerRole = S.user && (S.user.role === 'worker' || S.user.role === 'installer' || S.user.role === 'contractor' || S.user.role === 'contractor_admin');
+    var role = String((S.user && S.user.role) || '').toLowerCase();
+    var canFin = ['admin', 'director', 'manager', 'accountant'].includes(role);
+    var canMgr = ['admin', 'director', 'manager', 'to_engineer'].includes(role);
+    var isStaff = ['admin', 'director', 'manager', 'logistics', 'designer', 'accountant', 'to_engineer'].includes(role);
+    var canUsers = ['admin', 'director'].includes(role);
+    var canSubDms = ['admin', 'director', 'manager', 'logistics', 'to_engineer', 'accountant'].includes(role);
     var requests = [
-      api('/stats').catch(function(){ return {}; }),
+      canFin ? api('/stats').catch(function(){ return {}; }) : Promise.resolve({}),
       api('/tasks').catch(function(){ return []; }),
-      api('/chains').catch(function(){ return []; }),
-      api('/import-info').catch(function(){ return null; }),
-      api('/marches').catch(function(){ return []; }),
-      !isWorkerRole ? api('/contracts').catch(function(){ return []; }) : Promise.resolve([]),
-      !isWorkerRole ? api('/contractors').catch(function(){ return []; }) : Promise.resolve([]),
-      !isWorkerRole ? api('/specialists').catch(function(){ return []; }) : Promise.resolve([]),
-      (S.user && (S.user.role === 'admin' || S.user.role === 'director')) ? api('/users').catch(function(){ return []; }) : Promise.resolve([]),
-      api('/own-companies').catch(function(){ return []; }),
-      api('/subcontract-contracts').catch(function(){ return []; }),
-      api('/subcontract-pricelists').catch(function(){ return []; }),
-      api('/customer-tariffs/regions').catch(function(){ return []; })
+      canFin ? api('/chains').catch(function(){ return []; }) : Promise.resolve([]),
+      canMgr ? api('/import-info').catch(function(){ return null; }) : Promise.resolve(null),
+      isStaff ? api('/marches').catch(function(){ return []; }) : Promise.resolve([]),
+      isStaff ? api('/contracts').catch(function(){ return []; }) : Promise.resolve([]),
+      isStaff ? api('/contractors').catch(function(){ return []; }) : Promise.resolve([]),
+      isStaff ? api('/specialists').catch(function(){ return []; }) : Promise.resolve([]),
+      canUsers ? api('/users').catch(function(){ return []; }) : Promise.resolve([]),
+      canSubDms ? api('/own-companies').catch(function(){ return []; }) : Promise.resolve([]),
+      canSubDms ? api('/subcontract-contracts').catch(function(){ return []; }) : Promise.resolve([]),
+      canSubDms ? api('/subcontract-pricelists').catch(function(){ return []; }) : Promise.resolve([]),
+      canSubDms ? api('/customer-tariffs/regions').catch(function(){ return []; }) : Promise.resolve([])
     ];
 
     Promise.all(requests).then(function(res) {

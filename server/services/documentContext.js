@@ -1,4 +1,29 @@
 
+const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;'
+}[c]));
+
+const HTML_KEYS = new Set([
+  'таблица_работ_html',
+  'таблица_работ',
+  'таблица_специалистов',
+  'таблица_материалов',
+  'таблица_кж',
+  'таблица_спецификации_ид',
+  'таблица_протокола_измерений',
+  'штамп_гост',
+  'блок_подписей',
+  'таблица_приемки_оборудования',
+  'таблица_технической_готовности',
+  'таблица_входного_контроля',
+  'таблица_линий_пси',
+  'таблица_ip_адресации'
+]);
+
 export function formatDaysWordsRu(num, grammaticalCase = 'nom') {
   const n = parseInt(num, 10) || 0;
   const nomUnits = ['', 'один', 'два', 'три', 'четыре', 'пять', 'шесть', 'семь', 'восемь', 'девять'];
@@ -190,10 +215,14 @@ export async function collectDocumentContext({ pool, taskId, contractId, subcont
           ourCompany = orgMatch.rows[0];
         }
       }
-      if (poa.person_name) {
+      if (poa.specialist_id || poa.person_name) {
         const specMatch = await pool.query(
-          `SELECT * FROM specialists WHERE full_name ILIKE $1 OR id = $2 LIMIT 1`,
-          [`%${poa.person_name.trim()}%`, poa.specialist_id || -1]
+          `SELECT * FROM specialists
+           WHERE ($2::int IS NOT NULL AND id = $2)
+              OR ($1 <> '' AND LOWER(TRIM(full_name)) = LOWER(TRIM($1)))
+           ORDER BY ($2::int IS NOT NULL AND id = $2) DESC, id ASC
+           LIMIT 1`,
+          [String(poa.person_name || '').trim(), poa.specialist_id || null]
         );
         if (specMatch.rows.length > 0) {
           poaSpecialist = specMatch.rows[0];
@@ -949,14 +978,16 @@ export function renderTemplateHtml(templateHtml, context) {
   if (context.плоские_переменные) {
     for (const [key, val] of Object.entries(context.плоские_переменные)) {
       const reg = new RegExp(`\\{\\{${key}\\}\\}`, 'gi');
-      res = res.replace(reg, val !== undefined && val !== null ? String(val) : '');
+      const raw = val !== undefined && val !== null ? String(val) : '';
+      const safeVal = HTML_KEYS.has(key) ? raw : escHtml(raw);
+      res = res.replace(reg, () => safeVal);
     }
   }
 
   // 3. Подстановка точечных переменных: {{our_company.name}}, {{contractor.inn}} и т.д.
   res = res.replace(/\{\{([a-zA-Z0-9_]+)\.([a-zA-Z0-9_]+)\}\}/g, (match, p1, p2) => {
     if (context[p1] && context[p1][p2] !== undefined && context[p1][p2] !== null) {
-      return String(context[p1][p2]);
+      return escHtml(String(context[p1][p2]));
     }
     return match;
   });
@@ -964,7 +995,8 @@ export function renderTemplateHtml(templateHtml, context) {
   // 4. Одиночные переменные: {{doc_number}}, {{doc_date}}
   res = res.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g, (match, p1) => {
     if (context[p1] !== undefined && context[p1] !== null && typeof context[p1] !== 'object') {
-      return String(context[p1]);
+      const raw = String(context[p1]);
+      return HTML_KEYS.has(p1) ? raw : escHtml(raw);
     }
     return match;
   });
@@ -976,7 +1008,8 @@ function replaceItemTokens(templateStr, itemObj) {
   let s = templateStr;
   for (const [k, v] of Object.entries(itemObj)) {
     const reg = new RegExp(`\\{\\{${k}\\}\\}`, 'gi');
-    s = s.replace(reg, v !== undefined && v !== null ? String(v) : '');
+    const safe = escHtml(v !== undefined && v !== null ? String(v) : '');
+    s = s.replace(reg, () => safe);
   }
   return s;
 }
@@ -987,12 +1020,12 @@ function renderWorksTableHtml(works = [], finance = {}) {
   works.forEach(w => {
     rowsHtml += `
       <tr>
-        <td style="border:1px solid #000;padding:5px 6px;text-align:center">${w.num}</td>
-        <td style="border:1px solid #000;padding:5px 8px;text-align:left">${w.title}</td>
-        <td style="border:1px solid #000;padding:5px 6px;text-align:center;white-space:nowrap">${w.unit}</td>
-        <td style="border:1px solid #000;padding:5px 6px;text-align:right">${w.qty ?? ''}</td>
-        <td style="border:1px solid #000;padding:5px 6px;text-align:right;white-space:nowrap">${w.price_formatted}</td>
-        <td style="border:1px solid #000;padding:5px 6px;text-align:right;font-weight:600;white-space:nowrap">${w.total_formatted}</td>
+        <td style="border:1px solid #000;padding:5px 6px;text-align:center">${escHtml(w.num)}</td>
+        <td style="border:1px solid #000;padding:5px 8px;text-align:left">${escHtml(w.title)}</td>
+        <td style="border:1px solid #000;padding:5px 6px;text-align:center;white-space:nowrap">${escHtml(w.unit)}</td>
+        <td style="border:1px solid #000;padding:5px 6px;text-align:right">${escHtml(w.qty ?? '')}</td>
+        <td style="border:1px solid #000;padding:5px 6px;text-align:right;white-space:nowrap">${escHtml(w.price_formatted)}</td>
+        <td style="border:1px solid #000;padding:5px 6px;text-align:right;font-weight:600;white-space:nowrap">${escHtml(w.total_formatted)}</td>
       </tr>
     `;
   });
@@ -1013,7 +1046,7 @@ function renderWorksTableHtml(works = [], finance = {}) {
         ${rowsHtml}
         <tr style="font-weight:700;background:#fafafa">
           <td colspan="5" style="border:1px solid #000;padding:6px 8px;text-align:right">ИТОГО:</td>
-          <td style="border:1px solid #000;padding:6px;text-align:right;font-size:13px;white-space:nowrap">${finance.total_amount_formatted || ''}</td>
+          <td style="border:1px solid #000;padding:6px;text-align:right;font-size:13px;white-space:nowrap">${escHtml(finance.total_amount_formatted || '')}</td>
         </tr>
       </tbody>
     </table>
@@ -1025,12 +1058,12 @@ function renderSpecialistsTableHtml(specialists = []) {
   specialists.forEach(s => {
     rowsHtml += `
       <tr>
-        <td style="border:1px solid #000;padding:5px 6px;text-align:center">${s.num}</td>
-        <td style="border:1px solid #000;padding:5px 8px;font-weight:600">${s.full_name}</td>
-        <td style="border:1px solid #000;padding:5px 8px;text-align:center">${s.passport}</td>
-        <td style="border:1px solid #000;padding:5px 8px;text-align:center">${s.phone}</td>
-        <td style="border:1px solid #000;padding:5px 8px;text-align:center">${s.auto}</td>
-        <td style="border:1px solid #000;padding:5px 8px">${s.role}</td>
+        <td style="border:1px solid #000;padding:5px 6px;text-align:center">${escHtml(s.num)}</td>
+        <td style="border:1px solid #000;padding:5px 8px;font-weight:600">${escHtml(s.full_name)}</td>
+        <td style="border:1px solid #000;padding:5px 8px;text-align:center">${escHtml(s.passport)}</td>
+        <td style="border:1px solid #000;padding:5px 8px;text-align:center">${escHtml(s.phone)}</td>
+        <td style="border:1px solid #000;padding:5px 8px;text-align:center">${escHtml(s.auto)}</td>
+        <td style="border:1px solid #000;padding:5px 8px">${escHtml(s.role)}</td>
       </tr>
     `;
   });
@@ -1061,13 +1094,13 @@ function renderMaterialsTableHtml(materials = []) {
     if (m.total !== null && m.total !== undefined) totalSum = (totalSum ?? 0) + Number(m.total);
     rowsHtml += `
       <tr>
-        <td style="border:1px solid #000;padding:5px 6px;text-align:center">${m.num}</td>
-        <td style="border:1px solid #000;padding:5px 8px">${m.name}</td>
-        <td style="border:1px solid #000;padding:5px 6px;text-align:center">${m.code}</td>
-        <td style="border:1px solid #000;padding:5px 6px;text-align:center;white-space:nowrap">${m.unit}</td>
-        <td style="border:1px solid #000;padding:5px 6px;text-align:right">${m.qty ?? ''}</td>
-        <td style="border:1px solid #000;padding:5px 6px;text-align:right;white-space:nowrap">${m.price_formatted}</td>
-        <td style="border:1px solid #000;padding:5px 6px;text-align:right;font-weight:600;white-space:nowrap">${m.total_formatted}</td>
+        <td style="border:1px solid #000;padding:5px 6px;text-align:center">${escHtml(m.num)}</td>
+        <td style="border:1px solid #000;padding:5px 8px">${escHtml(m.name)}</td>
+        <td style="border:1px solid #000;padding:5px 6px;text-align:center">${escHtml(m.code)}</td>
+        <td style="border:1px solid #000;padding:5px 6px;text-align:center;white-space:nowrap">${escHtml(m.unit)}</td>
+        <td style="border:1px solid #000;padding:5px 6px;text-align:right">${escHtml(m.qty ?? '')}</td>
+        <td style="border:1px solid #000;padding:5px 6px;text-align:right;white-space:nowrap">${escHtml(m.price_formatted)}</td>
+        <td style="border:1px solid #000;padding:5px 6px;text-align:right;font-weight:600;white-space:nowrap">${escHtml(m.total_formatted)}</td>
       </tr>
     `;
   });
@@ -1089,7 +1122,7 @@ function renderMaterialsTableHtml(materials = []) {
         ${rowsHtml}
         <tr style="font-weight:700;background:#fafafa">
           <td colspan="6" style="border:1px solid #000;padding:6px 8px;text-align:right">ИТОГО ТМЦ:</td>
-          <td style="border:1px solid #000;padding:6px;text-align:right;font-size:13px;white-space:nowrap">${formatMoney(totalSum)}</td>
+          <td style="border:1px solid #000;padding:6px;text-align:right;font-size:13px;white-space:nowrap">${escHtml(formatMoney(totalSum))}</td>
         </tr>
       </tbody>
     </table>
@@ -1101,22 +1134,22 @@ function renderSignaturesBlockHtml(our, contractor) {
     <div style="margin-top:30px;display:flex;justify-content:space-between;font-size:12px;page-break-inside:avoid">
       <div style="width:47%;border-top:1px solid #000;padding-top:8px">
         <p style="font-weight:700;margin:0 0 4px 0">ОТ ЗАКАЗЧИКА / ГЕНПОДРЯДЧИКА:</p>
-        <p style="margin:0 0 2px 0"><b>${our.name_full || our.name}</b></p>
-        <p style="margin:0 0 2px 0">ИНН: ${our.inn} / КПП: ${our.kpp}</p>
-        <p style="margin:0 0 12px 0">Адрес: ${our.address_legal}</p>
+        <p style="margin:0 0 2px 0"><b>${escHtml(our.name_full || our.name)}</b></p>
+        <p style="margin:0 0 2px 0">ИНН: ${escHtml(our.inn)} / КПП: ${escHtml(our.kpp)}</p>
+        <p style="margin:0 0 12px 0">Адрес: ${escHtml(our.address_legal)}</p>
         <div style="margin-top:20px">
-          ${our.director_title || ''}: _________________ / ${our.director || ''} /
+          ${escHtml(our.director_title || '')}: _________________ / ${escHtml(our.director || '')} /
         </div>
         <div style="margin-top:6px;font-size:11px;color:#666">М.П.</div>
       </div>
 
       <div style="width:47%;border-top:1px solid #000;padding-top:8px">
         <p style="font-weight:700;margin:0 0 4px 0">ОТ ПОДРЯДЧИКА / ИСПОЛНИТЕЛЯ:</p>
-        <p style="margin:0 0 2px 0"><b>${contractor.name_full || contractor.name}</b></p>
-        <p style="margin:0 0 2px 0">ИНН: ${contractor.inn}</p>
-        <p style="margin:0 0 12px 0">Адрес: ${contractor.address_legal}</p>
+        <p style="margin:0 0 2px 0"><b>${escHtml(contractor.name_full || contractor.name)}</b></p>
+        <p style="margin:0 0 2px 0">ИНН: ${escHtml(contractor.inn)}</p>
+        <p style="margin:0 0 12px 0">Адрес: ${escHtml(contractor.address_legal)}</p>
         <div style="margin-top:20px">
-          Подпись: _________________ / ${contractor.director || ''} /
+          Подпись: _________________ / ${escHtml(contractor.director || '')} /
         </div>
         <div style="margin-top:6px;font-size:11px;color:#666">М.П.</div>
       </div>
@@ -1131,14 +1164,14 @@ function renderKjTableHtml(ports = []) {
     rowsHtml += `
       <tr>
         <td style="border:1px solid #000;padding:4px;text-align:center">${idx + 1}</td>
-        <td style="border:1px solid #000;padding:4px">${p.room ?? ''}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:center">${p.marking ?? ''}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:center">${p.port_number ?? ''}</td>
-        <td style="border:1px solid #000;padding:4px">${p.cabinet ?? ''}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:center">${p.patch_panel ?? ''}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:center">${p.cable_mark ?? ''}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:right">${cableLength ?? ''}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:center">${p.testing_status ?? ''}</td>
+        <td style="border:1px solid #000;padding:4px">${escHtml(p.room ?? '')}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:center">${escHtml(p.marking ?? '')}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:center">${escHtml(p.port_number ?? '')}</td>
+        <td style="border:1px solid #000;padding:4px">${escHtml(p.cabinet ?? '')}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:center">${escHtml(p.patch_panel ?? '')}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:center">${escHtml(p.cable_mark ?? '')}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:right">${escHtml(cableLength ?? '')}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:center">${escHtml(p.testing_status ?? '')}</td>
       </tr>
     `;
   });
@@ -1173,14 +1206,14 @@ function renderIdSpecTableHtml(materials = []) {
     const qty = numberOrNull(m.fact_qty ?? m.quantity ?? m.qty);
     rowsHtml += `
       <tr>
-        <td style="border:1px solid #000;padding:4px;text-align:center">${m.pos_num ?? ''}</td>
-        <td style="border:1px solid #000;padding:4px">${m.item_name || m.name || ''}</td>
-        <td style="border:1px solid #000;padding:4px">${m.model || ''}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:center">${m.article || m.code || ''}</td>
-        <td style="border:1px solid #000;padding:4px">${m.supplier || ''}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:center">${m.unit || ''}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:right">${qty ?? ''}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:center">${m.note || ''}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:center">${escHtml(m.pos_num ?? '')}</td>
+        <td style="border:1px solid #000;padding:4px">${escHtml(m.item_name || m.name || '')}</td>
+        <td style="border:1px solid #000;padding:4px">${escHtml(m.model || '')}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:center">${escHtml(m.article || m.code || '')}</td>
+        <td style="border:1px solid #000;padding:4px">${escHtml(m.supplier || '')}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:center">${escHtml(m.unit || '')}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:right">${escHtml(qty ?? '')}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:center">${escHtml(m.note || '')}</td>
       </tr>
     `;
   });
@@ -1213,12 +1246,12 @@ function renderFlukeProtocolTableHtml(ports = [], ctx = {}) {
     rowsHtml += `
       <tr>
         <td style="border:1px solid #000;padding:4px;text-align:center">${idx + 1}</td>
-        <td style="border:1px solid #000;padding:4px">${pointA}</td>
-        <td style="border:1px solid #000;padding:4px">${pointB}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:center">${p.cable_mark ?? ''}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:right">${cableLength ?? ''}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:center">${p.wiremap ?? p.wire_map ?? p.crimping ?? ''}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:center">${p.testing_status ?? ''}</td>
+        <td style="border:1px solid #000;padding:4px">${escHtml(pointA)}</td>
+        <td style="border:1px solid #000;padding:4px">${escHtml(pointB)}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:center">${escHtml(p.cable_mark ?? '')}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:right">${escHtml(cableLength ?? '')}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:center">${escHtml(p.wiremap ?? p.wire_map ?? p.crimping ?? '')}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:center">${escHtml(p.testing_status ?? '')}</td>
       </tr>
     `;
   });
@@ -1242,8 +1275,8 @@ function renderFlukeProtocolTableHtml(ports = [], ctx = {}) {
 }
 
 function renderGostStampHtml(ctx = {}) {
-  const objName = ctx.task?.address || '';
-  const orgName = ctx.our_company?.name || '';
+  const objName = escHtml(ctx.task?.address || '');
+  const orgName = escHtml(ctx.our_company?.name || '');
   return `
     <table style="width:100%;border-collapse:collapse;font-size:10px;margin-top:20px;border:2px solid #000">
       <tr>
@@ -1255,20 +1288,20 @@ function renderGostStampHtml(ctx = {}) {
         <td style="border:1px solid #000;padding:3px;width:55px">Дата</td>
         <td rowspan="3" colspan="2" style="border:1px solid #000;padding:6px;text-align:center;font-weight:700;font-size:11px">
           ${objName}<br/>
-          <span style="font-size:9.5px;font-weight:normal">${ctx.task?.work_type || ''}</span>
+          <span style="font-size:9.5px;font-weight:normal">${escHtml(ctx.task?.work_type || '')}</span>
         </td>
       </tr>
       <tr>
         <td colspan="2" style="border:1px solid #000;padding:3px">Разработал</td>
         <td colspan="2" style="border:1px solid #000;padding:3px;font-weight:700"></td>
         <td style="border:1px solid #000;padding:3px"></td>
-        <td style="border:1px solid #000;padding:3px">${ctx.doc_date || ''}</td>
+        <td style="border:1px solid #000;padding:3px">${escHtml(ctx.doc_date || '')}</td>
       </tr>
       <tr>
         <td colspan="2" style="border:1px solid #000;padding:3px">Проверил</td>
         <td colspan="2" style="border:1px solid #000;padding:3px;font-weight:700"></td>
         <td style="border:1px solid #000;padding:3px"></td>
-        <td style="border:1px solid #000;padding:3px">${ctx.doc_date || ''}</td>
+        <td style="border:1px solid #000;padding:3px">${escHtml(ctx.doc_date || '')}</td>
       </tr>
       <tr>
         <td colspan="4" style="border:1px solid #000;padding:4px;font-weight:700;text-align:center">Исполнительная документация (ИД)</td>
@@ -1299,10 +1332,10 @@ function renderEquipmentAcceptanceTableHtml(materials = []) {
     rowsHtml += `
       <tr>
         <td style="border:1px solid #000;padding:5px;text-align:center">${idx + 1}</td>
-        <td style="border:1px solid #000;padding:5px">${[m.item_name || m.name, m.model].filter(Boolean).join(', ')}</td>
-        <td style="border:1px solid #000;padding:5px;text-align:center">${m.serial_number || m.serial || ''}</td>
-        <td style="border:1px solid #000;padding:5px;text-align:center">${qty ?? ''}</td>
-        <td style="border:1px solid #000;padding:5px">${m.installation_location || m.location || ''}</td>
+        <td style="border:1px solid #000;padding:5px">${escHtml([m.item_name || m.name, m.model].filter(Boolean).join(', '))}</td>
+        <td style="border:1px solid #000;padding:5px;text-align:center">${escHtml(m.serial_number || m.serial || '')}</td>
+        <td style="border:1px solid #000;padding:5px;text-align:center">${escHtml(qty ?? '')}</td>
+        <td style="border:1px solid #000;padding:5px">${escHtml(m.installation_location || m.location || '')}</td>
       </tr>
     `;
   });
@@ -1329,11 +1362,11 @@ function renderTechnicalReadinessTableHtml(materials = []) {
     const fact = numberOrNull(m.fact_qty ?? m.quantity);
     return `
       <tr>
-        <td style="border:1px solid #000;padding:5px">${m.item_name || m.name || ''}</td>
-        <td style="border:1px solid #000;padding:5px;text-align:center">${m.unit || ''}</td>
-        <td style="border:1px solid #000;padding:5px;text-align:right">${plan ?? ''}</td>
-        <td style="border:1px solid #000;padding:5px;text-align:right">${fact ?? ''}</td>
-        <td style="border:1px solid #000;padding:5px;text-align:center">${m.note || ''}</td>
+        <td style="border:1px solid #000;padding:5px">${escHtml(m.item_name || m.name || '')}</td>
+        <td style="border:1px solid #000;padding:5px;text-align:center">${escHtml(m.unit || '')}</td>
+        <td style="border:1px solid #000;padding:5px;text-align:right">${escHtml(plan ?? '')}</td>
+        <td style="border:1px solid #000;padding:5px;text-align:right">${escHtml(fact ?? '')}</td>
+        <td style="border:1px solid #000;padding:5px;text-align:center">${escHtml(m.note || '')}</td>
       </tr>
     `;
   }).join('');
@@ -1360,12 +1393,12 @@ function renderInputControlJournalTableHtml(materials = [], task = {}, installer
     return `
       <tr>
         <td style="border:1px solid #000;padding:4px;text-align:center">${idx + 1}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:center">${controlDate ? formatDateRu(controlDate) : ''}</td>
-        <td style="border:1px solid #000;padding:4px">${m.item_name || m.name || ''}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:right">${qty === null ? '' : `${qty}${m.unit ? ' ' + m.unit : ''}`}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:center">${m.quality_document || m.certificate || ''}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:center">${m.control_result || ''}</td>
-        <td style="border:1px solid #000;padding:4px;text-align:center">${m.control_responsible || installer || ''}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:center">${escHtml(controlDate ? formatDateRu(controlDate) : '')}</td>
+        <td style="border:1px solid #000;padding:4px">${escHtml(m.item_name || m.name || '')}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:right">${escHtml(qty === null ? '' : `${qty}${m.unit ? ' ' + m.unit : ''}`)}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:center">${escHtml(m.quality_document || m.certificate || '')}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:center">${escHtml(m.control_result || '')}</td>
+        <td style="border:1px solid #000;padding:4px;text-align:center">${escHtml(m.control_responsible || installer || '')}</td>
       </tr>
     `;
   }).join('');
@@ -1394,10 +1427,10 @@ function renderProtocolPsiTableHtml(ports = []) {
     rowsHtml += `
       <tr>
         <td style="border:1px solid #000;padding:3px;text-align:center">${idx + 1}</td>
-        <td style="border:1px solid #000;padding:3px;text-align:center">${p.cabinet || p.patch_panel || ''}</td>
-        <td style="border:1px solid #000;padding:3px;text-align:center">${p.outlet_marking || p.marking || p.port_number || ''}</td>
-        <td style="border:1px solid #000;padding:3px;text-align:center">${p.wiremap || p.wire_map || p.crimping || ''}</td>
-        <td style="border:1px solid #000;padding:3px;text-align:center">${p.testing_status || ''}</td>
+        <td style="border:1px solid #000;padding:3px;text-align:center">${escHtml(p.cabinet || p.patch_panel || '')}</td>
+        <td style="border:1px solid #000;padding:3px;text-align:center">${escHtml(p.outlet_marking || p.marking || p.port_number || '')}</td>
+        <td style="border:1px solid #000;padding:3px;text-align:center">${escHtml(p.wiremap || p.wire_map || p.crimping || '')}</td>
+        <td style="border:1px solid #000;padding:3px;text-align:center">${escHtml(p.testing_status || '')}</td>
       </tr>
     `;
   });
@@ -1427,11 +1460,11 @@ function renderIpAddressingTableHtml(materials = []) {
     rowsHtml += `
       <tr>
         <td style="border:1px solid #000;padding:4px;text-align:center">${idx + 1}</td>
-        <td style="border:1px solid #000;padding:4px;font-family:monospace;font-weight:700" contenteditable="true">${m.hostname || ''}</td>
-        <td style="border:1px solid #000;padding:4px" contenteditable="true">${m.model || m.item_name || m.name || ''}</td>
-        <td style="border:1px solid #000;padding:4px;font-family:monospace;text-align:center" contenteditable="true">${m.ip_address || m.ip || ''}</td>
-        <td style="border:1px solid #000;padding:4px;font-family:monospace;text-align:center" contenteditable="true">${m.mask || ''}</td>
-        <td style="border:1px solid #000;padding:4px;font-family:monospace;text-align:center" contenteditable="true">${m.gateway || ''}</td>
+        <td style="border:1px solid #000;padding:4px;font-family:monospace;font-weight:700" contenteditable="true">${escHtml(m.hostname || '')}</td>
+        <td style="border:1px solid #000;padding:4px" contenteditable="true">${escHtml(m.model || m.item_name || m.name || '')}</td>
+        <td style="border:1px solid #000;padding:4px;font-family:monospace;text-align:center" contenteditable="true">${escHtml(m.ip_address || m.ip || '')}</td>
+        <td style="border:1px solid #000;padding:4px;font-family:monospace;text-align:center" contenteditable="true">${escHtml(m.mask || '')}</td>
+        <td style="border:1px solid #000;padding:4px;font-family:monospace;text-align:center" contenteditable="true">${escHtml(m.gateway || '')}</td>
       </tr>
     `;
   });

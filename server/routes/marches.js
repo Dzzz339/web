@@ -1,11 +1,13 @@
 import express from 'express';
 import { pool } from '../config/db.js';
 import { authenticateToken, requireRole } from '../middleware/auth.js';
+import { STAFF } from '../config/roles.js';
+import { canAccessTask } from '../middleware/taskAccess.js';
 
 const router = express.Router();
 
 // ─── СПИСОК МАРШРУТОВ ────────────────────────────────────────────────────────
-router.get('/marches', authenticateToken, async (req, res) => {
+router.get('/marches', authenticateToken, requireRole(...STAFF), async (req, res) => {
   try {
     const { rows } = await pool.query('SELECT * FROM marches ORDER BY created_at DESC');
     res.json(rows.map(r => ({
@@ -128,8 +130,11 @@ router.delete('/marches/:id', authenticateToken, requireRole('admin', 'director'
 });
 
 // ─── ПРЕДЗАГРУЗКА ДАННЫХ ЗАЯВКИ ДЛЯ ТОЧКИ МАРШРУТА ─────────────────────────
-router.get('/marches/task-data/:taskId', authenticateToken, async (req, res) => {
+router.get('/marches/task-data/:taskId', authenticateToken, requireRole(...STAFF), async (req, res) => {
   try {
+    if (!(await canAccessTask(req.user, req.params.taskId))) {
+      return res.status(403).json({ error: 'Нет доступа' });
+    }
     const { rows: tRows } = await pool.query('SELECT * FROM tasks WHERE id = $1', [req.params.taskId]);
     if (!tRows.length) return res.status(404).json({ error: 'Заявка не найдена' });
     const t = tRows[0];
@@ -173,8 +178,11 @@ router.get('/geocode', authenticateToken, async (req, res) => {
 
 // ─── API: OSRM МАРШРУТ ───────────────────────────────────────────────────────
 router.get('/route', authenticateToken, async (req, res) => {
-  const coords = req.query.coords;
+  const coords = String(req.query.coords || '').trim();
   if (!coords) return res.status(400).json({ error: 'coords required' });
+  if (!/^-?\d+(\.\d+)?,-?\d+(\.\d+)?(;-?\d+(\.\d+)?,-?\d+(\.\d+)?)*$/.test(coords)) {
+    return res.status(400).json({ error: 'Invalid coords format' });
+  }
   res.setHeader('Cache-Control', 'no-store');
   try {
     const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=false`;

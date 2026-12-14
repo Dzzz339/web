@@ -8,8 +8,11 @@ import { fileURLToPath } from 'url';
 
 import { initDB, pool } from './config/db.js';
 import { ROOT, UPLOADS_DIR } from './middleware/upload.js';
+import { authenticateToken } from './middleware/auth.js';
+import { requireTaskAccess } from './middleware/taskAccess.js';
 import { runBackgroundGeocoding } from './services/geoWorker.js';
 import { ensureGeneralChat, setupChatSocket } from './sockets/chat.js';
+import { sendError } from './utils/sendError.js';
 
 import compression from 'compression';
 
@@ -33,10 +36,28 @@ import adminRoutes from './routes/admin.js';
 import previewRoutes from './routes/preview.js';
 import provenanceRoutes from './routes/provenance.js';
 
+function isAllowedOrigin(origin) {
+  if (!origin) return true;
+  const extra = String(process.env.CORS_ORIGIN || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+  const allowed = ['https://app.stockeasy.ru', 'https://stockeasy.ru', ...extra];
+  if (allowed.includes(origin)) return true;
+  if (process.env.NODE_ENV !== 'production' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+    return true;
+  }
+  return false;
+}
+
 const app = express();
+app.set('trust proxy', 1);
 const server = createServer(app);
 const io = new Server(server, {
-  cors: { origin: '*' }
+  cors: {
+    origin: (origin, cb) => cb(null, isAllowedOrigin(origin)),
+    credentials: true
+  }
 });
 
 app.set('io', io);
@@ -56,7 +77,10 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(cors());
+app.use(cors({
+  origin: (origin, cb) => cb(null, isAllowedOrigin(origin)),
+  credentials: true
+}));
 // GZIP-сжатие всех ответов сервера (уменьшает передаваемый JSON с 26 МБ до 2.7 МБ)
 app.use(compression({
   threshold: 1024,
@@ -67,8 +91,24 @@ app.use(compression({
     return compression.filter(req, res);
   }
 }));
-app.use(express.json({ limit: '15mb' }));
-app.use(express.urlencoded({ limit: '15mb', extended: true }));
+const largeJson = express.json({ limit: '15mb' });
+const mediumJson = express.json({ limit: '5mb' });
+const smallJson = express.json({ limit: '1mb' });
+
+app.use('/api/ai', largeJson);
+app.use('/api/excel/import-rows', largeJson);
+app.use('/api/documents', mediumJson);
+app.use((req, res, next) => {
+  if (
+    req.path.startsWith('/api/ai') ||
+    req.path === '/api/excel/import-rows' ||
+    req.path.startsWith('/api/documents')
+  ) {
+    return next();
+  }
+  return smallJson(req, res, next);
+});
+app.use(express.urlencoded({ limit: '1mb', extended: true }));
 
 // Статика: тяжелые неизменяемые библиотеки кэшируем, скрипты приложения держим свежими
 const staticOptions = {
@@ -80,19 +120,27 @@ const staticOptions = {
     }
   }
 };
-app.use(express.static(ROOT, staticOptions));
 app.use(express.static(path.join(ROOT, 'public'), staticOptions));
+app.use('/images', express.static(path.join(ROOT, 'images'), staticOptions));
+app.get('/xlsx.full.min.js', (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=2592000, immutable');
+  res.sendFile(path.join(ROOT, 'xlsx.full.min.js'));
+});
 
-// Файлы загрузок отдаются с CSP-песочницей (изоляция скриптов и предотвращение Stored XSS)
-app.use('/uploads', (req, res, next) => {
+// Файлы загрузок отдаются только авторизованным пользователям с CSP-песочницей
+app.use('/uploads', authenticateToken, (req, res, next) => {
   res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox;");
   res.setHeader('X-Content-Type-Options', 'nosniff');
   next();
-}, express.static(UPLOADS_DIR));
+}, express.static(UPLOADS_DIR, { dotfiles: 'deny', index: false }));
 
-app.get('/', (req, res) => res.sendFile(path.join(ROOT, 'index.html')));
+app.get('/', (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+  res.sendFile(path.join(ROOT, 'index.html'));
+});
 
 // Маршруты API
+app.use('/api/tasks/:tid', authenticateToken, requireTaskAccess);
 app.use('/api', authRoutes);
 app.use('/api/users', usersRoutes);
 app.use('/api', contractorsRoutes);
@@ -131,11 +179,7 @@ app.use((err, req, res, next) => {
   if (err && (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE')) {
     return res.status(400).json({ error: 'Превышено допустимое количество файлов за одну загрузку (максимум 50)' });
   }
-  const isProd = process.env.NODE_ENV === 'production';
-  res.status(err.status || 500).json({
-    error: err.message || 'Внутренняя ошибка сервера',
-    ...(isProd ? {} : { stack: err.stack })
-  });
+  return sendError(res, err);
 });
 
 // Запуск сервера
