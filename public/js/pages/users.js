@@ -860,14 +860,22 @@ function renderUsersView(container) {
           ${STOCK_ROLE_LIST.map(function(r) { return '<option value="' + r.code + '">' + r.icon + ' ' + r.name + ' (' + r.description + ')</option>'; }).join('')}
         </select>
         <input id="nu_regions" type="text" placeholder="Закрепленные регионы (для Менеджера)">
-        <select class="select" id="nu_contractor">
-          <option value="">— Без контрагента (Штатный) —</option>
-          ${(S.contractors || []).map(function(c) { return '<option value="' + c.id + '">' + escHtml(c.name_short) + '</option>'; }).join('')}
-        </select>
-        <select class="select" id="nu_specialist">
-          <option value="">— Привязать специалиста (монтажника) —</option>
-          ${(S.specialists || []).map(function(s) { return '<option value="' + s.id + '">' + escHtml(s.full_name) + (s.contractor_name ? ' (' + escHtml(s.contractor_name) + ')' : '') + '</option>'; }).join('')}
-        </select>
+        ${renderDirectoryPickerField({
+          id: 'nu_contractor',
+          source: 'contractorsId',
+          value: '',
+          placeholder: '— Без контрагента (Штатный) —',
+          title: 'Выбор контрагента',
+          searchPlaceholder: 'Поиск по названию или ИНН...'
+        })}
+        ${renderDirectoryPickerField({
+          id: 'nu_specialist',
+          source: 'specialists',
+          value: '',
+          placeholder: '— Привязать специалиста (монтажника) —',
+          title: 'Выбор специалиста (монтажника)',
+          searchPlaceholder: 'Поиск по ФИО, подрядчику или телефону...'
+        })}
       </div>
       <div style="text-align:right">
         <button class="btn btn-ghost btn-sm" onclick="toggleUserForm(false)" style="margin-right:8px">Отмена</button>
@@ -910,7 +918,13 @@ function renderUsersView(container) {
       if (fnInp && s.full_name) fnInp.value = s.full_name;
       if (phInp && s.phone) phInp.value = s.phone;
       if (roleSel) roleSel.value = 'installer';
-      if (contSel && s.contractor_id) contSel.value = String(s.contractor_id);
+      if (s.contractor_id) {
+        if (typeof window.setDirectoryPickerValue === 'function') {
+          window.setDirectoryPickerValue('nu_contractor', String(s.contractor_id));
+        } else if (contSel) {
+          contSel.value = String(s.contractor_id);
+        }
+      }
     });
   }
 }

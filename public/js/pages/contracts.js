@@ -247,17 +247,6 @@ function pageContracts() {
     return `<option value="${escHtml(e)}" ${isSel}>${escHtml(e)}</option>`;
   }).join('');
 
-  // Сторона 1 (Заказчики)
-  var custList = (S.contractFilterOptions && Array.isArray(S.contractFilterOptions.customers)) ? S.contractFilterOptions.customers.slice() : [];
-  if (S.contractCustomer && S.contractCustomer !== 'all' && !custList.includes(S.contractCustomer)) {
-    custList.unshift(S.contractCustomer);
-  }
-  var customerOptionsHtml = custList.map(function(cust) {
-    var isSel = (S.contractCustomer === cust) ? 'selected' : '';
-    var label = cust.length > 45 ? cust.slice(0, 45) + '…' : cust;
-    return `<option value="${escHtml(cust)}" title="${escHtml(cust)}" ${isSel}>${escHtml(label)}</option>`;
-  }).join('');
-
   // Года
   var yearsList = (S.contractFilterOptions && Array.isArray(S.contractFilterOptions.years) && S.contractFilterOptions.years.length > 0)
     ? S.contractFilterOptions.years
@@ -387,10 +376,19 @@ function pageContracts() {
           </select>
 
           <!-- СТОРОНА 1 (ЗАКАЗЧИК) -->
-          <select id="contract_filter_customer" style="padding:7px 10px; border:1px solid var(--border); border-radius:8px; font-size:.82rem; min-width:180px; max-width:280px; flex:1" onchange="onContractFilterChange('contractCustomer', this.value)" title="Отбор по стороне 1 (Заказчик)">
-            <option value="all" ${S.contractCustomer === 'all' ? 'selected' : ''}>🏛️ Заказчик (Все)</option>
-            ${customerOptionsHtml}
-          </select>
+          ${renderDirectoryPickerField({
+            id: 'contract_filter_customer',
+            source: 'contractFilterCustomers',
+            value: S.contractCustomer || 'all',
+            label: (S.contractCustomer && S.contractCustomer !== 'all') ? S.contractCustomer : '',
+            placeholder: '🏛️ Заказчик (Все)',
+            title: 'Отбор по стороне 1 (Заказчик)',
+            searchPlaceholder: 'Поиск заказчика...',
+            clearValue: 'all',
+            extraClass: 'dir-picker-filter',
+            ariaLabel: 'Отбор по стороне 1 (Заказчик)',
+            onChange: function(val) { onContractFilterChange('contractCustomer', val || 'all'); }
+          })}
 
           <!-- ЗАКОН / ТИП КОНТРАКТА -->
           <select id="contract_filter_law" style="padding:7px 10px; border:1px solid var(--border); border-radius:8px; font-size:.82rem; min-width:125px; flex:1" onchange="onContractFilterChange('contractLawType', this.value)" title="Тип контракта (Закон)">
@@ -509,13 +507,17 @@ function updateContractFilterSelectOptions(opts) {
   var selCust = document.getElementById('contract_filter_customer');
   if (selCust && Array.isArray(opts.customers)) {
     var curCust = S.contractCustomer || 'all';
-    var custHtml = '<option value="all">🏛️ Сторона 1: Заказчик (Все)</option>';
-    opts.customers.forEach(function(cName) {
-      var isSel = (cName === curCust) ? 'selected' : '';
-      var short = cName.length > 40 ? cName.slice(0, 40) + '…' : cName;
-      custHtml += `<option value="${escHtml(cName)}" title="${escHtml(cName)}" ${isSel}>${escHtml(short)}</option>`;
-    });
-    selCust.innerHTML = custHtml;
+    if (typeof window.setDirectoryPickerValue === 'function' && selCust.tagName !== 'SELECT') {
+      window.setDirectoryPickerValue('contract_filter_customer', curCust, curCust !== 'all' ? curCust : '');
+    } else if (selCust.tagName === 'SELECT') {
+      var custHtml = '<option value="all">🏛️ Сторона 1: Заказчик (Все)</option>';
+      opts.customers.forEach(function(cName) {
+        var isSel = (cName === curCust) ? 'selected' : '';
+        var short = cName.length > 40 ? cName.slice(0, 40) + '…' : cName;
+        custHtml += `<option value="${escHtml(cName)}" title="${escHtml(cName)}" ${isSel}>${escHtml(short)}</option>`;
+      });
+      selCust.innerHTML = custHtml;
+    }
   }
 
   // 2. Сторона 2 (Исполнитель / Юрлицо)
@@ -659,8 +661,12 @@ function resetContractFilters() {
   if (selM) selM.value = 'all';
   var selE = document.getElementById('contract_filter_entity');
   if (selE) selE.value = 'all';
-  var selC = document.getElementById('contract_filter_customer');
-  if (selC) selC.value = 'all';
+  if (typeof window.setDirectoryPickerValue === 'function') {
+    window.setDirectoryPickerValue('contract_filter_customer', 'all', '');
+  } else {
+    var selC = document.getElementById('contract_filter_customer');
+    if (selC) selC.value = 'all';
+  }
   var selL = document.getElementById('contract_filter_law');
   if (selL) selL.value = 'all';
 
@@ -2723,12 +2729,6 @@ function openContractForm(id) {
     managerOptions += `<option value="${u.id}" data-name="${escHtml(name)}" ${isSel}>${escHtml(name + (roleName ? ' (' + roleName + ')' : ''))}</option>`;
   });
 
-  var activeContractors = (S.contractors || []).filter(function(k) {
-    var isOwn = k.is_own === true || k.is_own === 'true' || k.type === 'own';
-    var isArchived = k.status === 'archived' || k.status === 'inactive';
-    return !isOwn && !isArchived;
-  });
-
   var selectedCustomerId = c ? (c.customer_id || null) : null;
   if (!selectedCustomerId && c && c.customer_name) {
     var matchedCust = (S.contractors || []).find(function(k) {
@@ -2737,19 +2737,6 @@ function openContractForm(id) {
     });
     if (matchedCust) selectedCustomerId = matchedCust.id;
   }
-
-  var foundInActive = activeContractors.some(function(k) { return Number(k.id) === Number(selectedCustomerId); });
-  if (selectedCustomerId && !foundInActive) {
-    var existingCust = (S.contractors || []).find(function(k) { return Number(k.id) === Number(selectedCustomerId); });
-    if (existingCust) activeContractors.unshift(existingCust);
-  }
-
-  var custOptionsHtml = '<option value="">-- Выберите организацию-заказчика --</option>' + activeContractors.map(function(k) {
-    var isSel = (selectedCustomerId && Number(selectedCustomerId) === Number(k.id)) ? 'selected' : '';
-    var name = k.name_short || k.name_full || ('Контрагент #' + k.id);
-    var innPart = k.inn ? ' (ИНН ' + k.inn + ')' : '';
-    return '<option value="' + k.id + '" ' + isSel + '>' + escHtml(name + innPart) + '</option>';
-  }).join('');
 
   var ownCompanies = Array.isArray(S.ownCompanies) ? S.ownCompanies : [];
   var selectedOwnCompanyId = c && c.own_company_id ? Number(c.own_company_id) : null;
@@ -2816,9 +2803,17 @@ function openContractForm(id) {
         <div>
           <label style="font-size:.78rem; font-weight:700">Заказчик (Сторона 1) *</label>
           <div style="display:flex; gap:8px; align-items:center">
-            <select class="select" id="cf_customer_id" required aria-label="Организация-заказчик договора" style="flex:1">
-              ${custOptionsHtml}
-            </select>
+            ${renderDirectoryPickerField({
+              id: 'cf_customer_id',
+              source: 'contractorsId',
+              value: selectedCustomerId ? String(selectedCustomerId) : '',
+              placeholder: '— Выберите организацию-заказчика —',
+              title: 'Выбор организации-заказчика (Сторона 1)',
+              searchPlaceholder: 'Поиск по названию или ИНН...',
+              required: true,
+              extraClass: 'dir-picker-flex',
+              ariaLabel: 'Организация-заказчик договора'
+            })}
             <button type="button" class="btn btn-sm btn-ghost" id="btnOpenNewCustomerOrgModal" title="Создать организацию-заказчика в справочнике" style="white-space:nowrap; border:1px dashed var(--border)">+ Создать организацию</button>
           </div>
         </div>
@@ -3024,6 +3019,8 @@ function handleContractFormSubmit(e, id) {
   var custId = custSelect && custSelect.value ? parseInt(custSelect.value, 10) : null;
   if (!custId) {
     showToast('Необходимо выбрать организацию-заказчика из справочника', 'error');
+    var cfTrigger = document.querySelector('[data-dir-picker-open="cf_customer_id"]');
+    if (cfTrigger) cfTrigger.focus();
     return;
   }
   var selectedCust = (S.contractors || []).find(function(k) { return Number(k.id) === Number(custId); });
@@ -3256,14 +3253,12 @@ window.saveNewCustomerOrgModal = function() {
     if (!Array.isArray(S.contractors)) S.contractors = [];
     S.contractors.push(newOrg);
 
-    var custSelect = document.getElementById('cf_customer_id');
-    if (custSelect) {
-      var opt = document.createElement('option');
-      opt.value = newOrg.id;
-      opt.textContent = (newOrg.name_short || newOrg.name_full) + (newOrg.inn ? ' (ИНН ' + newOrg.inn + ')' : '');
-      opt.selected = true;
-      custSelect.appendChild(opt);
-      custSelect.value = newOrg.id;
+    var newOrgLabel = (newOrg.name_short || newOrg.name_full) + (newOrg.inn ? ' (ИНН ' + newOrg.inn + ')' : '');
+    if (typeof window.setDirectoryPickerValue === 'function') {
+      window.setDirectoryPickerValue('cf_customer_id', String(newOrg.id), newOrgLabel);
+    } else {
+      var custSelect = document.getElementById('cf_customer_id');
+      if (custSelect) custSelect.value = newOrg.id;
     }
     var m = document.getElementById('new_customer_org_modal');
     if (m) m.remove();
@@ -5539,16 +5534,7 @@ function openCreateTaskForContractModal(contractId, agreementId) {
     ? Number(selectedAg.price_unit)
     : (Number(c.amount) > 0 ? Number(c.amount) : 0);
 
-  // Опции заказчиков: Заказчик контракта строго первый и выбран по умолчанию
   var defaultCust = (c.customer_name || '').trim();
-  var custOptions = [];
-  if (defaultCust) custOptions.push(defaultCust);
-  if (Array.isArray(S.contractors)) {
-    S.contractors.filter(function(x){ return x.type === 'customer'; }).forEach(function(x){
-      if (!custOptions.includes(x.name_short)) custOptions.push(x.name_short);
-    });
-  }
-  if (!custOptions.length) custOptions.push('Заказчик');
 
   modal.innerHTML = `
     <div style="padding:18px 24px; border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; background:#fafafa; border-radius:12px 12px 0 0">
@@ -5590,12 +5576,17 @@ function openCreateTaskForContractModal(contractId, agreementId) {
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px">
           <div>
             <label class="fw6" style="font-size:.75rem; display:block; margin-bottom:4px">Заказчик (Организация) ${(typeof getHintIcon === 'function') ? getHintIcon('customer') : ''}</label>
-            <select id="ct_customer" onchange="onContractTaskCustomerChange(this.value)" style="width:100%">
-              ${custOptions.map(function(opt) {
-                var isSel = (opt.toLowerCase().trim() === defaultCust.toLowerCase().trim() || (!defaultCust && opt === custOptions[0])) ? 'selected' : '';
-                return `<option value="${escHtml(opt)}" ${isSel}>${escHtml(opt)}</option>`;
-              }).join('')}
-            </select>
+            ${renderDirectoryPickerField({
+              id: 'ct_customer',
+              source: 'customersName',
+              value: defaultCust || '',
+              label: defaultCust || '',
+              placeholder: '— Выберите заказчика —',
+              title: 'Выбор заказчика (организации)',
+              searchPlaceholder: 'Поиск по названию, ИНН или городу...',
+              extraItem: defaultCust ? { value: defaultCust, label: defaultCust, subtitle: 'Заказчик из договора', searchText: defaultCust } : null,
+              onChange: 'onContractTaskCustomerChange'
+            })}
           </div>
           <div>
             <label class="fw6" style="font-size:.75rem; display:block; margin-bottom:4px">Регион ${(typeof getHintIcon === 'function') ? getHintIcon('region') : ''}</label>

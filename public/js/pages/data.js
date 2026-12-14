@@ -9,36 +9,16 @@ function pageData() {
     '</div>';
   }
 
-  // Список заказчиков для выпадающего списка
-  var custOptions = [];
-  if (Array.isArray(S.contractors)) {
-    S.contractors.filter(function(c){ return c.type === 'customer'; }).forEach(function(c){
-      if (!custOptions.includes(c.name_short)) custOptions.push(c.name_short);
-    });
-  }
-
-  // Список договоров для привязки и автозаполнения
-  var contractsList = (S.contracts || []).slice().sort(function(a, b) {
-    return (b.id || 0) - (a.id || 0);
-  });
-  var contractOptions = contractsList.map(function(c) {
-    var numPart = (c.internal_number ? 'Вн. № ' + c.internal_number : '') +
-      (c.contract_number ? (c.internal_number ? ' (№ ' + c.contract_number + ')' : '№ ' + c.contract_number) : '');
-    var custPart = c.customer_name || 'Заказчик не указан';
-    var subjPart = c.contract_type_summary || (c.subject ? c.subject.slice(0, 38) + '…' : '');
-    var label = (numPart ? numPart + ' · ' : '') + custPart + (subjPart ? ' · ' + subjPart : '');
-    var isSel = S.prefillContractId && String(S.prefillContractId) === String(c.id);
-    return '<option value="' + c.id + '"' + (isSel ? ' selected' : '') + '>' + escHtml(label) + '</option>';
-  }).join('');
-
   if (S.prefillContractId) {
     var pendingContractId = S.prefillContractId;
     setTimeout(function() {
-      var sel = document.getElementById('nt_contract_id');
-      if (sel) {
-        sel.value = String(pendingContractId);
-        onScenario3ContractChange(pendingContractId);
+      if (typeof window.setDirectoryPickerValue === 'function') {
+        window.setDirectoryPickerValue('nt_contract_id', String(pendingContractId));
+      } else {
+        var sel = document.getElementById('nt_contract_id');
+        if (sel) sel.value = String(pendingContractId);
       }
+      onScenario3ContractChange(pendingContractId);
       delete S.prefillContractId;
     }, 80);
   }
@@ -165,10 +145,15 @@ function pageData() {
               '</label>' +
               '<span id="nt_contract_autofill_badge" style="display:none; font-size:.72rem; color:var(--green); font-weight:700">✓ Заполнено из договора</span>' +
             '</div>' +
-            '<select id="nt_contract_id" onchange="onScenario3ContractChange(this.value)" style="width:100%; font-size:.82rem; font-weight:600; padding:6px 8px; border-radius:6px; border:1px solid var(--border); background:#fff">' +
-              '<option value="">— Без привязки (или выберите договор для автозаполнения) —</option>' +
-              contractOptions +
-            '</select>' +
+            renderDirectoryPickerField({
+              id: 'nt_contract_id',
+              source: 'contracts',
+              value: S.prefillContractId ? String(S.prefillContractId) : '',
+              placeholder: '— Без привязки (выберите договор для автозаполнения) —',
+              title: 'Выбор договора / контракта',
+              searchPlaceholder: 'Поиск по номеру, заказчику, предмету, региону...',
+              onChange: 'onScenario3ContractChange'
+            }) +
             '<div style="font-size:.72rem; color:var(--text-3); margin-top:4px">' +
               'При выборе договора автоматически заполнятся: заказчик, регион, адрес, вид работ, куратор и дедлайн.' +
             '</div>' +
@@ -182,9 +167,14 @@ function pageData() {
           '<div class="g2">' +
             '<div>' +
               '<label class="t3" style="font-size:.7rem">Заказчик (Организация)</label>' +
-              '<select id="nt_customer" style="width:100%">' +
-                custOptions.map(function(c){ return '<option value="' + escHtml(c) + '">' + escHtml(c) + '</option>'; }).join('') +
-              '</select>' +
+              renderDirectoryPickerField({
+                id: 'nt_customer',
+                source: 'customersName',
+                value: '',
+                placeholder: '— Выберите заказчика —',
+                title: 'Выбор заказчика (организации)',
+                searchPlaceholder: 'Поиск по названию, ИНН или городу...'
+              }) +
             '</div>' +
             '<div>' +
               '<label class="t3" style="font-size:.7rem">Регион</label>' +
@@ -1133,22 +1123,12 @@ function onScenario3ContractChange(contractId) {
   if (!c) return;
 
   // 1. Заказчик
-  var custSelect = document.getElementById('nt_customer');
-  if (custSelect && c.customer_name) {
-    var found = false;
-    for (var i = 0; i < custSelect.options.length; i++) {
-      if (custSelect.options[i].value.toLowerCase().trim() === c.customer_name.toLowerCase().trim()) {
-        custSelect.selectedIndex = i;
-        found = true;
-        break;
-      }
-    }
-    if (!found) {
-      var opt = document.createElement('option');
-      opt.value = c.customer_name;
-      opt.textContent = c.customer_name;
-      custSelect.appendChild(opt);
-      custSelect.value = c.customer_name;
+  if (c.customer_name) {
+    if (typeof window.setDirectoryPickerValue === 'function') {
+      window.setDirectoryPickerValue('nt_customer', c.customer_name, c.customer_name);
+    } else {
+      var custSelect = document.getElementById('nt_customer');
+      if (custSelect) custSelect.value = c.customer_name;
     }
   }
 

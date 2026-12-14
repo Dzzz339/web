@@ -874,15 +874,7 @@
     var isEdit = Boolean(pl);
     var isClone = Boolean(srcPl);
 
-    var subContractors = (S.contractors || []).filter(function(x) {
-      return x && x.type !== 'customer' && !String(x.inn || '').startsWith('CUST-');
-    });
-
     var selectedContractorId = pl ? pl.contractor_id : (srcPl ? srcPl.contractor_id : null);
-    var contractorOpts = subContractors.map(function(ct) {
-      var sel = (selectedContractorId === ct.id) ? 'selected' : '';
-      return '<option value="' + ct.id + '" ' + sel + '>' + escHtml(ct.name_short) + ' (ИНН ' + escHtml(ct.inn || '—') + ')</option>';
-    }).join('');
 
     // Список прайсов для выбора источника позиций
     var sourceOpts = '<option value="">— Не копировать позиции (пустой прайс) —</option>' + (S.subPricelists || []).map(function(p) {
@@ -938,10 +930,14 @@
               // 2. Исполнитель (только для персонального)
               '<div id="spl_contractor_wrap" style="display:' + (isBase ? 'none' : 'block') + '">' +
                 '<label style="display:block;font-size:.78rem;font-weight:700;color:var(--text-2);margin-bottom:5px">Исполнитель (Субподрядчик) *</label>' +
-                '<select id="spl_contractor_id" style="width:100%;padding:9px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:.86rem;background:#fff">' +
-                  '<option value="">-- Выберите субподрядчика из базы --</option>' +
-                  contractorOpts +
-                '</select>' +
+                renderDirectoryPickerField({
+                  id: 'spl_contractor_id',
+                  source: 'subcontractors',
+                  value: selectedContractorId ? String(selectedContractorId) : '',
+                  placeholder: '— Выберите субподрядчика из базы —',
+                  title: 'Выбор субподрядчика',
+                  searchPlaceholder: 'Поиск по названию или ИНН...'
+                }) +
               '</div>' +
 
               // 3. Название прайса
@@ -1130,23 +1126,6 @@
       return '<option value="' + oc.id + '" ' + sel + '>' + escHtml(oc.name_short) + ' (ИНН ' + escHtml(oc.inn) + ')</option>';
     }).join('');
 
-    var subContractors = (S.contractors || []).filter(function(x) {
-      return x && x.type !== 'customer' && !String(x.inn || '').startsWith('CUST-');
-    });
-
-    var contractorOpts = subContractors.map(function(ct) {
-      var sel = (c && c.contractor_id === ct.id) ? 'selected' : '';
-      return '<option value="' + ct.id + '" ' + sel + '>' + escHtml(ct.name_short) + ' (ИНН ' + escHtml(ct.inn || '—') + ')</option>';
-    }).join('');
-
-    // Контракты генподряда для выбора родительского контракта (при зеркальном субподряде)
-    var parentContractOpts = (S.contracts || []).map(function(pc) {
-      var sel = (c && c.parent_contract_id === pc.id) ? 'selected' : '';
-      var num = pc.internal_number || pc.contract_number || ('№' + pc.id);
-      var cust = pc.customer || pc.customer_name || 'Заказчик';
-      return '<option value="' + pc.id + '" ' + sel + ' data-customer="' + escHtml(cust) + '">' + escHtml(num) + ' (' + escHtml(cust) + ')</option>';
-    }).join('');
-
     var cDate = c && c.contract_date ? c.contract_date.split('T')[0] : new Date().toISOString().split('T')[0];
     var vFrom = c && c.valid_from ? c.valid_from.split('T')[0] : cDate;
     var vTo = c && c.valid_to ? c.valid_to.split('T')[0] : '';
@@ -1173,10 +1152,16 @@
               // Исполнитель
               '<div style="grid-column:1/-1">' +
                 '<label style="display:block;font-size:.78rem;font-weight:700;color:var(--text-2);margin-bottom:5px">Исполнитель (Субподрядчик) *</label>' +
-                '<select id="sc_contractor_id" required ' + (isLocked ? 'disabled' : '') + ' style="width:100%;padding:9px 12px;border:1.5px solid var(--border);border-radius:8px;font-size:.86rem;background:' + (isLocked ? '#f8fafc' : '#fff') + '">' +
-                  '<option value="">-- Выберите исполнителя из базы --</option>' +
-                  contractorOpts +
-                '</select>' +
+                renderDirectoryPickerField({
+                  id: 'sc_contractor_id',
+                  source: 'subcontractors',
+                  value: (c && c.contractor_id) ? String(c.contractor_id) : '',
+                  placeholder: '— Выберите исполнителя из базы —',
+                  title: 'Выбор исполнителя (субподрядчика)',
+                  searchPlaceholder: 'Поиск по названию или ИНН...',
+                  disabled: isLocked,
+                  required: true
+                }) +
               '</div>' +
 
               // Заказчик (Юрлицо группы)
@@ -1222,10 +1207,17 @@
                 '<div style="display:grid;grid-template-columns:2fr 1fr;gap:12px">' +
                   '<div>' +
                     '<label style="display:block;font-size:.76rem;font-weight:700;color:#92400e;margin-bottom:4px">Родительский контракт генподряда *</label>' +
-                    '<select id="sc_parent_contract_id" ' + (isLocked ? 'disabled' : '') + ' onchange="window._onSubContractParentContractChange(this.value)" style="width:100%;padding:8px 10px;border:1px solid #d97706;border-radius:6px;font-size:.84rem;background:#fff">' +
-                      '<option value="">-- Выберите контракт генподряда --</option>' +
-                      parentContractOpts +
-                    '</select>' +
+                    renderDirectoryPickerField({
+                      id: 'sc_parent_contract_id',
+                      source: 'contracts',
+                      value: (c && c.parent_contract_id) ? String(c.parent_contract_id) : '',
+                      placeholder: '— Выберите контракт генподряда —',
+                      title: 'Выбор родительского контракта генподряда',
+                      searchPlaceholder: 'Поиск по номеру, заказчику, предмету...',
+                      disabled: isLocked,
+                      extraClass: 'dir-picker-amber',
+                      onChange: '_onSubContractParentContractChange'
+                    }) +
                   '</div>' +
                   '<div>' +
                     '<label style="display:block;font-size:.76rem;font-weight:700;color:#92400e;margin-bottom:4px">Процент субподрядчика (%)</label>' +
@@ -1401,12 +1393,21 @@
       // Если договор заблокирован (согласован, передан, подписан) — передаем только статус
       payload.status = newStatus;
     } else {
+      var contractorIdVal = parseInt(document.getElementById('sc_contractor_id')?.value, 10);
+      if (!contractorIdVal) {
+        if (typeof showToast === 'function') showToast('Выберите исполнителя (субподрядчика)', 'error');
+        else alert('Выберите исполнителя (субподрядчика)');
+        var trBtn = document.querySelector('[data-dir-picker-open="sc_contractor_id"]');
+        if (trBtn) trBtn.focus();
+        return;
+      }
+
       var essence = document.getElementById('sc_contract_essence') ? document.getElementById('sc_contract_essence').value : 'subcontract';
       var parentCid = document.getElementById('sc_parent_contract_id') ? parseInt(document.getElementById('sc_parent_contract_id').value, 10) : null;
       var mirrorPct = document.getElementById('sc_mirror_percent') ? document.getElementById('sc_mirror_percent').value.trim() : null;
 
       payload = {
-        contractor_id: parseInt(document.getElementById('sc_contractor_id').value, 10),
+        contractor_id: contractorIdVal,
         own_company_id: parseInt(document.getElementById('sc_own_company_id').value, 10),
         contract_number: document.getElementById('sc_number').value.trim(),
         contract_date: document.getElementById('sc_date').value,
@@ -2157,15 +2158,6 @@
       return '<option value="' + escHtml(r.region) + '" ' + (reg === r.region ? 'selected' : '') + '>' + escHtml(r.region) + '</option>';
     }).join('');
 
-    var subContractors = (S.contractors || []).filter(function(c) {
-      return c && c.type !== 'customer' && !String(c.inn || '').startsWith('CUST-');
-    });
-
-    var contractorOpts = '<option value="">-- Базовый (общесистемный для региона) --</option>' +
-      subContractors.map(function(c) {
-        return '<option value="' + c.id + '">👤 ' + escHtml(c.name_short) + ' (ИНН ' + (c.inn || '—') + ')</option>';
-      }).join('');
-
     var modalId = '_sub_gen_price_modal';
     var old = document.getElementById(modalId);
     if (old) old.remove();
@@ -2198,7 +2190,14 @@
         '</div>' +
         '<div style="margin-bottom:14px">' +
           '<label style="display:block;font-size:.8rem;font-weight:700;color:var(--text-3);margin-bottom:6px">ПРИВЯЗКА (ПО УМОЛЧАНИЮ ИЛИ ПОДРЯДЧИК):</label>' +
-          '<select id="_gen_sub_contractor" class="form-control" style="width:100%">' + contractorOpts + '</select>' +
+          renderDirectoryPickerField({
+            id: '_gen_sub_contractor',
+            source: 'subcontractors',
+            value: '',
+            placeholder: '— Базовый (общесистемный для региона) —',
+            title: 'Привязка прайс-листа к подрядчику',
+            searchPlaceholder: 'Поиск по названию или ИНН...'
+          }) +
         '</div>' +
         '<div style="margin-bottom:20px">' +
           '<label style="display:block;font-size:.8rem;font-weight:700;color:var(--text-3);margin-bottom:6px">НАЗВАНИЕ СОЗДАВАЕМОГО ПРАЙС-ЛИСТА:</label>' +

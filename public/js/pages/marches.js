@@ -244,13 +244,15 @@ function pageMarchDetail() {
       '</div>' +
       '<div>' +
         '<label style="display:block;margin-bottom:3px;color:var(--text-2);font-weight:600">Подрядчик</label>' +
-        '<select id="mcfg_contractor" class="input" style="width:100%">' +
-          '<option value="">— (Не выбран) —</option>' +
-          (S.contractors || []).map(function(c){
-            var sel = (march.contractorName === c.name_short || march.contractorName === c.name_full) ? ' selected' : '';
-            return '<option value="' + escHtml(c.name_short) + '"' + sel + '>' + escHtml(c.name_short) + '</option>';
-          }).join('') +
-        '</select>' +
+        renderDirectoryPickerField({
+          id: 'mcfg_contractor',
+          source: 'contractorsName',
+          value: march.contractorName || '',
+          label: march.contractorName || '',
+          placeholder: '— (Не выбран) —',
+          title: 'Выбор подрядчика маршрута',
+          searchPlaceholder: 'Поиск по названию или ИНН...'
+        }) +
       '</div>' +
       '<div style="display:flex;align-items:flex-end">' +
         '<button class="btn btn-primary btn-sm" onclick="saveMarchSettings(\'' + march.id + '\')" style="width:100%">💾 Применить настройки</button>' +

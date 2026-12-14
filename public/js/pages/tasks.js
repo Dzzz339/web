@@ -3132,7 +3132,7 @@ function createSingleTask() {
     invoiceInfo:  document.getElementById('nt_invoiceInfo').value.trim(),
     comment:      document.getElementById('nt_comment').value.trim(),
     vsp:          document.getElementById('nt_vsp').value.trim(),
-    customer:     (document.getElementById('nt_customer') ? document.getElementById('nt_customer').value : 'Заказчик'),
+    customer:     ((document.getElementById('nt_customer') && document.getElementById('nt_customer').value) || 'Заказчик'),
     manager:      document.getElementById('nt_manager').value.trim(),
     contact:      document.getElementById('nt_contact').value.trim()
   };
@@ -3168,6 +3168,10 @@ function createSingleTask() {
       var el = document.getElementById(id);
       if (el) el.value = '';
     });
+    if (typeof window.setDirectoryPickerValue === 'function') {
+      window.setDirectoryPickerValue('nt_contract_id', '', '');
+      window.setDirectoryPickerValue('nt_customer', '', '');
+    }
 
     // Очищаем и сворачиваем превью PDF, если оно было открыто
     var previewWrap = document.getElementById('ai_pdf_preview_wrap');
