@@ -37,6 +37,7 @@ services:
       - ./index.html:/app/index.html
     environment:
       - NODE_ENV=production
+      - CORS_ORIGIN=${CORS_ORIGIN:-}
       - DATABASE_URL=${DATABASE_URL}
       - AI_DATABASE_URL=${AI_DATABASE_URL:-}
       - AI_SERVICE_URL=http://ai:8000

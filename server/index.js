@@ -42,7 +42,14 @@ function isAllowedOrigin(origin) {
     .split(',')
     .map(s => s.trim())
     .filter(Boolean);
-  const allowed = ['https://app.stockeasy.ru', 'https://stockeasy.ru', ...extra];
+  const allowed = [
+    'https://app.stockeasy.ru',
+    'https://stockeasy.ru',
+    'https://localhost',
+    'http://localhost',
+    'capacitor://localhost',
+    ...extra
+  ];
   if (allowed.includes(origin)) return true;
   if (process.env.NODE_ENV !== 'production' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
     return true;
