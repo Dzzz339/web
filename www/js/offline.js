@@ -611,36 +611,120 @@ function syncOutbox(options) {
   });
 }
 
-function manualSync() {
-  if (S.syncing) return;
-  showToast('🔄 Проверка связи с сервером...', 'info');
-  return fetch('/api/stats', { headers: { 'Authorization': 'Bearer ' + S.token } })
-    .then(function(r) {
-      if (r.ok) {
-        S.isOnline = true;
-        updateNetworkStatusUI();
-        return syncOutbox({ manual: true });
-      } else if (r.status === 401 || r.status === 403) {
-        // Сервер отвечает! Срок токена истёк
-        S.isOnline = true;
-        updateNetworkStatusUI();
-        if (typeof showReauthModal === 'function') {
-          showReauthModal();
-        }
-      } else {
-        S.isOnline = false;
-        updateNetworkStatusUI();
-        showToast('❌ Сервер пока недоступен. Работаем в оффлайн-режиме.', 'error');
-      }
-    })
-    .catch(function() {
-      S.isOnline = false;
-      updateNetworkStatusUI();
-      showToast('❌ Сервер недоступен. Изменения сохраняются локально.', 'warning');
-    });
+var _connectivityProbePromise = null;
+
+function isServerReachableHttpStatus(status) {
+  var code = Number(status) || 0;
+  return code >= 200 && code < 500;
 }
 
-function fetchFreshServerData() {
+function fetchWithTimeout(url, headers, timeoutMs) {
+  var controller = (typeof AbortController === 'function') ? new AbortController() : null;
+  var timer = null;
+  var fetchOpts = { method: 'GET', cache: 'no-store' };
+  if (headers) fetchOpts.headers = headers;
+  if (controller) {
+    fetchOpts.signal = controller.signal;
+    timer = setTimeout(function() {
+      try { controller.abort(); } catch (e) {}
+    }, timeoutMs);
+  }
+  return fetch(url, fetchOpts).then(function(r) {
+    if (timer) clearTimeout(timer);
+    return r;
+  }, function(err) {
+    if (timer) clearTimeout(timer);
+    throw err;
+  });
+}
+
+function checkServerConnectivity(opts) {
+  opts = opts || {};
+  if (_connectivityProbePromise && !opts.force) {
+    return _connectivityProbePromise;
+  }
+
+  var timeoutMs = opts.timeoutMs || 6000;
+  var hasToken = Boolean(typeof S !== 'undefined' && S.token);
+  var paths = hasToken ? ['/api/profile', '/api/stats'] : ['/api/stats'];
+  var headers = hasToken ? { 'Authorization': 'Bearer ' + S.token } : null;
+  var lastStatus = 0;
+  var lastErr = null;
+
+  function finishOnline(status, ok) {
+    var wasOffline = Boolean(typeof S !== 'undefined' && S.isOnline === false);
+    if (typeof S !== 'undefined') S.isOnline = true;
+    if (typeof window !== 'undefined') window._apiLastSuccessAt = Date.now();
+    if (typeof updateNetworkStatusUI === 'function') updateNetworkStatusUI();
+    if (status === 401 && opts.triggerReauth && typeof showReauthModal === 'function') {
+      showReauthModal();
+    }
+    if (wasOffline && opts.notifyOnRecover && typeof showToast === 'function' && status !== 401) {
+      showToast('🟢 Связь с сервером восстановлена!', 'success');
+    }
+    if (opts.sync && ok && typeof S !== 'undefined' && S.outboxCount > 0) {
+      syncOutbox({ manual: !opts.silent });
+    }
+    if (wasOffline && opts.refreshOnRecover && ok && status !== 401) {
+      _runFetchFreshServerData();
+    }
+    return { online: true, status: status, authExpired: status === 401, recovered: wasOffline };
+  }
+
+  function probeAt(idx) {
+    if (idx >= paths.length) {
+      if (typeof S !== 'undefined') S.isOnline = false;
+      if (typeof updateNetworkStatusUI === 'function') updateNetworkStatusUI();
+      var reason = 'нет ответа от сервера';
+      if (lastStatus >= 500) reason = 'HTTP ' + lastStatus;
+      else if (lastErr && lastErr.name === 'AbortError') reason = 'таймаут';
+      return { online: false, status: lastStatus || 0, reason: reason };
+    }
+
+    return fetchWithTimeout(paths[idx], headers, timeoutMs).then(function(r) {
+      lastStatus = r && r.status ? Number(r.status) : 0;
+      if (isServerReachableHttpStatus(lastStatus)) {
+        return finishOnline(lastStatus, Boolean(r.ok));
+      }
+      return probeAt(idx + 1);
+    }).catch(function(err) {
+      lastErr = err;
+      return probeAt(idx + 1);
+    });
+  }
+
+  var p = probeAt(0).then(function(res) {
+    if (_connectivityProbePromise === p) _connectivityProbePromise = null;
+    return res;
+  }, function(err) {
+    if (_connectivityProbePromise === p) _connectivityProbePromise = null;
+    throw err;
+  });
+  _connectivityProbePromise = p;
+  return p;
+}
+
+function manualSync() {
+  if (S.syncing) return Promise.resolve();
+  showToast('🔄 Проверка связи с сервером...', 'info');
+  return checkServerConnectivity({ silent: false, sync: false, triggerReauth: true, force: true }).then(function(res) {
+    if (res && res.online) {
+      if (res.authExpired) return res;
+      if (S.outboxCount > 0) {
+        return syncOutbox({ manual: true });
+      }
+      return _runFetchFreshServerData().then(function() {
+        showToast('🟢 Связь с сервером активна', 'success');
+        return res;
+      });
+    }
+    var reasonText = (res && res.reason) ? (' (' + res.reason + ')') : '';
+    showToast('❌ Сервер недоступен' + reasonText + '. Изменения сохраняются локально.', 'warning');
+    return res;
+  });
+}
+
+function _runFetchFreshServerData() {
   if (!S.token || !S.isOnline) return Promise.resolve();
   var isWorker = S.user && (S.user.role === 'worker' || S.user.role === 'installer');
   var requests = [
@@ -680,23 +764,34 @@ function fetchFreshServerData() {
   });
 }
 
+function fetchFreshServerData() {
+  if (!S.token) return Promise.resolve();
+  if (!S.isOnline) {
+    return checkServerConnectivity({ silent: true, sync: true }).then(function(res) {
+      if (res && res.online && !res.authExpired && S.isOnline) {
+        return _runFetchFreshServerData();
+      }
+    });
+  }
+  return _runFetchFreshServerData();
+}
+
 function setupOfflineListeners() {
   if (window._offlineListenersSetup) return;
   window._offlineListenersSetup = true;
 
   window.addEventListener('online', function() {
-    fetch('/api/stats', { headers: { 'Authorization': 'Bearer ' + S.token } })
-      .then(function(r) {
-        if (r.ok) {
-          S.isOnline = true;
-          updateNetworkStatusUI();
+    var wasOffline = !S.isOnline;
+    checkServerConnectivity({ silent: false, sync: true, force: true }).then(function(res) {
+      if (res && res.online) {
+        if (wasOffline) {
           showToast('🟢 Связь с сервером восстановлена!', 'success');
-          syncOutbox();
+          if (!res.authExpired) _runFetchFreshServerData();
         }
-      })
-      .catch(function() {
-        console.warn('Browser online event fired, but server is still unreachable');
-      });
+      } else {
+        console.warn('Browser online event fired, but server is still unreachable:', res && res.reason);
+      }
+    });
   });
 
   window.addEventListener('offline', function() {
@@ -705,31 +800,34 @@ function setupOfflineListeners() {
     showToast('🟡 Переход в автономный режим (оффлайн)', 'warning');
   });
 
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', function() {
+      if (document.visibilityState === 'visible' && S.token && (!S.isOnline || S.outboxCount > 0)) {
+        checkServerConnectivity({ silent: true, sync: true, notifyOnRecover: true, refreshOnRecover: true });
+      }
+    });
+  }
+
+  window.addEventListener('focus', function() {
+    if (S.token && (!S.isOnline || S.outboxCount > 0)) {
+      checkServerConnectivity({ silent: true, sync: true, notifyOnRecover: true, refreshOnRecover: true });
+    }
+  });
+
   setInterval(function() {
     if (!S.token) return;
     if (!S.isOnline || S.outboxCount > 0) {
-      fetch('/api/stats', { headers: { 'Authorization': 'Bearer ' + S.token } })
-        .then(function(r) {
-          if (r.ok) {
-            if (!S.isOnline) {
-              S.isOnline = true;
-              showToast('🟢 Сервер снова доступен!', 'success');
-            }
-            syncOutbox();
-          } else if (r.status === 401 || r.status === 403) {
-            // Сервер на связи! Ошибка авторизации не означает оффлайн
-            S.isOnline = true;
-          } else {
-            S.isOnline = false;
-          }
-          updateNetworkStatusUI();
-        })
-        .catch(function() {
-          S.isOnline = false;
-          updateNetworkStatusUI();
-        });
+      checkServerConnectivity({ silent: true, sync: true, notifyOnRecover: true, refreshOnRecover: true });
     }
-  }, 20000);
+  }, 8000);
+
+  if (S.token && !S.isOnline) {
+    setTimeout(function() {
+      if (S.token && !S.isOnline) {
+        checkServerConnectivity({ silent: true, sync: true, refreshOnRecover: true });
+      }
+    }, 1500);
+  }
 
   refreshOutboxCount();
 }
@@ -739,6 +837,8 @@ if (typeof window !== 'undefined') {
   window.idbGetOutbox = idbGetOutbox;
   window.handleOfflineMutation = handleOfflineMutation;
   window.applyOptimisticMutation = applyOptimisticMutation;
+  window.checkServerConnectivity = checkServerConnectivity;
+  window.isServerReachableHttpStatus = isServerReachableHttpStatus;
 }
 
 // ─── API ──────────────────────────────────────────────────────────────────────

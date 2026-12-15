@@ -599,3 +599,119 @@ test('mobile-hub.js provides dynamic photo checklists, stage pipeline summary, a
     assert.equal(html.includes('repeat(4,1fr)'), true, `${r} quick grid must have 4 columns`);
   }
 });
+
+test('offline.js & api.js recover online state automatically and avoid false offline locks', async () => {
+  const fetchCalls = [];
+  let fetchHandler = async () => ({ ok: true, status: 200, json: async () => ({ id: 1 }) });
+  const storage = makeStorage();
+  const idbStore = new Map([['tasks', [{ id: '1001' }]]]);
+  const ctx = {
+    console,
+    Date,
+    Math,
+    JSON,
+    Promise,
+    Array,
+    Object,
+    String,
+    Number,
+    Boolean,
+    RegExp,
+    Error,
+    AbortController,
+    setTimeout,
+    clearTimeout,
+    setInterval: () => 0,
+    clearInterval: () => {},
+    encodeURIComponent,
+    decodeURIComponent,
+    localStorage: storage,
+    sessionStorage: makeStorage(),
+    navigator: { onLine: true },
+    matchMedia: () => ({ matches: true }),
+    document: { visibilityState: 'visible', readyState: 'complete', body: { classList: { contains: () => true } }, addEventListener() {}, getElementById: () => null },
+    addEventListener() {},
+    fetch: (url, opts) => {
+      fetchCalls.push(String(url));
+      return fetchHandler(String(url), opts || {});
+    },
+    indexedDB: undefined,
+    S: { token: 'tok', isOnline: false, outboxCount: 0, syncing: false, tasks: [], chains: [], user: { role: 'admin' } },
+    renderApp: () => {},
+    showToast: () => {},
+    showReauthModal: () => {},
+    updateNetworkStatusUI: () => {},
+  };
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  for (const rel of ['www/js/offline.js', 'www/js/api.js']) {
+    vm.runInContext(fs.readFileSync(path.join(ROOT, rel), 'utf8'), ctx, { filename: rel });
+  }
+  vm.runInContext(`
+    idbGet = function(k) { return Promise.resolve(__store.has(k) ? __store.get(k) : null); };
+    idbSet = function(k, v) { __store.set(k, v); return Promise.resolve(); };
+    idbGetOutbox = function() { return Promise.resolve([]); };
+  `, Object.assign(ctx, { __store: idbStore }));
+
+  // 1. Any HTTP response < 500 (including 401/403/404) marks server reachable
+  for (const code of [200, 401, 403, 404]) {
+    ctx.S.isOnline = false;
+    fetchHandler = async () => ({ ok: code >= 200 && code < 300, status: code, json: async () => ({}) });
+    const res = await ctx.checkServerConnectivity({ force: true, silent: true });
+    assert.equal(res.online, true, `HTTP ${code} must count as reachable server`);
+    assert.equal(ctx.S.isOnline, true, `S.isOnline must become true on HTTP ${code}`);
+  }
+
+  // 2. /api/profile 500 falls back to /api/stats 200
+  ctx.S.isOnline = false;
+  fetchCalls.length = 0;
+  fetchHandler = async (url) => {
+    if (url === '/api/profile') return { ok: false, status: 500, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ total: 1 }) };
+  };
+  const fallbackRes = await ctx.checkServerConnectivity({ force: true, silent: true });
+  assert.equal(fallbackRes.online, true);
+  assert.deepEqual(fetchCalls, ['/api/profile', '/api/stats']);
+
+  // 3. 503 or network reject marks offline
+  ctx.S.isOnline = true;
+  fetchHandler = async () => ({ ok: false, status: 503, json: async () => ({}) });
+  const downRes = await ctx.checkServerConnectivity({ force: true, silent: true });
+  assert.equal(downRes.online, false);
+  assert.equal(downRes.reason, 'HTTP 503');
+  assert.equal(ctx.S.isOnline, false);
+
+  // 4. api(): recent success + single dropped GET must NOT flip S.isOnline to false
+  ctx.S.isOnline = true;
+  ctx._apiLastSuccessAt = Date.now();
+  fetchHandler = async (url) => {
+    if (url.indexOf('/api/profile') === 0 || url.indexOf('/api/stats') === 0) {
+      return { ok: true, status: 200, json: async () => ({ id: 1 }) };
+    }
+    throw new TypeError('Failed to fetch');
+  };
+  const cachedTasks = await ctx.api('/tasks');
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(Array.isArray(cachedTasks) && cachedTasks.length === 1, true);
+  assert.equal(ctx.S.isOnline, true, 'Transient GET error right after success must not lock app offline');
+
+  // 5. api(): AbortError must NOT flip S.isOnline to false
+  ctx.S.isOnline = true;
+  fetchHandler = async () => {
+    const err = new Error('The user aborted a request');
+    err.name = 'AbortError';
+    throw err;
+  };
+  await ctx.api('/tasks');
+  assert.equal(ctx.S.isOnline, true, 'AbortError must not mark server offline');
+
+  // 6. api(): 403/401 restores S.isOnline = true before rejecting
+  ctx.S.isOnline = true;
+  fetchHandler = async () => {
+    ctx.S.isOnline = false;
+    return { ok: false, status: 403, json: async () => ({ error: 'Forbidden' }) };
+  };
+  await assert.rejects(() => ctx.api('/tasks'), (e) => e.status === 403);
+  assert.equal(ctx.S.isOnline, true, 'HTTP 403 must restore S.isOnline = true');
+});

@@ -187,6 +187,34 @@ window._cancelReauthAndLogout = async function() {
   else { localStorage.clear(); location.reload(); }
 };
 
+var _apiRecoveryTimer = null;
+var _apiLastGetProbeAt = 0;
+
+function markApiReachable() {
+  if (typeof window !== 'undefined') window._apiLastSuccessAt = Date.now();
+  if (typeof S !== 'undefined' && !S.isOnline) {
+    S.isOnline = true;
+    if (typeof updateNetworkStatusUI === 'function') updateNetworkStatusUI();
+  }
+}
+
+function triggerBackgroundConnectivityProbe(delayMs) {
+  if (typeof window === 'undefined' || typeof window.checkServerConnectivity !== 'function') return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  if (delayMs > 0) {
+    if (_apiRecoveryTimer) return;
+    _apiRecoveryTimer = setTimeout(function() {
+      _apiRecoveryTimer = null;
+      window.checkServerConnectivity({ silent: true, sync: true, refreshOnRecover: true });
+    }, delayMs);
+  } else {
+    var now = Date.now();
+    if (now - _apiLastGetProbeAt < 4000) return;
+    _apiLastGetProbeAt = now;
+    window.checkServerConnectivity({ silent: true, sync: true, refreshOnRecover: true });
+  }
+}
+
 // Тихое продление активной сессии (Silent Refresh)
 function refreshSessionToken() {
   if (!S.token || !S.isOnline) return Promise.resolve();
@@ -197,6 +225,7 @@ function refreshSessionToken() {
       'Content-Type': 'application/json'
     }
   }).then(function(r) {
+    if (r && r.status < 500) markApiReachable();
     if (r.ok) {
       return r.json().then(function(data) {
         if (data && data.token) {
@@ -228,8 +257,9 @@ function api(url, opts) {
     return handleOfflineMutation(url, method, opts);
   }
 
-  // Если оффлайн и GET-запрос: читаем из IndexedDB кэша
+  // Если оффлайн и GET-запрос: читаем из IndexedDB кэша и мягко перепроверяем связь в фоне
   if (!S.isOnline && method === 'GET') {
+    triggerBackgroundConnectivityProbe(0);
     var cacheKey = getApiCacheKey(url);
     return idbGet(cacheKey).then(function(cached) {
       if (cached !== null && cached !== undefined) {
@@ -250,7 +280,10 @@ function api(url, opts) {
     }
   }
 
-  return fetch('/api' + url, opts).then(function(r) { 
+  return fetch('/api' + url, opts).then(function(r) {
+    if (r && r.status < 500) {
+      markApiReachable();
+    }
     if (r.status === 401) {
       // Запросы логина и рефреша не должны рекурсивно вызывать окно авторизации
       if (url === '/login' || url === '/refresh' || url === '/auth/refresh') {
@@ -325,9 +358,32 @@ function api(url, opts) {
       throw err;
     }
 
+    if (err && err.name === 'AbortError') {
+      if (method === 'GET') {
+        var abortKey = getApiCacheKey(url);
+        return idbGet(abortKey).then(function(cached) {
+          if (cached !== null && cached !== undefined) return cached;
+          throw err;
+        });
+      }
+      throw err;
+    }
+
+    var recentSuccess = (typeof window !== 'undefined') && (Date.now() - (window._apiLastSuccessAt || 0) < 4000);
+    var navOnline = (typeof navigator === 'undefined') || navigator.onLine !== false;
+    if (method === 'GET' && S.isOnline && navOnline && recentSuccess) {
+      triggerBackgroundConnectivityProbe(0);
+      var softKey = getApiCacheKey(url);
+      return idbGet(softKey).then(function(cached) {
+        if (cached !== null && cached !== undefined) return cached;
+        return { error: 'Network error' };
+      });
+    }
+
     console.warn("API Network Error:", url, err);
     S.isOnline = false;
-    updateNetworkStatusUI();
+    if (typeof updateNetworkStatusUI === 'function') updateNetworkStatusUI();
+    triggerBackgroundConnectivityProbe(3000);
 
     if (method !== 'GET') {
       return handleOfflineMutation(url, method, opts);

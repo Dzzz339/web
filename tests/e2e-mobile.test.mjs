@@ -144,6 +144,7 @@ function createMockServer() {
         state.mutationLog.push({ method: req.method, path: apiPath, body: parsed });
       }
 
+      if (apiPath === '/profile') return sendJson(res, 200, { id: 1, username: 'admin', fullName: 'Петров И.В.' });
       if (apiPath === '/stats') return sendJson(res, 200, { total: 1, active: 1, done: 0 });
       if (apiPath === '/tasks') return sendJson(res, 200, [state.task]);
       if (apiPath === '/tasks/1001') return sendJson(res, 200, state.task);
@@ -795,6 +796,23 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       pathsSynced.indexOf('POST /tasks/1001/materials/save-fact') < pathsSynced.indexOf('POST /chats/room-1001/messages'),
       `FIFO replay order violated: ${JSON.stringify(pathsSynced)}`
     );
+
+    // 4b. Verify false-offline recovery while server is actually reachable (pull-to-refresh & probe)
+    const recoveredOnline = await cdp.eval(`(async () => {
+      S.isOnline = false;
+      if (typeof updateNetworkStatusUI === 'function') updateNetworkStatusUI();
+      await window.checkServerConnectivity({ force: true, silent: true });
+      return S.isOnline;
+    })()`);
+    assert.equal(recoveredOnline, true, 'App must recover from stale S.isOnline = false when server responds');
+
+    const recoveredViaPtr = await cdp.eval(`(async () => {
+      S.isOnline = false;
+      if (typeof updateNetworkStatusUI === 'function') updateNetworkStatusUI();
+      await window.MobilePullToRefresh.triggerRefresh();
+      return S.isOnline;
+    })()`);
+    assert.equal(recoveredViaPtr, true, 'Pull-to-Refresh must clear stale offline state when server responds');
 
     // 5. Profile notifications toggle + test button
     await cdp.eval(`go('profile')`);

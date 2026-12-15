@@ -301,6 +301,16 @@
 
         App.exitApp();
       });
+
+      App.addListener('appStateChange', function(state) {
+        if (state && state.isActive && window.S && S.token && (!S.isOnline || S.outboxCount > 0)) {
+          if (typeof window.checkServerConnectivity === 'function') {
+            window.checkServerConnectivity({ silent: true, sync: true, notifyOnRecover: true, refreshOnRecover: true });
+          } else if (typeof window.manualSync === 'function') {
+            window.manualSync();
+          }
+        }
+      });
     }
   }
 
@@ -309,12 +319,5 @@
     applySafeAreaStyles();
     initDesktopDevicePreview();
     initBackButtonHandler();
-
-    window.addEventListener('online', function() {
-      console.log('[MobileBridge] Сеть восстановлена. Запуск синхронизации...');
-      if (typeof window.manualSync === 'function') {
-        window.manualSync();
-      }
-    });
   });
 })();

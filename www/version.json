@@ -1,8 +1,8 @@
 {
-  "version": "2.0.1",
+  "version": "2.0.2",
   "branch": "phone-master",
-  "commit": "2.0.1-mobile-v2-fullheight",
-  "updatedAt": "2026-12-15T09:30:00Z",
-  "message": "Mobile v2.0.1: растяжка Сводки и пульта объекта на всю высоту экрана без пустого зазора над нижним баром",
+  "commit": "2.0.2-online-recovery",
+  "updatedAt": "2026-12-15T10:00:00Z",
+  "message": "Исправление ложного оффлайна на Android и автовосстановление связи с сервером",
   "apkUrl": "https://github.com/Dzzz339/web/releases/download/latest/app-release.apk"
 }

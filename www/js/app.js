@@ -149,10 +149,17 @@ function init() {
 
       if (S.isOnline) {
         syncOutbox();
+      } else if (S.token && (typeof navigator === 'undefined' || navigator.onLine !== false) && typeof window.checkServerConnectivity === 'function') {
+        window.checkServerConnectivity({ silent: true, sync: true });
       }
     }).catch(function(err) {
       console.warn("Network init failed, loading from local offline cache:", err);
-      S.isOnline = false;
+      var navOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      if (navOffline) {
+        S.isOnline = false;
+      } else if (S.token && typeof window.checkServerConnectivity === 'function') {
+        window.checkServerConnectivity({ silent: true, sync: true });
+      }
       S.stats = cachedStats;
       S.tasks = cachedTasks;
       S.chains = cachedChains;

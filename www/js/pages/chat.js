@@ -323,6 +323,14 @@ function initChatSocket() {
   }
 
   S.socket.on('connect', function() {
+    if (typeof window !== 'undefined') window._apiLastSuccessAt = Date.now();
+    if (typeof S !== 'undefined' && S.isOnline === false) {
+      S.isOnline = true;
+      if (typeof updateNetworkStatusUI === 'function') updateNetworkStatusUI();
+      if (S.outboxCount > 0 && typeof window._offlineSyncOutbox === 'function') {
+        window._offlineSyncOutbox();
+      }
+    }
     if (S.user && S.user.id) {
       S.socket.emit('init-user', S.user.id);
       S.socket._userInited = true;
