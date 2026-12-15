@@ -994,12 +994,16 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     const dashV2Check = await cdp.eval(`(() => {
       const isElVis = (el) => Boolean(el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0);
       const dash = document.getElementById('mobDashV2');
+      const quick = dash?.querySelector('.mob-dash-quick-grid');
+      const bnav = document.getElementById('mobile-bottom-nav');
       const stages = document.querySelectorAll('#mobDashStagesGrid .mob-stage-tile').length;
       const navDashLbl = document.querySelector('#mobile-bottom-nav .mob-nav-item[data-tab="dashboard"] .mob-nav-label')?.textContent?.trim() || '';
+      const gapToBottomNav = (bnav && quick) ? Math.round(bnav.getBoundingClientRect().top - quick.getBoundingClientRect().bottom) : -1;
       return {
         dashVisible: isElVis(dash),
         stages,
         navDashLbl,
+        gapToBottomNav,
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
       };
@@ -1007,6 +1011,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(dashV2Check.dashVisible, true, 'Mobile v2 dashboard (#mobDashV2) must be visible');
     assert.equal(dashV2Check.stages, 5, 'Summary stages grid must render 5 stage tiles');
     assert.equal(dashV2Check.navDashLbl, 'Сводка', 'Mobile dashboard nav label must be Сводка');
+    assert.ok(dashV2Check.gapToBottomNav >= 0 && dashV2Check.gapToBottomNav <= 28, `Summary gap to bottom nav out of range: ${dashV2Check.gapToBottomNav}px`);
     assert.ok(dashV2Check.scrollWidth <= dashV2Check.innerWidth + 2, `Summary overflow: ${dashV2Check.scrollWidth}`);
     await cdp.screenshot('e2e_v20_summary_stages.png');
 
@@ -1018,22 +1023,32 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     const hubInstallerCheck = await cdp.eval(`(() => {
       const isElVis = (el) => Boolean(el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0);
       const hub = document.getElementById('mobCardV2Hub');
-      const tiles = document.querySelectorAll('#mobCardV2Hub .mob-hub-tile').length;
+      const cardBar = document.querySelector('.mob-card-bottom-bar');
+      const tilesEls = Array.from(document.querySelectorAll('#mobCardV2Hub .mob-hub-tile'));
+      const ctaEl = hub?.querySelector('.mob-hub-cta');
+      const tiles = tilesEls.length;
+      const lastTileBottom = tilesEls.length ? tilesEls[tilesEls.length - 1].getBoundingClientRect().bottom : 0;
+      const ctaGap = ctaEl ? Math.round(ctaEl.getBoundingClientRect().top - lastTileBottom) : 99;
       const balTile = document.getElementById('mobHubBalanceTile');
       const subbar = document.querySelector('.mob-card-subtab-bar');
+      const gapToCardBar = (cardBar && hub) ? Math.round(cardBar.getBoundingClientRect().top - hub.getBoundingClientRect().bottom) : -1;
       return {
         hubVisible: isElVis(hub),
         tiles,
+        ctaGap,
         hasBalance: Boolean(balTile),
         subbarHidden: !isElVis(subbar),
+        gapToCardBar,
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
       };
     })()`);
     assert.equal(hubInstallerCheck.hubVisible, true, 'Mobile v2 Hub must be visible for installer');
     assert.equal(hubInstallerCheck.tiles, 6, 'Mobile v2 Hub must have 6 quick tiles');
+    assert.ok(hubInstallerCheck.ctaGap >= 6, `Last hub tile overlaps CTA button (gap=${hubInstallerCheck.ctaGap}px)`);
     assert.equal(hubInstallerCheck.hasBalance, false, 'Installer must not have Balance tile');
     assert.equal(hubInstallerCheck.subbarHidden, true, 'Duplicate subtab bar must be hidden in Hub mode');
+    assert.ok(hubInstallerCheck.gapToCardBar >= 0 && hubInstallerCheck.gapToCardBar <= 28, `Installer hub gap to bottom bar out of range: ${hubInstallerCheck.gapToCardBar}px`);
     assert.ok(hubInstallerCheck.scrollWidth <= hubInstallerCheck.innerWidth + 2, `Hub installer overflow: ${hubInstallerCheck.scrollWidth}`);
     await cdp.screenshot('e2e_v20_hub_installer.png');
 
@@ -1101,15 +1116,20 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     await new Promise((r) => setTimeout(r, 150));
     const hubDirectorCheck = await cdp.eval(`(() => {
       const isElVis = (el) => Boolean(el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0);
+      const hub = document.getElementById('mobCardV2Hub');
+      const cardBar = document.querySelector('.mob-card-bottom-bar');
+      const gapToCardBar = (cardBar && hub) ? Math.round(cardBar.getBoundingClientRect().top - hub.getBoundingClientRect().bottom) : -1;
       return {
         balVisible: isElVis(document.getElementById('mobHubBalanceTile')),
         tiles: document.querySelectorAll('#mobCardV2Hub .mob-hub-tile').length,
+        gapToCardBar,
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
       };
     })()`);
     assert.equal(hubDirectorCheck.balVisible, true, 'Director Hub must show Balance tile');
     assert.equal(hubDirectorCheck.tiles, 6, 'Director Hub must show 6 quick tiles');
+    assert.ok(hubDirectorCheck.gapToCardBar >= 0 && hubDirectorCheck.gapToCardBar <= 28, `Director hub gap to bottom bar out of range: ${hubDirectorCheck.gapToCardBar}px`);
     assert.ok(hubDirectorCheck.scrollWidth <= hubDirectorCheck.innerWidth + 2, `Director hub overflow: ${hubDirectorCheck.scrollWidth}`);
     await cdp.screenshot('e2e_v20_hub_director.png');
 
@@ -1143,6 +1163,61 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     await cdp.screenshot('e2e_v20_scheme_mobile.png');
     await cdp.eval(`document.getElementById('_scheme_close_btn')?.click();`);
     await waitFor(() => cdp.eval(`!document.getElementById('_scheme_editor_modal')`), 4000);
+
+    // 5c-5: Tall real Android viewport 412x915 (is-native-phone, no preview bezel) full-height check
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 412,
+      height: 915,
+      deviceScaleFactor: 2,
+      mobile: true,
+    });
+    await cdp.eval(`(() => {
+      document.getElementById('toast-container')?.replaceChildren();
+      document.body.classList.remove('in-phone-frame');
+      document.body.classList.add('is-native-phone');
+      const tb = document.getElementById('desktop-preview-toolbar');
+      if (tb) tb.style.display = 'none';
+      if (window.enhanceMobileLayout) window.enhanceMobileLayout();
+      go('dashboard');
+    })()`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('mobDashV2') && document.body.classList.contains('mob-v2-dash-active'))`), 6000);
+    await new Promise((r) => setTimeout(r, 180));
+    const tallDashCheck = await cdp.eval(`(() => {
+      const dash = document.getElementById('mobDashV2');
+      const quick = dash?.querySelector('.mob-dash-quick-grid');
+      const bnav = document.getElementById('mobile-bottom-nav');
+      return {
+        gapToBottomNav: (bnav && quick) ? Math.round(bnav.getBoundingClientRect().top - quick.getBoundingClientRect().bottom) : -1,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.ok(tallDashCheck.gapToBottomNav >= 0 && tallDashCheck.gapToBottomNav <= 24, `Tall 412x915 summary gap out of range: ${tallDashCheck.gapToBottomNav}px`);
+    assert.ok(tallDashCheck.scrollWidth <= tallDashCheck.innerWidth + 2, `Tall 412x915 summary overflow: ${tallDashCheck.scrollWidth}`);
+    await cdp.screenshot('e2e_v201_summary_412x915.png');
+
+    await switchRoleMobile('installer');
+    await cdp.eval(`document.getElementById('toast-container')?.replaceChildren(); openCard('1001'); setCardTab('main'); if (typeof toggleMobileCardFullMode === 'function') toggleMobileCardFullMode(false);`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('mobCardV2Hub') && document.querySelectorAll('#mobCardV2Hub .mob-hub-tile').length === 6)`), 6000);
+    await new Promise((r) => setTimeout(r, 180));
+    const tallHubCheck = await cdp.eval(`(() => {
+      const hub = document.getElementById('mobCardV2Hub');
+      const cardBar = document.querySelector('.mob-card-bottom-bar');
+      const tilesEls = Array.from(document.querySelectorAll('#mobCardV2Hub .mob-hub-tile'));
+      const ctaEl = hub?.querySelector('.mob-hub-cta');
+      const lastTileBottom = tilesEls.length ? tilesEls[tilesEls.length - 1].getBoundingClientRect().bottom : 0;
+      return {
+        ctaGap: ctaEl ? Math.round(ctaEl.getBoundingClientRect().top - lastTileBottom) : 99,
+        gapToCardBar: (cardBar && hub) ? Math.round(cardBar.getBoundingClientRect().top - hub.getBoundingClientRect().bottom) : -1,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.ok(tallHubCheck.ctaGap >= 6, `Tall 412x915 last tile overlaps CTA button (gap=${tallHubCheck.ctaGap}px)`);
+    assert.ok(tallHubCheck.gapToCardBar >= 0 && tallHubCheck.gapToCardBar <= 24, `Tall 412x915 hub gap out of range: ${tallHubCheck.gapToCardBar}px`);
+    assert.ok(tallHubCheck.scrollWidth <= tallHubCheck.innerWidth + 2, `Tall 412x915 hub overflow: ${tallHubCheck.scrollWidth}`);
+    await cdp.screenshot('e2e_v201_hub_412x915.png');
+    await switchRoleMobile('admin');
 
     // 6. Desktop 1280x800 regression check
     await cdp.send('Emulation.setDeviceMetricsOverride', {

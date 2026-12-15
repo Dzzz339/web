@@ -363,6 +363,7 @@ function renderNav() {
     document.body.classList.add('not-authenticated');
     document.body.classList.remove('mob-subpage-active');
     document.body.classList.remove('mob-card-page-active');
+    document.body.classList.remove('mob-v2-dash-active');
     document.body.classList.remove('mob-card-chat-active');
     if (sb) sb.style.display = 'none';
     if (topbar) topbar.style.display = 'none';
@@ -407,6 +408,7 @@ function renderNav() {
   // Контекстная кнопка «Назад» в мобильной шапке для вложенных экранов
   document.body.classList.toggle('mob-subpage-active', S.page === 'card' || S.page === 'march-detail');
   document.body.classList.toggle('mob-card-page-active', S.page === 'card');
+  document.body.classList.toggle('mob-v2-dash-active', S.page === 'dashboard');
   if (S.page !== 'card') {
     document.body.classList.remove('mob-card-chat-active', 'mob-v2-hub-mode', 'mob-v2-full-mode');
     if (typeof window.closeMobileHubSheet === 'function') window.closeMobileHubSheet();

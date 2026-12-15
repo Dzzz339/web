@@ -1,8 +1,8 @@
 {
-  "version": "2.0.0",
+  "version": "2.0.1",
   "branch": "phone-master",
-  "commit": "2.0.0-mobile-v2-hub",
-  "updatedAt": "2026-12-14T11:00:00Z",
-  "message": "Mobile v2: пульт объекта в 1 экран, шторки ФО/КЖ/ТМЦ/Документы, сводка по этапам и мобильный редактор схем",
+  "commit": "2.0.1-mobile-v2-fullheight",
+  "updatedAt": "2026-12-15T09:30:00Z",
+  "message": "Mobile v2.0.1: растяжка Сводки и пульта объекта на всю высоту экрана без пустого зазора над нижним баром",
   "apkUrl": "https://github.com/Dzzz339/web/releases/download/latest/app-release.apk"
 }

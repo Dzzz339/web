@@ -87,7 +87,7 @@
     lastMobileState = active;
     document.body.classList.toggle('mobile-layout-active', active);
     if (!active) {
-      document.body.classList.remove('mob-v2-hub-mode', 'mob-v2-full-mode');
+      document.body.classList.remove('mob-v2-hub-mode', 'mob-v2-full-mode', 'mob-v2-dash-active');
       if (typeof window.closeMobileHubSheet === 'function') window.closeMobileHubSheet();
     }
     document.querySelectorAll('table').forEach(enhanceTable);

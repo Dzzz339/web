@@ -129,7 +129,7 @@
     if (!target || typeof target.closest !== 'function') return { insideModal: false, insideHorizontalScroll: false };
     var modalEl = target.closest(
       '.modal-backdrop.open, .mob-modal-overlay, #modal_id_moderation, #modal_id_checklist, #_mmodal, ' +
-      '.mob-filters-sheet.open, .mob-card-drawer.open, #mob-bottom-drawer.open'
+      '.mob-filters-sheet.open, .mob-card-drawer.open, #mob-bottom-drawer.open, .mob-v2-sheet-overlay.is-open, #_scheme_editor_modal'
     );
     var horizEl = target.closest('.swipe-carousel-row, .chain-steps');
     var innerScroll = target.closest('#chat-messages, .task-chat-messages, .mob-card-tab-pane, .mob-modal-scroll-body');
