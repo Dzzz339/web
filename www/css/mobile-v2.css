@@ -635,7 +635,7 @@ body.mobile-layout-active .mob-dash-quick-grid {
   flex-shrink: 0;
   margin-top: 0;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
   gap: 8px;
 }
 body.mobile-layout-active .mob-dash-qbtn {

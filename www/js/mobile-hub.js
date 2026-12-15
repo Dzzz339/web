@@ -258,6 +258,23 @@
       '</button>';
     }).join('');
 
+    var userRole = (typeof S !== 'undefined' && S.user && S.user.role) ? S.user.role : '';
+    var quickDefs = [
+      { page: 'contracts', icon: '📑', label: 'Договоры' },
+      { page: 'sub_contracts', icon: '🤝', label: 'Субподряд' },
+      { page: 'supply', icon: '⛓️', label: 'Цепи' },
+      { page: 'dash-customers', icon: '🏛️', label: 'Заказчики' }
+    ].filter(function(q) {
+      return !userRole || typeof isPageAllowedForRole !== 'function' || isPageAllowedForRole(q.page, userRole);
+    });
+    var quickHtml = quickDefs.length
+      ? '<div class="mob-dash-quick-grid" style="grid-template-columns:repeat(' + quickDefs.length + ',1fr)">' +
+          quickDefs.map(function(q) {
+            return '<button type="button" class="mob-dash-qbtn" onclick="go(\'' + q.page + '\')"><span>' + q.icon + '</span><b>' + q.label + '</b></button>';
+          }).join('') +
+        '</div>'
+      : '';
+
     return '<section class="mob-dash-v2" id="mobDashV2">' +
       '<div class="mob-dash-hero-card">' +
         '<div class="mob-dash-hero-top">' +
@@ -281,13 +298,7 @@
         '<button type="button" class="mob-dash-link" onclick="filterAndGoTasks({})">Все заявки →</button>' +
       '</div>' +
       '<div class="mob-dash-stages-grid" id="mobDashStagesGrid">' + stagesHtml + '</div>' +
-
-      '<div class="mob-dash-quick-grid">' +
-        '<button type="button" class="mob-dash-qbtn" onclick="go(\'contracts\')"><span>📑</span><b>Договоры</b></button>' +
-        '<button type="button" class="mob-dash-qbtn" onclick="go(\'sub_contracts\')"><span>🤝</span><b>Субподряд</b></button>' +
-        '<button type="button" class="mob-dash-qbtn" onclick="go(\'supply\')"><span>⛓️</span><b>Цепи</b></button>' +
-        '<button type="button" class="mob-dash-qbtn" onclick="go(\'dash-customers\')"><span>🏛️</span><b>Заказчики</b></button>' +
-      '</div>' +
+      quickHtml +
     '</section>';
   };
 

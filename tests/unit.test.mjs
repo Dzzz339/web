@@ -575,4 +575,27 @@ test('mobile-hub.js provides dynamic photo checklists, stage pipeline summary, a
   assert.equal(sum.marginPct, 35);
   assert.equal(sum.photo.done, 1);
   assert.equal(sum.photo.total, 5);
+
+  // 4. Quick buttons on Summary screen filtered by role permissions
+  context.isPageAllowedForRole = (page, role) => {
+    const r = String(role || '').toLowerCase();
+    if (r === 'admin' || r === 'director') return true;
+    if (r === 'manager' || r === 'accountant') return ['contracts', 'sub_contracts', 'dash-customers'].includes(page);
+    return true;
+  };
+  for (const r of ['manager', 'accountant']) {
+    context.S.user = { role: r };
+    const html = context.renderMobileDashboardV2({ total: 1, done: 0, pend: 1, overdue: 0, revenue: 100000 });
+    assert.equal(html.includes('Договоры'), true, `${r} should see Договоры`);
+    assert.equal(html.includes('Субподряд'), true, `${r} should see Субподряд`);
+    assert.equal(html.includes('Заказчики'), true, `${r} should see Заказчики`);
+    assert.equal(html.includes('Цепи'), false, `${r} must not see Цепи quick button`);
+    assert.equal(html.includes('repeat(3,1fr)'), true, `${r} quick grid must have 3 columns`);
+  }
+  for (const r of ['director', 'admin']) {
+    context.S.user = { role: r };
+    const html = context.renderMobileDashboardV2({ total: 1, done: 0, pend: 1, overdue: 0, revenue: 100000 });
+    assert.equal(html.includes('Цепи'), true, `${r} must see Цепи quick button`);
+    assert.equal(html.includes('repeat(4,1fr)'), true, `${r} quick grid must have 4 columns`);
+  }
 });
