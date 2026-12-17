@@ -32,11 +32,241 @@
     panY: 0,
     pinchDist: 0,
     pinchMidX: 0,
-    pinchMidY: 0
+    pinchMidY: 0,
+    taskAttachments: [],
+    backdropCandidates: [],
+    pdfDoc: null,
+    pdfPage: 1,
+    pdfNumPages: 0,
+    pdfLabel: ''
   };
+
+  var _pdfJsPromise = null;
+
+  function _apiBase() {
+    return (typeof window !== 'undefined' && typeof window.STOCKEASY_API_BASE === 'string' && window.STOCKEASY_API_BASE)
+      ? window.STOCKEASY_API_BASE.replace(/\/+$/, '')
+      : '';
+  }
+
+  function _attachmentFileUrl(att) {
+    if (!att || !att.id) return '';
+    var rel = (att.from_contract && att.contract_id)
+      ? ('/api/contracts/' + encodeURIComponent(att.contract_id) + '/attachments/' + encodeURIComponent(att.id) + '/download')
+      : ('/api/attachments/' + encodeURIComponent(att.id) + '/file');
+    if (typeof window.withAuthToken === 'function') return window.withAuthToken(rel);
+    return _apiBase() + rel;
+  }
+
+  function _ensurePdfJs() {
+    if (typeof window !== 'undefined' && window.pdfjsLib && window.pdfjsLib.getDocument) {
+      return Promise.resolve(window.pdfjsLib);
+    }
+    if (_pdfJsPromise) return _pdfJsPromise;
+    _pdfJsPromise = new Promise(function(resolve, reject) {
+      if (typeof document === 'undefined') { reject(new Error('No document')); return; }
+      var script = document.createElement('script');
+      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+      script.async = true;
+      script.onload = function() {
+        if (window.pdfjsLib && window.pdfjsLib.getDocument) {
+          if (window.pdfjsLib.GlobalWorkerOptions) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          }
+          resolve(window.pdfjsLib);
+        } else {
+          _pdfJsPromise = null;
+          reject(new Error('pdfjsLib not initialized'));
+        }
+      };
+      script.onerror = function() {
+        _pdfJsPromise = null;
+        reject(new Error('Не удалось загрузить PDF-рендерер'));
+      };
+      document.head.appendChild(script);
+    });
+    return _pdfJsPromise;
+  }
 
   function _isMobScheme() {
     return typeof window.isMobileLayoutActive === 'function' && window.isMobileLayoutActive();
+  }
+
+  function _rankBackdropAttachments(atts) {
+    if (!Array.isArray(atts)) return [];
+    var planRe = /схем|план|порт|бти|черт|располож|plan|scheme|floor|layout|скс/i;
+    var scored = [];
+    atts.forEach(function(a, idx) {
+      if (!a || !a.id) return;
+      var t = String(a.type || a.category || '').toLowerCase();
+      var nm = String(a.original_name || '');
+      var cm = String(a.comment || '');
+      var mime = String(a.mime_type || '').toLowerCase();
+      var isPdf = mime === 'application/pdf' || /\.pdf$/i.test(nm);
+      var isImg = mime.indexOf('image/') === 0 || /\.(png|jpe?g|webp|gif|bmp)$/i.test(nm);
+      if (!isPdf && !isImg) return;
+      if (t === 'photo_report') return;
+
+      var tier = 3;
+      if (t === 'scheme') tier = 1;
+      else if (t === 'project' || t === 'plan' || planRe.test(nm + ' ' + cm)) tier = 2;
+      else if (t === 'tz' || t === 'order_pdf' || isPdf || isImg) tier = 3;
+
+      scored.push({ att: a, tier: tier, isPdf: isPdf, isImg: isImg, idx: idx });
+    });
+    scored.sort(function(x, y) {
+      if (x.tier !== y.tier) return x.tier - y.tier;
+      var da = x.att.created_at ? Date.parse(x.att.created_at) || 0 : 0;
+      var db = y.att.created_at ? Date.parse(y.att.created_at) || 0 : 0;
+      if (db !== da) return db - da;
+      return x.idx - y.idx;
+    });
+    return scored.map(function(s) {
+      s.att._backdropTier = s.tier;
+      s.att._isPdf = s.isPdf;
+      return s.att;
+    });
+  }
+
+  function _updatePdfPager() {
+    var wrap = document.getElementById('_scheme_canvas_wrap');
+    var old = document.getElementById('_scheme_pdf_pager');
+    if (old) old.remove();
+    if (!wrap || !_state.pdfDoc || !_state.pdfNumPages || _state.pdfNumPages <= 1) return;
+
+    var bar = document.createElement('div');
+    bar.id = '_scheme_pdf_pager';
+    bar.className = 'mob-scheme-pdf-pager';
+    bar.innerHTML =
+      '<button type="button" id="_scheme_pdf_prev"' + (_state.pdfPage <= 1 ? ' disabled' : '') + '>◀</button>' +
+      '<span>Стр. ' + _state.pdfPage + ' / ' + _state.pdfNumPages + '</span>' +
+      '<button type="button" id="_scheme_pdf_next"' + (_state.pdfPage >= _state.pdfNumPages ? ' disabled' : '') + '>▶</button>';
+    wrap.appendChild(bar);
+
+    var prev = document.getElementById('_scheme_pdf_prev');
+    var next = document.getElementById('_scheme_pdf_next');
+    if (prev) prev.onclick = function() {
+      if (_state.pdfPage > 1) _renderPdfPageAsBackdrop(_state.pdfDoc, _state.pdfPage - 1, _state.pdfLabel);
+    };
+    if (next) next.onclick = function() {
+      if (_state.pdfPage < _state.pdfNumPages) _renderPdfPageAsBackdrop(_state.pdfDoc, _state.pdfPage + 1, _state.pdfLabel);
+    };
+  }
+
+  function _applyImageAsBackdrop(img, opts) {
+    if (!img) return;
+    var nw = img.naturalWidth || img.width || 1400;
+    var nh = img.naturalHeight || img.height || 900;
+    var maxNative = Math.max(nw, nh) || 1400;
+    var targetMax = Math.min(1400, Math.max(900, maxNative));
+    var ratio = targetMax / maxNative;
+    var w = Math.max(320, Math.round(nw * ratio));
+    var h = Math.max(320, Math.round(nh * ratio));
+
+    _state.width = w;
+    _state.height = h;
+    _state.backgroundImage = img;
+    _state.zoom = 1;
+    _state.panX = 0;
+    _state.panY = 0;
+
+    var stage = document.getElementById('_scheme_canvas_stage');
+    if (stage) stage.style.transform = '';
+
+    if (_state.canvas) {
+      _state.canvas.width = w;
+      _state.canvas.height = h;
+      _state.canvas.setAttribute('data-backdrop-loaded', '1');
+    }
+
+    if (!opts || opts.hideGrid !== false) {
+      _state.showGrid = false;
+      var gridCb = document.getElementById('_scheme_grid_checkbox');
+      if (gridCb) gridCb.checked = false;
+    }
+
+    _redrawAll();
+    _saveSnapshot();
+  }
+
+  function _renderPdfPageAsBackdrop(pdfDoc, pageNum, sourceLabel, opts) {
+    return pdfDoc.getPage(pageNum).then(function(page) {
+      var vp1 = page.getViewport({ scale: 1 });
+      var scale = 1400 / Math.max(vp1.width || 1000, vp1.height || 1000, 1);
+      scale = Math.max(0.8, Math.min(2.5, scale));
+      var vp = page.getViewport({ scale: scale });
+      var cv = document.createElement('canvas');
+      cv.width = Math.round(vp.width);
+      cv.height = Math.round(vp.height);
+      return page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise.then(function() {
+        return new Promise(function(resolve) {
+          var img = new Image();
+          img.onload = function() {
+            _state.pdfDoc = pdfDoc;
+            _state.pdfPage = pageNum;
+            _state.pdfNumPages = pdfDoc.numPages || 1;
+            _state.pdfLabel = sourceLabel || '';
+            _applyImageAsBackdrop(img, opts);
+            _updatePdfPager();
+            resolve(true);
+          };
+          img.src = cv.toDataURL('image/png');
+        });
+      });
+    });
+  }
+
+  function _loadPdfArrayBufferAsBackdrop(buf, sourceLabel, opts) {
+    return _ensurePdfJs().then(function(pdfjs) {
+      return pdfjs.getDocument({ data: buf }).promise;
+    }).then(function(pdf) {
+      return _renderPdfPageAsBackdrop(pdf, 1, sourceLabel, opts);
+    }).catch(function(err) {
+      if (!opts || !opts.silent) {
+        if (typeof showToast === 'function') showToast('Не удалось открыть PDF как подложку — выберите фото/скриншот плана', 'warning');
+      }
+      throw err;
+    });
+  }
+
+  function _loadAttachmentAsBackdrop(att, opts) {
+    if (!att || !att.id) return Promise.resolve(false);
+    var url = _attachmentFileUrl(att);
+    var token = (window.S && window.S.token) || (typeof localStorage !== 'undefined' ? localStorage.getItem('token') : '') || '';
+    var headers = token ? { 'Authorization': 'Bearer ' + token } : {};
+    var isPdf = (att.mime_type === 'application/pdf') || /\.pdf$/i.test(att.original_name || '');
+
+    return fetch(url, { headers: headers }).then(function(res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (isPdf) {
+        return res.arrayBuffer().then(function(buf) {
+          return _loadPdfArrayBufferAsBackdrop(buf, att.original_name || 'План.pdf', opts);
+        });
+      }
+      return res.blob().then(function(blob) {
+        return new Promise(function(resolve, reject) {
+          var objUrl = URL.createObjectURL(blob);
+          var img = new Image();
+          img.onload = function() {
+            _state.pdfDoc = null;
+            _state.pdfPage = 1;
+            _state.pdfNumPages = 0;
+            _updatePdfPager();
+            _applyImageAsBackdrop(img, opts);
+            try { URL.revokeObjectURL(objUrl); } catch (e) {}
+            if (!opts || !opts.silent) {
+              if (typeof showToast === 'function') showToast('✓ Подложка применена: ' + (att.original_name || 'план'), 'success');
+            }
+            resolve(true);
+          };
+          img.onerror = function() {
+            try { URL.revokeObjectURL(objUrl); } catch (e) {}
+            reject(new Error('Image decode failed'));
+          };
+          img.src = objUrl;
+        });
+      });
+    });
   }
 
   /**
@@ -52,9 +282,17 @@
     _state.outletCounter = 1;
     _state.mode = 'line';
     _state.color = '#ea580c';
+    _state.showGrid = true;
+    _state.width = 1400;
+    _state.height = 900;
     _state.zoom = 1;
     _state.panX = 0;
     _state.panY = 0;
+    _state.taskAttachments = [];
+    _state.backdropCandidates = [];
+    _state.pdfDoc = null;
+    _state.pdfPage = 1;
+    _state.pdfNumPages = 0;
     var isMob = _isMobScheme();
 
     // Удаляем предыдущую модалку, если осталась
@@ -69,15 +307,16 @@
     modal.innerHTML = 
       '<div style="display:flex;flex-direction:column;width:100%;height:100vh;background:#f8fafc;overflow:hidden">' +
         // 1. Верхний заголовок и основные кнопки
-        '<header style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#0f172a;color:#fff;border-bottom:1px solid #334155;flex-wrap:wrap;gap:8px">' +
-          '<div style="display:flex;align-items:center;gap:10px;min-width:0;max-width:100%">' +
-            '<span style="font-size:1.25rem">📐</span>' +
+        '<header class="mob-scheme-hdr" style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#0f172a;color:#fff;border-bottom:1px solid #334155;flex-wrap:wrap;gap:8px">' +
+          '<div class="mob-scheme-hdr-title" style="display:flex;align-items:center;gap:8px;min-width:0;max-width:100%">' +
+            '<span style="font-size:1.15rem;flex-shrink:0">📐</span>' +
             '<div style="min-width:0">' +
-              '<div style="font-weight:700;font-size:.98rem;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Схема СКС · № ' + escHtml(taskId) + '</div>' +
+              '<div style="font-weight:700;font-size:.95rem;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Схема · № ' + escHtml(taskId) + '</div>' +
               '<div class="scheme-desk-only" style="font-size:.76rem;color:#94a3b8">' + escHtml((_state.taskData && _state.taskData.address) || 'Чертеж помещения, трасс кабеля и розеток') + '</div>' +
             '</div>' +
           '</div>' +
-          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%">' +
+          '<div class="mob-scheme-hdr-actions" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%">' +
+            '<button type="button" class="btn btn-sm scheme-desk-only" id="_scheme_task_bg_btn" style="background:#334155;color:#fff;cursor:pointer;font-size:.82rem;font-weight:600;display:inline-flex;align-items:center;gap:5px" title="Выбрать план/схему из вложений заявки">📂 Из заявки</button>' +
             '<label class="btn btn-sm scheme-desk-only" style="background:#334155;color:#fff;cursor:pointer;font-size:.82rem;font-weight:600;display:inline-flex;align-items:center;gap:5px" title="Загрузить фото/план помещения (БТИ, план эвакуации) в качестве подложки">' +
               '<span>🖼️ Подложка (план БТИ)</span>' +
               '<input type="file" id="_scheme_backdrop_input" accept="image/*,application/pdf,.pdf" style="display:none">' +
@@ -309,49 +548,30 @@
       };
     }
 
-    // Загрузка подложки (БТИ: фото или 1-я страница PDF)
+    // Загрузка подложки (БТИ: фото или PDF с телефона)
     var bgInp = document.getElementById('_scheme_backdrop_input');
     function applyBackdropFile(file) {
       if (!file) return;
       var isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
       if (isPdf) {
-        if (window.pdfjsLib && window.pdfjsLib.getDocument) {
-          var pdfReader = new FileReader();
-          pdfReader.onload = function(evt) {
-            window.pdfjsLib.getDocument({ data: evt.target.result }).promise.then(function(pdf) {
-              return pdf.getPage(1);
-            }).then(function(page) {
-              var vp = page.getViewport({ scale: 1.5 });
-              var cv = document.createElement('canvas');
-              cv.width = vp.width;
-              cv.height = vp.height;
-              return page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise.then(function() {
-                var img = new Image();
-                img.onload = function() {
-                  _state.backgroundImage = img;
-                  _redrawAll();
-                  _saveSnapshot();
-                  if (typeof showToast === 'function') showToast('✓ План PDF загружен как подложка', 'success');
-                };
-                img.src = cv.toDataURL('image/png');
-              });
-            }).catch(function() {
-              if (typeof showToast === 'function') showToast('Не удалось открыть PDF как подложку — выберите фото/скриншот плана', 'warning');
-            });
-          };
-          pdfReader.readAsArrayBuffer(file);
-        } else {
-          if (typeof showToast === 'function') showToast('Выберите фото или скриншот плана (JPG/PNG) для подложки', 'info');
-        }
+        var pdfReader = new FileReader();
+        pdfReader.onload = function(evt) {
+          _loadPdfArrayBufferAsBackdrop(evt.target.result, file.name || 'План.pdf', { silent: false }).then(function() {
+            if (typeof showToast === 'function') showToast('✓ План PDF загружен как подложка', 'success');
+          }).catch(function() {});
+        };
+        pdfReader.readAsArrayBuffer(file);
         return;
       }
       var reader = new FileReader();
       reader.onload = function(evt) {
         var img = new Image();
         img.onload = function() {
-          _state.backgroundImage = img;
-          _redrawAll();
-          _saveSnapshot();
+          _state.pdfDoc = null;
+          _state.pdfPage = 1;
+          _state.pdfNumPages = 0;
+          _updatePdfPager();
+          _applyImageAsBackdrop(img, { hideGrid: true });
           if (typeof showToast === 'function') showToast('✓ План помещения загружен как подложка', 'success');
         };
         img.src = evt.target.result;
@@ -362,7 +582,109 @@
     if (bgInp) {
       bgInp.onchange = function(e) {
         applyBackdropFile(e.target.files && e.target.files[0]);
+        bgInp.value = '';
       };
+    }
+
+    function openBackdropPickerSheet() {
+      var oldSh = document.getElementById('_mob_scheme_bg_sheet');
+      if (oldSh) oldSh.remove();
+      var sh = document.createElement('div');
+      sh.id = '_mob_scheme_bg_sheet';
+      sh.className = 'mob-scheme-backdrop-sheet';
+      var clearBtnHtml = _state.backgroundImage
+        ? '<button type="button" class="mob-sh-sec-btn" id="_mob_scheme_clear_bg_btn">🗑️ Убрать подложку (чистый лист)</button>'
+        : '';
+      sh.innerHTML = '<div class="mob-v2-sheet" style="transform:none">' +
+        '<div class="mob-sh-handle"><span></span></div>' +
+        '<div class="mob-sh-hdr"><div class="mob-sh-title"><h3>Подложка схемы</h3></div><button type="button" class="mob-sh-close" onclick="document.getElementById(\'_mob_scheme_bg_sheet\').remove()">✕</button></div>' +
+        '<div class="mob-sh-body">' +
+          '<button type="button" class="mob-sh-pri-btn" id="_mob_scheme_pick_file_btn">📷 Выбрать фото / PDF с телефона</button>' +
+          clearBtnHtml +
+          '<div class="mob-sh-sec-lbl">Планы и файлы из заявки</div>' +
+          '<div id="_mob_scheme_att_list" class="mob-sh-empty">Загрузка файлов заявки…</div>' +
+        '</div>' +
+      '</div>';
+      sh.addEventListener('click', function(ev) { if (ev.target === sh) sh.remove(); });
+      document.body.appendChild(sh);
+
+      var pickBtn = document.getElementById('_mob_scheme_pick_file_btn');
+      if (pickBtn) {
+        pickBtn.onclick = function() {
+          var inp = document.getElementById('_scheme_backdrop_input');
+          sh.remove();
+          if (inp) inp.click();
+        };
+      }
+      var clrBgBtn = document.getElementById('_mob_scheme_clear_bg_btn');
+      if (clrBgBtn) {
+        clrBgBtn.onclick = function() {
+          _state.backgroundImage = null;
+          _state.pdfDoc = null;
+          _state.pdfNumPages = 0;
+          _state.width = 1400;
+          _state.height = 900;
+          _state.showGrid = true;
+          if (_state.canvas) {
+            _state.canvas.width = 1400;
+            _state.canvas.height = 900;
+            _state.canvas.removeAttribute('data-backdrop-loaded');
+          }
+          _updatePdfPager();
+          _redrawAll();
+          _saveSnapshot();
+          sh.remove();
+          if (typeof showToast === 'function') showToast('Подложка убрана', 'info');
+        };
+      }
+
+      function renderCandidates(atts) {
+        var box = document.getElementById('_mob_scheme_att_list');
+        if (!box) return;
+        var ranked = _rankBackdropAttachments(atts);
+        if (!ranked.length) {
+          box.className = 'mob-sh-empty';
+          box.textContent = 'В заявке нет изображений или PDF планов';
+          return;
+        }
+        box.className = '';
+        box.innerHTML = ranked.map(function(a) {
+          var nm = a.original_name || ('Файл #' + a.id);
+          var badge = a._backdropTier === 1 ? 'СХЕМА' : (a._isPdf ? 'PDF' : (a._backdropTier === 2 ? 'ПЛАН' : 'IMG'));
+          var badgeCls = a._backdropTier === 1 ? 'is-green' : (a._isPdf ? 'is-orange' : 'is-blue');
+          return '<button type="button" class="mob-sh-doc-row" style="width:100%;margin-bottom:6px" data-att-id="' + Number(a.id) + '">' +
+            '<span class="mob-sh-ext ' + badgeCls + '">' + badge + '</span>' +
+            '<div class="mob-sh-doc-info"><b>' + escHtml(nm) + '</b><span>' + (a._backdropTier === 1 ? 'Текущая схема объекта' : (a._backdropTier === 2 ? 'План / чертёж из заявки' : 'Использовать как подложку')) + '</span></div>' +
+            '<span>→</span>' +
+          '</button>';
+        }).join('');
+        box.querySelectorAll('button[data-att-id]').forEach(function(b) {
+          b.onclick = function() {
+            var aid = b.getAttribute('data-att-id');
+            var found = ranked.find(function(x) { return String(x.id) === String(aid); });
+            if (found) {
+              _loadAttachmentAsBackdrop(found, { hideGrid: true }).then(function() {
+                sh.remove();
+              }).catch(function(err) {
+                if (typeof showToast === 'function') showToast('Не удалось загрузить подложку: ' + (err && err.message || ''), 'warning');
+              });
+            }
+          };
+        });
+      }
+
+      if (Array.isArray(_state.taskAttachments) && _state.taskAttachments.length) {
+        renderCandidates(_state.taskAttachments);
+      } else if (typeof api === 'function' && _state.taskId) {
+        api('/tasks/' + encodeURIComponent(_state.taskId) + '/attachments').then(function(atts) {
+          _state.taskAttachments = Array.isArray(atts) ? atts : [];
+          renderCandidates(_state.taskAttachments);
+        }).catch(function() {
+          renderCandidates([]);
+        });
+      } else {
+        renderCandidates([]);
+      }
     }
 
     // Мобильный нижний док инструментов + выбор подложки из вложений заявки
@@ -400,63 +722,9 @@
     }
 
     var mobBgBtn = document.getElementById('_mob_scheme_bg_btn');
-    if (mobBgBtn) {
-      mobBgBtn.onclick = function() {
-        var oldSh = document.getElementById('_mob_scheme_bg_sheet');
-        if (oldSh) oldSh.remove();
-        var sh = document.createElement('div');
-        sh.id = '_mob_scheme_bg_sheet';
-        sh.className = 'mob-scheme-backdrop-sheet';
-        sh.innerHTML = '<div class="mob-v2-sheet" style="transform:none">' +
-          '<div class="mob-sh-handle"><span></span></div>' +
-          '<div class="mob-sh-hdr"><div class="mob-sh-title"><h3>Подложка плана</h3></div><button type="button" class="mob-sh-close" onclick="document.getElementById(\'_mob_scheme_bg_sheet\').remove()">✕</button></div>' +
-          '<div class="mob-sh-body">' +
-            '<button type="button" class="mob-sh-pri-btn" onclick="var inp=document.getElementById(\'_scheme_backdrop_input\');document.getElementById(\'_mob_scheme_bg_sheet\').remove();if(inp)inp.click();">📷 Выбрать фото / PDF с телефона</button>' +
-            '<div id="_mob_scheme_att_list" class="mob-sh-empty">Загрузка планов из заявки…</div>' +
-          '</div>' +
-        '</div>';
-        sh.addEventListener('click', function(ev) { if (ev.target === sh) sh.remove(); });
-        document.body.appendChild(sh);
-        if (typeof api === 'function' && _state.taskId) {
-          api('/tasks/' + encodeURIComponent(_state.taskId) + '/attachments').then(function(atts) {
-            var box = document.getElementById('_mob_scheme_att_list');
-            if (!box) return;
-            var imgs = (Array.isArray(atts) ? atts : []).filter(function(a) {
-              return a && ((a.mime_type && a.mime_type.indexOf('image/') === 0) || /\.(png|jpe?g|webp)$/i.test(a.original_name || ''));
-            });
-            if (!imgs.length) {
-              box.textContent = 'В заявке нет изображений подложки';
-              return;
-            }
-            box.className = '';
-            box.innerHTML = imgs.map(function(a) {
-              var nm = a.original_name || ('Файл #' + a.id);
-              return '<button type="button" class="mob-sh-doc-row" style="width:100%;margin-bottom:6px" data-att-id="' + Number(a.id) + '">' +
-                '<span class="mob-sh-ext is-blue">IMG</span>' +
-                '<div class="mob-sh-doc-info"><b>' + escHtml(nm) + '</b><span>Использовать как подложку</span></div>' +
-                '<span>→</span>' +
-              '</button>';
-            }).join('');
-            box.querySelectorAll('button[data-att-id]').forEach(function(b) {
-              b.onclick = function() {
-                var aid = b.getAttribute('data-att-id');
-                var url = (typeof window.withAuthToken === 'function') ? window.withAuthToken('/api/attachments/' + aid) : ('/api/attachments/' + aid);
-                var img = new Image();
-                img.crossOrigin = 'anonymous';
-                img.onload = function() {
-                  _state.backgroundImage = img;
-                  _redrawAll();
-                  _saveSnapshot();
-                  sh.remove();
-                  if (typeof showToast === 'function') showToast('✓ Подложка применена', 'success');
-                };
-                img.src = url;
-              };
-            });
-          }).catch(function(){});
-        }
-      };
-    }
+    if (mobBgBtn) mobBgBtn.onclick = openBackdropPickerSheet;
+    var deskTaskBgBtn = document.getElementById('_scheme_task_bg_btn');
+    if (deskTaskBgBtn) deskTaskBgBtn.onclick = openBackdropPickerSheet;
 
     // Кнопка отмены
     var undoBtn = document.getElementById('_scheme_undo_btn');
@@ -777,33 +1045,41 @@
     _saveSnapshot();
   }
 
-  // Проверка наличия уже загруженной схемы по заявке
+  // Проверка и автозагрузка схемы или плана/чертежа из вложений заявки
   function _checkAndLoadExistingScheme(taskId) {
     if (typeof api !== 'function') return;
     api('/tasks/' + encodeURIComponent(taskId) + '/attachments').then(function(atts) {
-      if (!Array.isArray(atts)) return;
-      var scheme = atts.find(function(a) {
-        return a.type === 'scheme' || a.category === 'scheme' || String(a.original_name || '').toLowerCase().includes('схем');
-      });
-      if (scheme && scheme.id) {
-        var fileUrl = '/api/attachments/' + scheme.id + '/file';
-        if (typeof window.withAuthToken === 'function') fileUrl = window.withAuthToken(fileUrl);
-        var img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = function() {
-          _state.ctx.clearRect(0, 0, _state.width, _state.height);
-          _state.ctx.drawImage(img, 0, 0, _state.width, _state.height);
-          _saveSnapshot();
-          if (typeof showToast === 'function') showToast('ℹ️ Загружена существующая схема заявки для редактирования', 'info');
-        };
-        img.src = fileUrl;
+      var list = Array.isArray(atts) ? atts : [];
+      _state.taskAttachments = list;
+      var candidates = _rankBackdropAttachments(list);
+      _state.backdropCandidates = candidates;
+
+      var mobBgBtn = document.getElementById('_mob_scheme_bg_btn');
+      if (mobBgBtn) {
+        mobBgBtn.textContent = candidates.length ? ('🖼️ План (' + candidates.length + ')') : '🖼️ План';
+      }
+      var deskBtn = document.getElementById('_scheme_task_bg_btn');
+      if (deskBtn) {
+        deskBtn.textContent = candidates.length ? ('📂 Из заявки (' + candidates.length + ')') : '📂 Из заявки';
+      }
+
+      var primary = candidates.find(function(a) { return a._backdropTier <= 2; });
+      if (primary && !_state.backgroundImage) {
+        _loadAttachmentAsBackdrop(primary, { silent: true, hideGrid: true }).then(function() {
+          if (typeof showToast === 'function') {
+            var label = primary._backdropTier === 1 ? 'Загружена схема заявки' : 'Подставлен план из заявки';
+            showToast('ℹ️ ' + label + ': ' + (primary.original_name || ''), 'info');
+          }
+        }).catch(function(e) {
+          console.warn('Could not auto-load task backdrop:', e);
+        });
       }
     }).catch(function(e) {
       console.warn('Could not check existing scheme:', e);
     });
   }
 
-  // Сохранить готовую схему на сервер в материалы заявки
+  // Сохранить готовую схему на сервер в материалы заявки (со сжатием JPEG)
   function _saveSchemeToTask() {
     var canvas = _state.canvas;
     var taskId = _state.taskId;
@@ -812,7 +1088,7 @@
     var saveBtn = document.getElementById('_scheme_save_btn');
     if (saveBtn) {
       saveBtn.disabled = true;
-      saveBtn.innerHTML = '⏳ Сохранение...';
+      saveBtn.innerHTML = '⏳...';
     }
 
     // Впечатываем угловой штамп в результирующий холст
@@ -821,11 +1097,12 @@
     finalCanvas.height = _state.height;
     var fctx = finalCanvas.getContext('2d');
 
-    // 1. Рисунок
+    fctx.fillStyle = '#ffffff';
+    fctx.fillRect(0, 0, _state.width, _state.height);
     fctx.drawImage(canvas, 0, 0);
 
-    // 2. Угловой штамп ГОСТ
-    var stampW = 360;
+    // Угловой штамп ГОСТ
+    var stampW = Math.min(360, Math.max(240, _state.width - 20));
     var stampH = 75;
     var stampX = _state.width - stampW - 10;
     var stampY = _state.height - stampH - 10;
@@ -857,17 +1134,17 @@
     finalCanvas.toBlob(function(blob) {
       if (!blob) {
         alert('Ошибка создания файла схемы');
-        if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = '💾 Сохранить в заявку'; }
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = '💾 Сохранить'; }
         return;
       }
 
       var fd = new FormData();
-      fd.append('files', blob, 'Исполнительная_схема_СКС.png');
+      fd.append('files', blob, 'Исполнительная_схема_СКС.jpg');
       fd.append('type', 'scheme');
-      fd.append('comment', 'Исполнительная схема трасс СКС и розеток (создана в онлайн-редакторе)');
+      fd.append('comment', 'Исполнительная схема трасс СКС и розеток (создана в редакторе)');
 
       var token = (window.S && window.S.token) || localStorage.getItem('token');
-      fetch('/api/tasks/' + encodeURIComponent(taskId) + '/attachments', {
+      fetch(_apiBase() + '/api/tasks/' + encodeURIComponent(taskId) + '/attachments', {
         method: 'POST',
         headers: token ? { 'Authorization': 'Bearer ' + token } : {},
         body: fd
@@ -876,26 +1153,29 @@
         return res.json();
       }).then(function() {
         if (typeof showToast === 'function') {
-          showToast('✓ Исполнительная схема успешно сохранена и вшита в Альбом ИД!', 'success');
+          showToast('✓ Исполнительная схема сжата и сохранена в заявку', 'success');
         } else {
           alert('Исполнительная схема успешно сохранена!');
         }
 
-        // Обновляем список вложений в карточке
         if (typeof refreshAttachmentsList === 'function') refreshAttachmentsList(taskId);
         if (typeof loadCardDocuments === 'function') loadCardDocuments(taskId);
+        if (typeof updateMobileHubCache === 'function') {
+          api('/tasks/' + encodeURIComponent(taskId) + '/attachments').then(function(atts) {
+            if (Array.isArray(atts)) updateMobileHubCache(taskId, { attachments: atts });
+          }).catch(function(){});
+        }
 
-        // Закрываем редактор
         var modal = document.getElementById('_scheme_editor_modal');
         if (modal) modal.remove();
       }).catch(function(err) {
         alert('Ошибка сохранения схемы: ' + err.message);
         if (saveBtn) {
           saveBtn.disabled = false;
-          saveBtn.innerHTML = '💾 Сохранить в заявку';
+          saveBtn.innerHTML = '💾 Сохранить';
         }
       });
-    }, 'image/png');
+    }, 'image/jpeg', 0.85);
   }
 
 })();

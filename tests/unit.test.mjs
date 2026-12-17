@@ -785,3 +785,43 @@ test('offline.js & api.js recover online state automatically and avoid false off
   await assert.rejects(() => ctx.api('/tasks'), (e) => e.status === 403);
   assert.equal(ctx.S.isOnline, true, 'HTTP 403 must restore S.isOnline = true');
 });
+
+test('v2.1.1 chat helpers, scheme attachment ranking, and compressed SMR checklist', () => {
+  // 1. chat.js: safe display name when full_name/username missing + cleanPhoneForTel
+  const chatSrc = fs.readFileSync(path.join(ROOT, 'www/js/pages/chat.js'), 'utf8');
+  assert.match(chatSrc, /getChatUserDisplayName\(/);
+  assert.doesNotMatch(chatSrc, /var displayName = u\.full_name \|\| u\.username;\s*\n\s*var initial = \(displayName\.trim\(\)/, 'Must not crash calling .trim() on undefined username');
+  const fnNameMatch = chatSrc.match(/function getChatUserDisplayName\(u\)\s*\{[\s\S]*?\n\}/);
+  const fnPhoneMatch = chatSrc.match(/function cleanPhoneForTel\(raw\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(fnNameMatch && fnPhoneMatch, 'Expected chat helper functions');
+  const chatCtx = { window: {} };
+  vm.createContext(chatCtx);
+  vm.runInContext(fnNameMatch[0] + '\n' + fnPhoneMatch[0], chatCtx);
+  assert.equal(chatCtx.getChatUserDisplayName({ id: 9, full_name: null }), 'Сотрудник #9');
+  assert.equal(chatCtx.cleanPhoneForTel('8 (495) 555-12-34'), '+74955551234');
+  assert.equal(chatCtx.cleanPhoneForTel('+7 903 111-22-33'), '+79031112233');
+
+  // 2. schemeEditor.js: attachment URL uses /file, compresses JPEG 0.85, ranks scheme -> plan -> tz, excludes photo_report
+  const schemeSrc = fs.readFileSync(path.join(ROOT, 'www/js/schemeEditor.js'), 'utf8');
+  assert.match(schemeSrc, /'\/api\/attachments\/' \+ encodeURIComponent\(att\.id\) \+ '\/file'/);
+  assert.match(schemeSrc, /'image\/jpeg',\s*0\.85/);
+  const rankMatch = schemeSrc.match(/function _rankBackdropAttachments\(atts\)\s*\{[\s\S]*?\n  \}/);
+  assert.ok(rankMatch, 'Expected _rankBackdropAttachments in schemeEditor.js');
+  const rankCtx = {};
+  vm.createContext(rankCtx);
+  vm.runInContext(rankMatch[0], rankCtx);
+  const ranked = rankCtx._rankBackdropAttachments([
+    { id: 1, type: 'photo_report', original_name: 'План_фото.jpg', mime_type: 'image/jpeg' },
+    { id: 2, type: 'tz', original_name: 'ТЗ.pdf', mime_type: 'application/pdf' },
+    { id: 3, type: 'project', original_name: 'План_этажа.png', mime_type: 'image/png' },
+    { id: 4, type: 'scheme', original_name: 'Схема.jpg', mime_type: 'image/jpeg' },
+  ]);
+  assert.deepEqual(Array.from(ranked, (x) => x.id), [4, 3, 2], 'Must exclude photo_report and prioritize scheme -> plan -> tz');
+
+  // 3. card.js: SMR checklist uses 2-row responsive classes & /file thumb URLs
+  const cardSrc = fs.readFileSync(path.join(ROOT, 'www/js/pages/card.js'), 'utf8');
+  assert.match(cardSrc, /smr-chk-card/);
+  assert.match(cardSrc, /smr-chk-row-top/);
+  assert.match(cardSrc, /smr-chk-row-bottom/);
+  assert.doesNotMatch(cardSrc, /'\/api\/attachments\/' \+ Number\(a\.id\) \)/, 'Thumb URLs must end with /file');
+});

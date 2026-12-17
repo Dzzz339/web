@@ -7,6 +7,59 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
+
+function makeMockPngBuffer(width = 240, height = 160) {
+  function crc32(buf) {
+    let crc = 0xffffffff;
+    for (let i = 0; i < buf.length; i++) {
+      crc ^= buf[i];
+      for (let b = 0; b < 8; b++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+  function chunk(type, data) {
+    const out = Buffer.alloc(12 + data.length);
+    out.writeUInt32BE(data.length, 0);
+    out.write(type, 4, 4, 'ascii');
+    data.copy(out, 8);
+    out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length);
+    return out;
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2; // RGB
+  const stride = 1 + width * 3;
+  const raw = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const rowOff = y * stride;
+    raw[rowOff] = 0;
+    for (let x = 0; x < width; x++) {
+      const px = rowOff + 1 + x * 3;
+      const isBorder = x < 8 || y < 8 || x >= width - 8 || y >= height - 8;
+      const isWall = Math.abs(x - Math.floor(width / 2)) < 2 || (y > 40 && y < 43 && x > 12 && x < width - 12);
+      const isGrid = x % 24 === 0 || y % 24 === 0;
+      if (isBorder || isWall) {
+        raw[px] = 30; raw[px + 1] = 64; raw[px + 2] = 175;
+      } else if (isGrid) {
+        raw[px] = 226; raw[px + 1] = 232; raw[px + 2] = 240;
+      } else {
+        raw[px] = 248; raw[px + 1] = 250; raw[px + 2] = 252;
+      }
+    }
+  }
+  const idat = zlib.deflateSync(raw);
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', idat),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+const MOCK_FLOORPLAN_PNG = makeMockPngBuffer(240, 160);
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WWW_DIR = path.join(ROOT, 'www');
@@ -53,6 +106,7 @@ function createMockServer() {
     ],
     attachments: [
       { id: 41, task_id: '1001', type: 'photo_general', file_name: 'rack_front.png', original_name: 'rack_front.png', url: '/images/logo.ico', thumb_url: '/images/logo.ico', uploaded_by: 'Петров И.', created_at: new Date().toISOString() },
+      { id: 42, task_id: '1001', type: 'project', file_name: 'План_портов_ВСП.png', original_name: 'План_портов_ВСП.png', mime_type: 'image/png', url: '/api/attachments/42/file', thumb_url: '/api/attachments/42/file', uploaded_by: 'Петров И.', created_at: new Date().toISOString() },
     ],
     chatMessages: [
       { id: 501, room_id: 'room-1001', sender_id: 2, full_name: 'Иванов П.', username: 'ivanov', role: 'worker', message_text: 'Привет с объекта', text: 'Привет с объекта', attachments: [], created_at: new Date().toISOString() },
@@ -251,6 +305,11 @@ function createMockServer() {
       }
       if (apiPath === '/tasks/1001/items' && req.method === 'GET') return sendJson(res, 200, state.items);
       if (apiPath === '/tasks/1001/attachments') return sendJson(res, 200, state.attachments);
+      if (/^\/attachments\/\d+(\/file)?$/.test(apiPath)) {
+        res.writeHead(200, { 'Content-Type': 'image/png' });
+        res.end(MOCK_FLOORPLAN_PNG);
+        return;
+      }
       if (apiPath === '/tasks/1001/shipments') return sendJson(res, 200, state.shipments);
       if (apiPath === '/tasks/1001/subcontracts') return sendJson(res, 200, state.subcontracts);
       if (apiPath === '/tasks/1001/documents') return sendJson(res, 200, { documents: [], docs: [] });
@@ -360,13 +419,28 @@ function createMockServer() {
       if (apiPath === '/notifications') return sendJson(res, 200, state.notifications);
       if (apiPath === '/chats') {
         return sendJson(res, 200, {
-          generalRoom: { id: 'room-general', name: 'Общий чат', unread: 0 },
-          taskChats: [{ id: 'room-1001', task_id: '1001', title: '№1001 ЖК «Олимпус»', unread: 0 }],
-          directChats: [],
+          generalChat: { id: 'room-general', name: 'Общий чат компании', type: 'group' },
+          users: [
+            { id: 1, role: 'admin', full_name: 'Петров И.В.', username: 'admin', avatar_url: null, phone: '+7 (495) 555-12-34', direct_room_id: 'room-dm-1', last_message_text: 'Выходите на объект №1001', last_message_time: new Date().toISOString() },
+            { id: 9, role: 'installer', full_name: null, avatar_url: null, phone: '' },
+          ],
+          taskChats: [{ id: 'room-1001', task_id: '1001', address: 'Москва, ул. Дыбенко, д. 2/4', region: 'Москва', status: 'work', last_message_text: 'Привет с объекта', last_message_time: new Date().toISOString(), last_message_sender: 'Иванов П.' }],
         });
       }
+      if (apiPath === '/chats/direct' && req.method === 'POST') {
+        return sendJson(res, 200, { roomId: 'room-dm-1' });
+      }
+      if (apiPath === '/chats/room-dm-1/messages' && req.method === 'GET') {
+        return sendJson(res, 200, [
+          { id: 601, room_id: 'room-dm-1', sender_id: 1, full_name: 'Петров И.В.', username: 'admin', role: 'admin', message_text: 'Выходите на объект №1001', text: 'Выходите на объект №1001', attachments: [], created_at: new Date().toISOString() },
+        ]);
+      }
       if (apiPath === '/chats/task/1001') {
-        return sendJson(res, 200, { room: { id: 'room-1001', task_id: '1001' }, messages: state.chatMessages });
+        return sendJson(res, 200, {
+          room: { id: 'room-1001', task_id: '1001' },
+          messages: state.chatMessages,
+          members: [{ id: 1, username: 'admin', full_name: 'Петров И.В.', role: 'admin', phone: '+7 (495) 555-12-34' }],
+        });
       }
       if (apiPath === '/chats/room-1001/messages' && req.method === 'GET') return sendJson(res, 200, state.chatMessages);
       if (apiPath === '/chats/room-1001/messages' && req.method === 'POST') {
@@ -386,7 +460,7 @@ function createMockServer() {
         state.chatMessages.push(msg);
         return sendJson(res, 200, msg);
       }
-      if (apiPath.endsWith('/members')) return sendJson(res, 200, [{ id: 1, username: 'admin', fullName: 'Петров И.В.', role: 'admin' }]);
+      if (apiPath.endsWith('/members')) return sendJson(res, 200, [{ id: 1, username: 'admin', full_name: 'Петров И.В.', fullName: 'Петров И.В.', role: 'admin', phone: '+7 (495) 555-12-34' }]);
       if (apiPath === '/poas') return sendJson(res, 200, []);
       return sendJson(res, 200, { ok: true, success: true });
     }
@@ -1232,7 +1306,72 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.ok(smrShipsCheck.scrollWidth <= smrShipsCheck.innerWidth + 2, `Mobile shipments tab overflow: ${smrShipsCheck.scrollWidth}`);
     await cdp.eval(`document.getElementById('shipmentsBlock')?.scrollIntoView({ block: 'start' });`);
     await cdp.screenshot('e2e_v21_smr_shipments.png');
+
+    // v2.1.1 Compact SMR closing checklist check (2-line rows, no squished title next to date input)
+    await cdp.eval(`document.getElementById('smrClosingBlock')?.scrollIntoView({ block: 'start' });`);
+    await new Promise((r) => setTimeout(r, 150));
+    const smrChecklistCheck = await cdp.eval(`(() => {
+      const vw = window.innerWidth;
+      const rows = Array.from(document.querySelectorAll('#smrChecklistContainer .smr-chk-row'));
+      const titles = Array.from(document.querySelectorAll('#smrChecklistContainer .smr-chk-row-title'));
+      const descs = Array.from(document.querySelectorAll('#smrChecklistContainer .smr-chk-row-desc'));
+      const dateInp = document.getElementById('cardSmrActualEndDate');
+      const dateRow = dateInp ? dateInp.closest('.smr-chk-row') : null;
+      const dateTitle = dateRow ? dateRow.querySelector('.smr-chk-row-title') : null;
+      const dTitleR = dateTitle ? dateTitle.getBoundingClientRect() : null;
+      const dInpR = dateInp ? dateInp.getBoundingClientRect() : null;
+      return {
+        rowCount: rows.length,
+        allTitlesWide: titles.length === 5 && titles.every(t => t.getBoundingClientRect().width >= 160),
+        allDescsWide: descs.length === 5 && descs.every(d => d.getBoundingClientRect().width >= 120),
+        dateNoOverlap: Boolean(dTitleR && dInpR && dTitleR.bottom <= dInpR.top + 2),
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: vw,
+      };
+    })()`);
+    assert.equal(smrChecklistCheck.rowCount, 5, 'SMR checklist must render 5 rows');
+    assert.equal(smrChecklistCheck.allTitlesWide, true, 'All SMR checklist row titles must span full row width (>=160px)');
+    assert.equal(smrChecklistCheck.allDescsWide, true, 'All SMR checklist descriptions must stay readable (>=120px)');
+    assert.equal(smrChecklistCheck.dateNoOverlap, true, 'SMR end date input must sit cleanly below title row');
+    assert.ok(smrChecklistCheck.scrollWidth <= smrChecklistCheck.innerWidth + 2, `SMR checklist overflow: ${smrChecklistCheck.scrollWidth}`);
+    await cdp.eval(`document.getElementById('smrChecklistContainer')?.scrollIntoView({ block: 'start' });`);
+    await cdp.screenshot('e2e_v211_smr_checklist.png');
+
     await cdp.eval(`if (typeof toggleMobileCardFullMode === 'function') toggleMobileCardFullMode(false); setCardTab('main');`);
+
+    // v2.1.1 Mobile Chat: DM list never stuck on "Загрузка...", "+ Новый" picker, DM/Task call buttons
+    await cdp.eval(`go('chat');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#chat-sidebar-users .chat-user-row'))`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+    const chatListCheck = await cdp.eval(`({
+      txt: document.getElementById('chat-sidebar-users')?.innerText || '',
+      hasNameless: Boolean(document.getElementById('chat-sidebar-users')?.innerText?.includes('Сотрудник #9')),
+      hasAdmin: Boolean(document.getElementById('chat-sidebar-users')?.innerText?.includes('Петров И.В.')),
+      hasNewBtn: Boolean(document.getElementById('btnNewDirectChat')),
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    })`);
+    assert.equal(chatListCheck.txt.includes('Загрузка...'), false, 'Chat list must not stay stuck on Загрузка...');
+    assert.equal(chatListCheck.hasNameless, true, 'Chat list must handle users with missing full_name/username');
+    assert.equal(chatListCheck.hasAdmin, true, 'Chat list must show Петров И.В.');
+    assert.equal(chatListCheck.hasNewBtn, true, 'Chat list must show + Новый button');
+    assert.ok(chatListCheck.scrollWidth <= chatListCheck.innerWidth + 2, `Chat list overflow: ${chatListCheck.scrollWidth}`);
+    await cdp.screenshot('e2e_v211_chat_list.png');
+
+    await cdp.eval(`document.getElementById('btnNewDirectChat')?.click();`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('_new_chat_picker_modal') && document.querySelector('#_new_chat_picker_list .chat-picker-row'))`), 4000);
+    await cdp.eval(`document.querySelector('#_new_chat_picker_list .btn-primary')?.click();`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('chat-main-container')?.classList.contains('chat-open-mobile') && document.getElementById('mainChatCallBtn')?.style.display !== 'none')`), 4000);
+    await new Promise((r) => setTimeout(r, 150));
+    const dmCallHref = await cdp.eval(`document.getElementById('mainChatCallBtn')?.getAttribute('href') || ''`);
+    assert.equal(dmCallHref, 'tel:+74955551234', 'DM call button must link to normalized tel:+74955551234');
+    await cdp.screenshot('e2e_v211_chat_dm_call.png');
+
+    await cdp.eval(`closeMobileChat(); switchChatSidebarTab('tasks'); document.querySelector('#chat-sidebar-tasks-list > div[onclick]')?.click();`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('chat-main-container')?.classList.contains('chat-open-mobile') && S.activeTaskChatId === '1001')`), 4000);
+    await cdp.eval(`openTaskCallSheet('1001');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#_chat_call_sheet .chat-call-sheet-btn[href^="tel:"]'))`), 4000);
+    await cdp.eval(`document.getElementById('_chat_call_sheet')?.remove(); switchChatSidebarTab('direct'); closeMobileChat();`);
 
     // v2.1 Company Handbook + Bottom Nav check for installer (4 tabs: Заявки, Компания, Чаты, Профиль)
     await cdp.eval(`go('company_hub');`);
@@ -1352,19 +1491,22 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     await waitFor(() => cdp.eval(`(() => { const bar = document.querySelector('.mob-card-subtab-bar'); return document.body.classList.contains('mob-v2-full-mode') && Boolean(bar && getComputedStyle(bar).display !== 'none'); })()`), 4000);
     await cdp.eval(`toggleMobileCardFullMode(false);`);
 
-    // 5c-4: Mobile Scheme Editor Dock (Stage 1)
-    await switchRoleMobile('admin');
+    // 5c-4: Mobile Scheme Editor Dock + Auto-Backdrop from Task Attachments (Stage 1 / v2.1.1)
+    await switchRoleMobile('installer');
     await cdp.eval(`document.getElementById('toast-container')?.replaceChildren(); openSchemeEditor('1001');`);
-    await waitFor(() => cdp.eval(`Boolean(document.getElementById('_scheme_editor_modal')?.classList.contains('mob-scheme-active') && document.querySelector('#_scheme_editor_modal .mob-scheme-dock'))`), 6000);
-    await new Promise((r) => setTimeout(r, 150));
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('_scheme_editor_modal')?.classList.contains('mob-scheme-active') && document.getElementById('_scheme_canvas')?.getAttribute('data-backdrop-loaded') === '1')`), 6000);
+    await new Promise((r) => setTimeout(r, 180));
     const schemeMobCheck = await cdp.eval(`(() => {
       const isElVis = (el) => Boolean(el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0);
+      const hdr = document.querySelector('#_scheme_editor_modal .mob-scheme-hdr');
       return {
         dockVisible: isElVis(document.querySelector('#_scheme_editor_modal .mob-scheme-dock')),
         portBtn: isElVis(document.getElementById('_mob_scheme_port_btn')),
         bgBtn: isElVis(document.getElementById('_mob_scheme_bg_btn')),
         colorBtn: isElVis(document.getElementById('_mob_scheme_color_btn')),
         moreBtn: isElVis(document.getElementById('_mob_scheme_more_btn')),
+        backdropLoaded: document.getElementById('_scheme_canvas')?.getAttribute('data-backdrop-loaded') === '1',
+        hdrHeight: hdr ? Math.round(hdr.getBoundingClientRect().height) : 999,
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
       };
@@ -1374,10 +1516,17 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(schemeMobCheck.bgBtn, true, 'Mobile scheme plan backdrop button must be visible');
     assert.equal(schemeMobCheck.colorBtn, true, 'Mobile scheme color button must be visible');
     assert.equal(schemeMobCheck.moreBtn, true, 'Mobile scheme more button must be visible');
+    assert.equal(schemeMobCheck.backdropLoaded, true, 'Scheme editor must auto-load task plan attachment #42 as backdrop');
+    assert.ok(schemeMobCheck.hdrHeight <= 56, `Mobile scheme header must fit in single row (<=56px), got ${schemeMobCheck.hdrHeight}px`);
     assert.ok(schemeMobCheck.scrollWidth <= schemeMobCheck.innerWidth + 2, `Mobile scheme overflow: ${schemeMobCheck.scrollWidth}`);
     await cdp.screenshot('e2e_v20_scheme_mobile.png');
-    await cdp.eval(`document.getElementById('_scheme_close_btn')?.click();`);
+    await cdp.screenshot('e2e_v211_scheme_backdrop.png');
+
+    await cdp.eval(`document.getElementById('_mob_scheme_bg_btn')?.click();`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('_mob_scheme_bg_sheet') && document.getElementById('_mob_scheme_pick_file_btn') && document.getElementById('_mob_scheme_att_list')?.textContent?.includes('План_портов_ВСП.png'))`), 4000);
+    await cdp.eval(`document.getElementById('_mob_scheme_bg_sheet')?.remove(); document.getElementById('_scheme_close_btn')?.click();`);
     await waitFor(() => cdp.eval(`!document.getElementById('_scheme_editor_modal')`), 4000);
+    await switchRoleMobile('admin');
 
     // 5c-5: Tall real Android viewport 412x915 (is-native-phone, no preview bezel) full-height check
     await cdp.send('Emulation.setDeviceMetricsOverride', {

@@ -10,8 +10,8 @@
   var MIN_CHECK_GAP_MS = 60 * 1000;      // Не чаще раза в минуту на focus / visibilitychange
 
   // Текущая встроенная версия и детерминированный ключ релиза (совпадает с www/version.json)
-  var EMBEDDED_VERSION = '2.1.0';
-  var EMBEDDED_BUILD_ID = '2.1.0-mobile-field-ux';
+  var EMBEDDED_VERSION = '2.1.1';
+  var EMBEDDED_BUILD_ID = '2.1.1-scheme-smr-chat';
   var EMBEDDED_RELEASE_KEY = EMBEDDED_VERSION + '@' + EMBEDDED_BUILD_ID;
   var RELEASE_STORAGE_KEY = 'app_installed_release';
   var COMMIT_STORAGE_KEY = 'app_installed_commit_sha';

@@ -1034,7 +1034,7 @@
         sum.photo.rows.map(function(r) {
           var firstAtt = r.files[0] || null;
           var thumbUrl = (firstAtt && firstAtt.id)
-            ? ((typeof window.withAuthToken === 'function') ? window.withAuthToken('/api/attachments/' + Number(firstAtt.id)) : ('/api/attachments/' + Number(firstAtt.id)))
+            ? ((typeof window.withAuthToken === 'function') ? window.withAuthToken('/api/attachments/' + Number(firstAtt.id) + '/file') : ('/api/attachments/' + Number(firstAtt.id) + '/file'))
             : '';
           return '<div class="mob-sh-fo-row' + (r.done ? '' : ' is-pending') + '">' +
             '<div class="mob-sh-fo-l">' +

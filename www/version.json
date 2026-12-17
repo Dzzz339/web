@@ -1,8 +1,8 @@
 {
-  "version": "2.1.0",
+  "version": "2.1.1",
   "branch": "phone-master",
-  "commit": "2.1.0-mobile-field-ux",
-  "updatedAt": "2026-12-17T08:00:00Z",
-  "message": "Пульт v2.1: условия заявки сверху, логика этапов, компактные отгрузки и раздел Компания",
+  "commit": "2.1.1-scheme-smr-chat",
+  "updatedAt": "2026-12-17T09:15:00Z",
+  "message": "v2.1.1: автоподложка схемы из заявки и сжатие, компактный чек-лист СМР, чаты со звонком и новым диалогом",
   "apkUrl": "https://github.com/Dzzz339/web/releases/download/latest/app-release.apk"
 }

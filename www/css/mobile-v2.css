@@ -1169,7 +1169,39 @@ body.mobile-layout-active .mob-sh-sec-btn {
   cursor: pointer;
 }
 
-/* ─── МОБИЛЬНЫЙ РЕДАКТОР СХЕМ (ЭТАП 1) ────────────────────────────────────── */
+/* ─── МОБИЛЬНЫЙ РЕДАКТОР СХЕМ (v2.1.1: ОДНОСТРОЧНАЯ ШАПКА + ПОДЛОЖКА + PDF) ─ */
+
+.mob-scheme-pdf-pager {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.86);
+  color: #FFFFFF;
+  font-size: 11.5px;
+  font-weight: 700;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25);
+}
+.mob-scheme-pdf-pager button {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.16);
+  color: #FFFFFF;
+  font-weight: 800;
+  cursor: pointer;
+}
+.mob-scheme-pdf-pager button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
 
 body.mobile-layout-active #_scheme_editor_modal.mob-scheme-active .scheme-desk-only {
   display: none !important;
@@ -1177,22 +1209,47 @@ body.mobile-layout-active #_scheme_editor_modal.mob-scheme-active .scheme-desk-o
 body.mobile-layout-active #_scheme_editor_modal.mob-scheme-active.mob-scheme-tools-expanded .scheme-desk-only {
   display: flex !important;
 }
+body.mobile-layout-active #_scheme_editor_modal.mob-scheme-active > div {
+  height: 100dvh !important;
+}
+body.mobile-layout-active #_scheme_editor_modal.mob-scheme-active .mob-scheme-hdr {
+  flex-wrap: nowrap !important;
+  padding: calc(6px + var(--safe-top, 0px)) 10px 6px !important;
+  gap: 6px !important;
+  min-height: 44px;
+}
+body.mobile-layout-active #_scheme_editor_modal.mob-scheme-active .mob-scheme-hdr-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+body.mobile-layout-active #_scheme_editor_modal.mob-scheme-active .mob-scheme-hdr-actions {
+  flex-wrap: nowrap !important;
+  flex-shrink: 0;
+  gap: 4px !important;
+}
+body.mobile-layout-active #_scheme_editor_modal.mob-scheme-active .mob-scheme-hdr-actions .btn {
+  padding: 5px 8px !important;
+  font-size: 12px !important;
+  white-space: nowrap;
+}
 body.mobile-layout-active #_scheme_editor_modal.mob-scheme-active #_scheme_canvas_wrap {
-  padding: 8px !important;
+  padding: 6px !important;
   touch-action: none;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
 }
 body.mobile-layout-active #_scheme_editor_modal.mob-scheme-active #_scheme_canvas_stage {
-  width: 100%;
+  width: auto;
   max-width: 100%;
+  max-height: 100%;
   margin: auto;
 }
 body.mobile-layout-active #_scheme_editor_modal.mob-scheme-active #_scheme_canvas {
-  width: 100%;
-  max-width: 100%;
+  width: auto;
   height: auto;
+  max-width: 100%;
+  max-height: calc(100dvh - 112px);
 }
 body.mobile-layout-active .mob-scheme-dock {
   display: none;
@@ -1739,4 +1796,351 @@ body.mobile-layout-active #smrClosingBlock #portsBlock .btn {
   color: #0F172A;
   text-align: right;
   word-break: break-word;
+}
+
+/* ─── КОМПАКТНЫЙ ЧЕК-ЛИСТ ЗАКРЫТИЯ СМР (v2.1.1) ───────────────────────────── */
+
+body.mobile-layout-active #smrClosingBlock {
+  padding: 8px 6px !important;
+}
+body.mobile-layout-active .smr-chk-card {
+  padding: 6px !important;
+  border-radius: 11px !important;
+}
+body.mobile-layout-active .smr-chk-head {
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+  margin-bottom: 6px !important;
+}
+body.mobile-layout-active .smr-chk-title {
+  font-size: 12.5px !important;
+  line-height: 1.25 !important;
+}
+body.mobile-layout-active .smr-chk-sub {
+  display: none !important;
+}
+body.mobile-layout-active #btnWorkerSubmitSmr {
+  height: 28px !important;
+  padding: 0 9px !important;
+  font-size: 11px !important;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border-radius: 8px !important;
+}
+body.mobile-layout-active .smr-chk-list {
+  gap: 5px !important;
+  margin-top: 4px !important;
+}
+body.mobile-layout-active .smr-chk-row {
+  padding: 6px 7px !important;
+  border-radius: 9px !important;
+  border: 1px solid #E6EAF2 !important;
+  border-bottom: 1px solid #E6EAF2 !important;
+  margin-bottom: 0 !important;
+  gap: 4px !important;
+}
+body.mobile-layout-active .smr-chk-row-top {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: 100% !important;
+}
+body.mobile-layout-active .smr-chk-row-top > div {
+  gap: 5px !important;
+}
+body.mobile-layout-active .smr-chk-ic {
+  font-size: 13px !important;
+}
+body.mobile-layout-active .smr-chk-row-title {
+  flex: 1 !important;
+  min-width: 0 !important;
+  font-size: 12px !important;
+  line-height: 1.2 !important;
+  font-weight: 700 !important;
+}
+body.mobile-layout-active .smr-chk-badge {
+  flex-shrink: 0 !important;
+  font-size: 9.5px !important;
+  padding: 1px 5px !important;
+  white-space: nowrap !important;
+}
+body.mobile-layout-active .smr-chk-row-bottom {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 4px 6px !important;
+  flex-wrap: wrap !important;
+}
+body.mobile-layout-active .smr-chk-row-desc {
+  flex: 1 1 135px !important;
+  min-width: 0 !important;
+  font-size: 11px !important;
+  line-height: 1.25 !important;
+  color: #64748B !important;
+}
+body.mobile-layout-active .smr-chk-row-ctrl {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  flex-shrink: 0 !important;
+  flex-wrap: nowrap !important;
+}
+body.mobile-layout-active #cardSmrActualEndDate {
+  width: 124px !important;
+  height: 27px !important;
+  padding: 2px 5px !important;
+  font-size: 11px !important;
+}
+body.mobile-layout-active #cardSmrFact {
+  width: 44px !important;
+  height: 25px !important;
+  padding: 1px 4px !important;
+  font-size: 11.5px !important;
+}
+body.mobile-layout-active .fo-checklist-box {
+  margin-top: 4px !important;
+  padding: 6px !important;
+  border-radius: 9px !important;
+  gap: 4px !important;
+}
+body.mobile-layout-active .fo-check-row {
+  padding: 5px 6px !important;
+  flex-wrap: nowrap !important;
+  gap: 5px !important;
+  align-items: center !important;
+}
+body.mobile-layout-active .fo-check-row-info {
+  min-width: 0 !important;
+  flex: 1 !important;
+}
+body.mobile-layout-active .fo-check-btns {
+  flex-shrink: 0 !important;
+}
+body.mobile-layout-active .fo-check-btns label.btn {
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 7px !important;
+  font-size: 11px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+/* ─── ЧАТЫ: ПОИСК, «+ НОВЫЙ», ЗВОНОК (v2.1.1) ─────────────────────────────── */
+
+.chat-direct-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  background: #FFFFFF;
+  border-bottom: 1px solid #E2E8F0;
+}
+.chat-direct-search {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid #CBD5E1;
+  border-radius: 9px;
+  font-size: 12.5px;
+  outline: none;
+}
+.chat-direct-search:focus {
+  border-color: #F97316;
+}
+.chat-new-btn {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: none;
+  background: #F97316;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.chat-user-row {
+  padding: 9px 12px;
+  border-bottom: 1px solid #F1F5F9;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #FFFFFF;
+}
+.chat-user-row:hover {
+  background: #FFF7ED;
+}
+.chat-user-avatar {
+  background: var(--orange);
+  color: #FFFFFF;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 13.5px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.chat-user-meta {
+  flex: 1;
+  min-width: 0;
+}
+.chat-user-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.chat-user-name {
+  font-weight: 700;
+  font-size: 13px;
+  color: #0F172A;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-user-time {
+  font-size: 10.5px;
+  color: #94A3B8;
+  flex-shrink: 0;
+}
+.chat-user-role {
+  font-size: 11px;
+  color: #64748B;
+  margin-top: 1px;
+}
+.chat-user-preview {
+  font-size: 11.5px;
+  color: #475569;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+.chat-row-call-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #F0FDF4;
+  border: 1px solid #BBF7D0;
+  color: #16A34A;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+.mob-chat-call-btn {
+  width: 30px !important;
+  height: 28px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  border: 1px solid #E2E8F0 !important;
+  background: #FFFFFF !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  font-size: 13.5px !important;
+  flex-shrink: 0;
+}
+.mob-chat-call-btn.has-phone {
+  background: #F0FDF4 !important;
+  border-color: #86EFAC !important;
+}
+.chat-empty-state {
+  padding: 20px 12px;
+  text-align: center;
+  color: #64748B;
+  font-size: 12.5px;
+}
+.chat-picker-modal {
+  max-width: 440px !important;
+  width: 94% !important;
+  padding: 14px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 82vh;
+}
+.chat-picker-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.chat-picker-hdr h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: #0F172A;
+}
+.chat-picker-search {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.chat-picker-list {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 55vh;
+}
+.chat-picker-row,
+.chat-call-sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  background: #F8FAFC;
+}
+.chat-picker-info,
+.chat-call-sheet-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.chat-picker-info b,
+.chat-call-sheet-info b {
+  font-size: 13px;
+  color: #0F172A;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-picker-info span,
+.chat-call-sheet-info span {
+  font-size: 11px;
+  color: #64748B;
+}
+.chat-picker-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.chat-call-sheet-btn {
+  padding: 6px 11px;
+  border-radius: 9px;
+  background: #16A34A;
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
 }

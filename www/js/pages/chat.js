@@ -1,3 +1,277 @@
+function getChatUserDisplayName(u) {
+  var s = (u && (u.full_name || u.username)) ? String(u.full_name || u.username).trim() : '';
+  return s || ('Сотрудник' + (u && u.id ? (' #' + u.id) : ''));
+}
+
+function cleanPhoneForTel(raw) {
+  if (!raw) return '';
+  var s = String(raw).trim();
+  var digits = s.replace(/[^\d+]/g, '');
+  if (!digits) return '';
+  if (/^8\d{10}$/.test(digits)) return '+7' + digits.slice(1);
+  if (/^7\d{10}$/.test(digits)) return '+' + digits;
+  return digits;
+}
+window.cleanPhoneForTel = cleanPhoneForTel;
+
+function lookupUserPhone(userId, fallbackName) {
+  var sources = []
+    .concat((S.chatList && S.chatList.users) || [])
+    .concat(S.users || [])
+    .concat(S.taskChatMembers || [])
+    .concat((S._companyHandbook && S._companyHandbook.specialists) || []);
+  for (var i = 0; i < sources.length; i++) {
+    var u = sources[i];
+    if (!u) continue;
+    if (userId != null && String(u.id) === String(userId) && u.phone) return String(u.phone);
+    var nm = String(u.full_name || u.username || '').trim().toLowerCase();
+    if (fallbackName && nm && nm === String(fallbackName).trim().toLowerCase() && u.phone) return String(u.phone);
+  }
+  return '';
+}
+
+function openChatCallSheet(contacts, title) {
+  var seen = {};
+  var cleanList = [];
+  (contacts || []).forEach(function(c) {
+    if (!c || !c.phone) return;
+    var tel = cleanPhoneForTel(c.phone);
+    if (!tel || tel.length < 5 || seen[tel]) return;
+    seen[tel] = true;
+    cleanList.push({
+      name: c.name || 'Контакт',
+      roleLabel: c.roleLabel || '',
+      phone: String(c.phone).trim(),
+      tel: tel
+    });
+  });
+
+  if (!cleanList.length) {
+    if (typeof showToast === 'function') showToast('Номер телефона не указан в профиле', 'info');
+    return;
+  }
+
+  var old = document.getElementById('_chat_call_sheet');
+  if (old) old.remove();
+
+  var modal = document.createElement('div');
+  modal.id = '_chat_call_sheet';
+  modal.className = 'modal-overlay';
+  modal.onclick = function(e) { if (e.target === modal) modal.remove(); };
+  modal.innerHTML = '<div class="modal-box chat-picker-modal">' +
+    '<div class="chat-picker-hdr">' +
+      '<h3>📞 ' + escHtml(title || 'Позвонить') + '</h3>' +
+      '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_chat_call_sheet\').remove()">✕</button>' +
+    '</div>' +
+    '<div class="chat-picker-list">' +
+      cleanList.map(function(c) {
+        return '<div class="chat-call-sheet-row">' +
+          '<div class="chat-call-sheet-info">' +
+            '<b>' + escHtml(c.name) + '</b>' +
+            '<span>' + escHtml((c.roleLabel ? (c.roleLabel + ' · ') : '') + c.phone) + '</span>' +
+          '</div>' +
+          '<a href="tel:' + escHtml(c.tel) + '" class="chat-call-sheet-btn">📞 Позвонить</a>' +
+        '</div>';
+      }).join('') +
+    '</div>' +
+  '</div>';
+  document.body.appendChild(modal);
+}
+window.openChatCallSheet = openChatCallSheet;
+
+function openTaskCallSheet(taskId) {
+  var tid = taskId || S.activeTaskChatId || (S.taskChatRoom && S.taskChatRoom.task_id) || S.cardId;
+  var t = (S.tasks || []).find(function(x) { return String(x.id) === String(tid); }) || {};
+  var contacts = [];
+
+  var contactStr = String(t.contact || t.contactInfo || '').trim();
+  if (contactStr) {
+    var mTel = contactStr.match(/(?:\+7|8|7)[\d\s\-()]{8,16}/);
+    if (mTel) {
+      contacts.push({ name: contactStr.replace(mTel[0], '').replace(/[,:;.\-]+$/,'').trim() || 'Контакт на объекте', roleLabel: 'Объект', phone: mTel[0] });
+    }
+  }
+  if (t.manager) {
+    var mgrPhone = lookupUserPhone(null, t.manager);
+    if (mgrPhone) contacts.push({ name: t.manager, roleLabel: 'Менеджер', phone: mgrPhone });
+  }
+  var subs = (window._curCardSubcontracts && Array.isArray(window._curCardSubcontracts)) ? window._curCardSubcontracts : [];
+  subs.forEach(function(s) {
+    if (s && String(s.task_id) === String(tid) && s.installer_phone) {
+      contacts.push({ name: s.installer_fio || s.contractor_name || 'Монтажник', roleLabel: 'Подрядчик', phone: s.installer_phone });
+    }
+  });
+  (S.taskChatMembers || []).forEach(function(m) {
+    if (!m) return;
+    var p = m.phone || lookupUserPhone(m.id, m.full_name || m.username);
+    if (p) {
+      var rInfo = (typeof getUserRoleInfo === 'function') ? getUserRoleInfo(m.role) : { name: '' };
+      contacts.push({ name: getChatUserDisplayName(m), roleLabel: rInfo.name || 'Участник', phone: p });
+    }
+  });
+
+  if (!contacts.length && tid) {
+    api('/chats/task/' + encodeURIComponent(tid)).then(function(res) {
+      if (res && Array.isArray(res.members)) {
+        S.taskChatMembers = res.members;
+        var extra = [];
+        res.members.forEach(function(m) {
+          var p = m.phone || lookupUserPhone(m.id, m.full_name || m.username);
+          if (p) extra.push({ name: getChatUserDisplayName(m), roleLabel: 'Участник чата', phone: p });
+        });
+        openChatCallSheet(extra, 'Позвонить по заявке #' + tid);
+      } else {
+        openChatCallSheet([], 'Позвонить по заявке #' + tid);
+      }
+    }).catch(function() {
+      openChatCallSheet([], 'Позвонить по заявке #' + tid);
+    });
+    return;
+  }
+
+  openChatCallSheet(contacts, 'Позвонить по заявке #' + (tid || ''));
+}
+window.openTaskCallSheet = openTaskCallSheet;
+
+function renderDirectUsersList(users, query) {
+  var sidebar = document.getElementById('chat-sidebar-users');
+  if (!sidebar) return;
+  var list = Array.isArray(users) ? users.slice() : ((S.chatList && Array.isArray(S.chatList.users)) ? S.chatList.users.slice() : []);
+  var q = String(query != null ? query : (S._directChatQuery || '')).trim().toLowerCase();
+  S._directChatQuery = q;
+
+  if (q) {
+    list = list.filter(function(u) {
+      var roleInfo = getUserRoleInfo(u && u.role);
+      var hay = (getChatUserDisplayName(u) + ' ' + (roleInfo.name || '') + ' ' + (u.last_message_text || '')).toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+  }
+
+  list.sort(function(a, b) {
+    var aHas = Boolean((a && (a.direct_room_id || a.last_message_text || a.last_message_time)));
+    var bHas = Boolean((b && (b.direct_room_id || b.last_message_text || b.last_message_time)));
+    if (aHas !== bHas) return aHas ? -1 : 1;
+    var at = a && a.last_message_time ? (Date.parse(a.last_message_time) || 0) : 0;
+    var bt = b && b.last_message_time ? (Date.parse(b.last_message_time) || 0) : 0;
+    if (at !== bt) return bt - at;
+    return getChatUserDisplayName(a).localeCompare(getChatUserDisplayName(b), 'ru');
+  });
+
+  if (!list.length) {
+    sidebar.innerHTML = '<div class="chat-empty-state">' +
+      '<div>' + (q ? 'По запросу собеседники не найдены' : 'Нет доступных собеседников') + '</div>' +
+      (!q ? '<button type="button" class="btn btn-sm btn-ghost" onclick="reloadChatList()" style="margin-top:8px">🔄 Обновить</button>' : '') +
+    '</div>';
+    return;
+  }
+
+  sidebar.innerHTML = list.map(function(u) {
+    var displayName = getChatUserDisplayName(u);
+    var initial = (displayName.charAt(0) || 'U').toUpperCase();
+    var avatarContent = u.avatar_url
+      ? '<img src="' + escHtml(u.avatar_url) + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" onerror="this.parentElement.innerHTML=\'' + escHtml(initial) + '\'">'
+      : escHtml(initial);
+    var roleInfo = getUserRoleInfo(u.role);
+    var rawPhone = u.phone || '';
+    var tel = cleanPhoneForTel(rawPhone);
+    var nameEscAttr = escHtml(displayName.replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+    var avEscAttr = escHtml(String(u.avatar_url || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+    var phEscAttr = escHtml(String(rawPhone).replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+    var preview = u.last_message_text
+      ? '<div class="chat-user-preview">' + escHtml(u.last_message_text) + '</div>'
+      : '';
+    var timeHtml = u.last_message_time
+      ? '<span class="chat-user-time">' + escHtml(formatChatTime(u.last_message_time)) + '</span>'
+      : '';
+
+    return '<div class="chat-user-row" onclick="openDirectChat(' + Number(u.id) + ', \'' + nameEscAttr + '\', \'' + avEscAttr + '\', \'' + phEscAttr + '\')">' +
+      '<div class="chat-user-avatar">' + avatarContent + '</div>' +
+      '<div class="chat-user-meta">' +
+        '<div class="chat-user-top">' +
+          '<span class="chat-user-name">' + escHtml(displayName) + '</span>' +
+          timeHtml +
+        '</div>' +
+        '<div class="chat-user-role"><span class="chat-role-icon">' + roleInfo.icon + '</span> ' + escHtml(roleInfo.name) + '</div>' +
+        preview +
+      '</div>' +
+      (tel ? '<a href="tel:' + escHtml(tel) + '" class="chat-row-call-btn" onclick="event.stopPropagation()" title="Позвонить ' + escHtml(rawPhone) + '">📞</a>' : '') +
+    '</div>';
+  }).join('');
+}
+
+window.handleDirectChatSearch = function(q) {
+  renderDirectUsersList(null, q);
+};
+
+window.openNewChatPickerModal = function() {
+  var old = document.getElementById('_new_chat_picker_modal');
+  if (old) old.remove();
+
+  var modal = document.createElement('div');
+  modal.id = '_new_chat_picker_modal';
+  modal.className = 'modal-overlay';
+  modal.onclick = function(e) { if (e.target === modal) modal.remove(); };
+  modal.innerHTML = '<div class="modal-box chat-picker-modal">' +
+    '<div class="chat-picker-hdr">' +
+      '<h3>💬 Начать диалог</h3>' +
+      '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_new_chat_picker_modal\').remove()">✕</button>' +
+    '</div>' +
+    '<input type="text" id="newChatPickerSearch" class="input chat-picker-search" placeholder="🔍 Поиск по имени или роли..." oninput="window.filterNewChatPicker(this.value)">' +
+    '<div id="_new_chat_picker_list" class="chat-picker-list">Загрузка сотрудников…</div>' +
+  '</div>';
+  document.body.appendChild(modal);
+
+  function fillPicker(q) {
+    var box = document.getElementById('_new_chat_picker_list');
+    if (!box) return;
+    var users = (S.chatList && Array.isArray(S.chatList.users)) ? S.chatList.users : [];
+    var lq = String(q || '').trim().toLowerCase();
+    var filtered = lq ? users.filter(function(u) {
+      var r = getUserRoleInfo(u && u.role);
+      return (getChatUserDisplayName(u) + ' ' + (r.name || '')).toLowerCase().indexOf(lq) !== -1;
+    }) : users;
+
+    if (!filtered.length) {
+      box.innerHTML = '<div class="chat-empty-state">Сотрудники не найдены</div>';
+      return;
+    }
+
+    box.innerHTML = filtered.map(function(u) {
+      var nm = getChatUserDisplayName(u);
+      var r = getUserRoleInfo(u && u.role);
+      var tel = cleanPhoneForTel(u && u.phone);
+      var nmAttr = escHtml(nm.replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+      var avAttr = escHtml(String((u && u.avatar_url) || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+      var phAttr = escHtml(String((u && u.phone) || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+      return '<div class="chat-picker-row">' +
+        '<div class="chat-picker-info">' +
+          '<b>' + escHtml(nm) + '</b>' +
+          '<span><span class="chat-role-icon">' + r.icon + '</span> ' + escHtml(r.name) + '</span>' +
+        '</div>' +
+        '<div class="chat-picker-acts">' +
+          (tel ? '<a href="tel:' + escHtml(tel) + '" class="chat-row-call-btn" title="Позвонить">📞</a>' : '') +
+          '<button type="button" class="btn btn-xs btn-primary" onclick="document.getElementById(\'_new_chat_picker_modal\').remove();openDirectChat(' + Number(u.id) + ',\'' + nmAttr + '\',\'' + avAttr + '\',\'' + phAttr + '\')">💬 Написать</button>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  window.filterNewChatPicker = fillPicker;
+
+  if (S.chatList && Array.isArray(S.chatList.users) && S.chatList.users.length) {
+    fillPicker('');
+  } else {
+    api('/chats').then(function(res) {
+      if (res) S.chatList = res;
+      fillPicker(document.getElementById('newChatPickerSearch')?.value || '');
+    }).catch(function() {
+      var box = document.getElementById('_new_chat_picker_list');
+      if (box) box.innerHTML = '<div class="chat-empty-state">Не удалось загрузить список сотрудников</div>';
+    });
+  }
+};
+
 function pageChat() {
   // Запускаем подключение WebSockets если ещё не подключены
   initChatSocket();
@@ -5,47 +279,34 @@ function pageChat() {
   if (!S.chatSidebarTab) S.chatSidebarTab = 'direct';
   var isWorker = S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
 
-  // Запрашиваем списки чатов с сервера
-  api('/chats').then(function(res) {
-    if (!res) return;
-    S.chatList = res;
-
-    // Генерируем список личек с поддержкой аватарок
-    var usersHtml = (res.users || []).map(function(u) {
-      var displayName = u.full_name || u.username;
-      var initial = (displayName.trim()[0] || 'U').toUpperCase();
-      var avatarContent = u.avatar_url 
-        ? '<img src="' + escHtml(u.avatar_url) + '" style="width:100%;height:100%;object-fit:cover;border-radius:50%;" onerror="this.parentElement.innerHTML=\'' + initial + '\'">'
-        : initial;
-
-      var roleInfo = getUserRoleInfo(u.role);
-
-      return `
-        <div onclick="openDirectChat(${u.id}, '${escHtml(displayName)}', '${escHtml(u.avatar_url || '')}')" 
-             style="padding:10px 14px; border-bottom:1px solid var(--border); cursor:pointer; display:flex; align-items:center; gap:10px;"
-             onmouseover="this.style.background='var(--orange-bg)'" onmouseout="this.style.background='#fff'">
-          <div style="background:var(--orange); color:#fff; width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:.85rem; flex-shrink:0; overflow:hidden;">
-            ${avatarContent}
-          </div>
-          <div style="overflow:hidden;">
-            <div style="font-weight:600; font-size:.85rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(displayName)}</div>
-            <div style="font-size:.7rem; color:var(--text-3)"><span class="chat-role-icon">${roleInfo.icon}</span> ${roleInfo.name}</div>
-          </div>
-        </div>
-      `;
-    }).join('');
-
-    var sidebar = document.getElementById('chat-sidebar-users');
-    if (sidebar) sidebar.innerHTML = usersHtml || '<div class="p t3">Нет доступных собеседников</div>';
-
-    if (window.renderTaskChatsList) {
-      window.renderTaskChatsList(res.taskChats);
+  setTimeout(function() {
+    if (S.chatList && Array.isArray(S.chatList.users)) {
+      renderDirectUsersList(S.chatList.users, S._directChatQuery || '');
     }
-    var badge = document.getElementById('chatTabBadge_tasks');
-    if (badge && res.taskChats) {
-      badge.textContent = res.taskChats.length || '';
+    if (S.chatList && Array.isArray(S.chatList.taskChats) && window.renderTaskChatsList) {
+      window.renderTaskChatsList(S.chatList.taskChats);
     }
-  });
+    api('/chats').then(function(res) {
+      if (!res) throw new Error('Пустой ответ сервера');
+      S.chatList = res;
+      renderDirectUsersList(res.users || [], S._directChatQuery || '');
+      if (window.renderTaskChatsList) {
+        window.renderTaskChatsList(res.taskChats);
+      }
+      var badge = document.getElementById('chatTabBadge_tasks');
+      if (badge && res.taskChats) {
+        badge.textContent = res.taskChats.length || '';
+      }
+    }).catch(function() {
+      var sidebar = document.getElementById('chat-sidebar-users');
+      if (sidebar && (!S.chatList || !Array.isArray(S.chatList.users))) {
+        sidebar.innerHTML = '<div class="chat-empty-state">' +
+          '<div>Не удалось загрузить диалоги</div>' +
+          '<button type="button" class="btn btn-sm btn-ghost" onclick="reloadChatList()" style="margin-top:8px">🔄 Повторить</button>' +
+        '</div>';
+      }
+    });
+  }, 0);
 
   if (S.aiActive) {
     setTimeout(initAiChat, 30);
@@ -89,7 +350,11 @@ function pageChat() {
             </div>
           </div>
           ` : ''}
-          <div style="padding:8px 14px; font-size:.7rem; font-weight:700; color:var(--text-3); text-transform:uppercase; margin-top:8px">Личные сообщения</div>
+          <div class="chat-direct-toolbar">
+            <input type="text" id="directChatSearchInput" class="chat-direct-search" placeholder="🔍 Найти сотрудника..." value="${escHtml(S._directChatQuery || '')}" oninput="handleDirectChatSearch(this.value)">
+            <button type="button" id="btnNewDirectChat" class="chat-new-btn" onclick="openNewChatPickerModal()">+ Новый</button>
+          </div>
+          <div style="padding:6px 14px; font-size:.7rem; font-weight:700; color:var(--text-3); text-transform:uppercase;">Личные сообщения</div>
           <div id="chat-sidebar-users">Загрузка...</div>
         </div>
 
@@ -183,6 +448,7 @@ function pageChat() {
             <div style="font-weight:700; font-size:1rem; display:flex; align-items:center; gap:10px; flex:1; min-width:0; overflow:hidden" id="chat-title">
               <span>Выберите чат слева</span>
             </div>
+            <a id="mainChatCallBtn" href="#" class="btn btn-xs btn-ghost mob-chat-call-btn" style="display:none;text-decoration:none" onclick="return window._onMainChatCallClick(event)" title="Позвонить">📞</a>
             <button type="button" id="mainChatFilesFilterBtn" class="btn btn-xs btn-ghost mob-chat-files-btn${S._mainChatOnlyFiles ? ' is-active' : ''}" onclick="window.toggleMainChatFilesFilter()" title="Показать только сообщения с файлами">Файлы</button>
           </div>
         </div>
@@ -444,11 +710,63 @@ function openGeneralChat() {
   if (isWorker) return;
   if (!S.chatList || !S.chatList.generalChat) return;
   S.activeTaskChatId = null;
+  S.activeDirectPeer = null;
   openChatRoom(S.chatList.generalChat.id, '📢 Общий чат компании');
 }
 
-function openDirectChat(targetUserId, targetName) {
+function updateMainChatCallBtn() {
+  var btn = document.getElementById('mainChatCallBtn');
+  if (!btn) return;
+  if (S.activeTaskChatId) {
+    btn.style.display = 'inline-flex';
+    btn.setAttribute('href', '#call');
+    btn.classList.add('has-phone');
+    btn.title = 'Позвонить по заявке';
+    return;
+  }
+  if (S.activeDirectPeer) {
+    var tel = cleanPhoneForTel(S.activeDirectPeer.phone || lookupUserPhone(S.activeDirectPeer.id, S.activeDirectPeer.name));
+    btn.style.display = 'inline-flex';
+    if (tel) {
+      btn.setAttribute('href', 'tel:' + tel);
+      btn.classList.add('has-phone');
+      btn.title = 'Позвонить ' + S.activeDirectPeer.name;
+    } else {
+      btn.setAttribute('href', '#no-phone');
+      btn.classList.remove('has-phone');
+      btn.title = 'Телефон не указан';
+    }
+    return;
+  }
+  btn.style.display = 'none';
+}
+
+window._onMainChatCallClick = function(ev) {
+  if (S.activeTaskChatId) {
+    if (ev) ev.preventDefault();
+    openTaskCallSheet(S.activeTaskChatId);
+    return false;
+  }
+  if (S.activeDirectPeer) {
+    var tel = cleanPhoneForTel(S.activeDirectPeer.phone || lookupUserPhone(S.activeDirectPeer.id, S.activeDirectPeer.name));
+    if (!tel) {
+      if (ev) ev.preventDefault();
+      if (typeof showToast === 'function') showToast('Телефон не указан в профиле сотрудника', 'info');
+      return false;
+    }
+    return true;
+  }
+  if (ev) ev.preventDefault();
+  return false;
+};
+
+function openDirectChat(targetUserId, targetName, targetAvatar, targetPhone) {
   S.activeTaskChatId = null;
+  S.activeDirectPeer = {
+    id: targetUserId,
+    name: targetName,
+    phone: targetPhone || lookupUserPhone(targetUserId, targetName)
+  };
   api('/chats/direct', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -484,6 +802,7 @@ function openChatRoom(roomId, title) {
   if (titleEl) titleEl.innerHTML = '<span>' + escHtml(title) + '</span>';
   var inputArea = document.getElementById('chat-input-area');
   if (inputArea) inputArea.style.display = 'flex';
+  updateMainChatCallBtn();
 
   // Входим в комнату на сервере по WebSocket
   if (S.socket) S.socket.emit('join-room', roomId);
@@ -499,10 +818,14 @@ function openChatRoom(roomId, title) {
 function openTaskChatInMessenger(taskId) {
   var wasAi = S.aiActive;
   S.aiActive = false;
+  S.activeDirectPeer = null;
   S.activeTaskChatId = taskId;
   if (wasAi) {
     renderApp();
   }
+
+  var cont = document.getElementById('chat-main-container');
+  if (cont) cont.classList.add('chat-open-mobile');
 
   var titleEl = document.getElementById('chat-title');
   if (titleEl) {
@@ -510,6 +833,7 @@ function openTaskChatInMessenger(taskId) {
   }
   var inputArea = document.getElementById('chat-input-area');
   if (inputArea) inputArea.style.display = 'flex';
+  updateMainChatCallBtn();
 
   renderTaskChatsList();
 
@@ -545,12 +869,12 @@ function openTaskChatInMessenger(taskId) {
               </div>
             </div>
           </div>
-          <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
-            <button type="button" class="btn btn-xs btn-ghost chat-members-btn" onclick="openChatMembersModal(${room.id}, '${escHtml(String(taskId))}')" title="Управление участниками" style="font-size:.76rem; padding:4px 8px;">
-              👥 Участники (${membersCount})
+          <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
+            <button type="button" class="btn btn-xs btn-ghost chat-members-btn" onclick="openChatMembersModal(${room.id}, '${escHtml(String(taskId))}')" title="Управление участниками" style="font-size:.76rem; padding:4px 6px;">
+              👥 <span class="mob-hide-on-mobile">Участники </span>(${membersCount})
             </button>
-            <button type="button" class="btn btn-xs btn-ghost" onclick="openCard('${escHtml(String(taskId))}')" title="Перейти в карточку заявки" style="font-size:.76rem; padding:4px 8px; font-weight:600;">
-              В карточку ↗
+            <button type="button" class="btn btn-xs btn-ghost mob-chat-card-btn" onclick="openCard('${escHtml(String(taskId))}')" title="Перейти в карточку заявки" style="font-size:.76rem; padding:4px 6px; font-weight:600;">
+              <span class="mob-hide-on-mobile">В карточку </span>↗
             </button>
           </div>
         </div>
@@ -643,7 +967,12 @@ function renderTaskChatsList(taskChats) {
   var el = document.getElementById('chat-sidebar-tasks-list');
   if (!el) return;
 
-  if (!list.length) {
+  var existingIds = list.map(function(t) { return String(t.task_id); });
+  var unstartedTasks = (S.tasks || []).filter(function(t) {
+    return t && !existingIds.includes(String(t.id));
+  }).slice(0, 10);
+
+  if (!list.length && !unstartedTasks.length) {
     el.innerHTML = '<div style="padding:1.5rem 1rem; text-align:center; color:var(--text-3); font-size:.82rem;">' +
       '<div style="font-size:1.8rem; margin-bottom:6px">📋</div>' +
       '<div style="font-weight:600">Нет активных чатов по заявкам</div>' +
@@ -652,7 +981,23 @@ function renderTaskChatsList(taskChats) {
     return;
   }
 
-  el.innerHTML = list.map(renderTaskChatCardHtml).join('');
+  var html = list.length ? list.map(renderTaskChatCardHtml).join('') : '';
+  if (unstartedTasks.length) {
+    html += '<div style="padding:6px 12px; font-size:.7rem; font-weight:700; color:var(--text-3); text-transform:uppercase; background:#f1f5f9; border-bottom:1px solid var(--border)">Начать чат по заявке</div>';
+    html += unstartedTasks.map(function(t) {
+      return '<div onclick="openTaskChatInMessenger(\'' + escHtml(String(t.id)) + '\')" ' +
+        'style="padding:9px 12px; border-bottom:1px solid var(--border); cursor:pointer; background:#fff">' +
+        '<div style="display:flex; align-items:center; justify-content:space-between">' +
+          '<span style="font-weight:700; font-size:.85rem; color:var(--orange)">+ #' + escHtml(String(t.id)) + '</span>' +
+          '<span style="font-size:.7rem; color:var(--text-3)">' + escHtml(t.region || '') + '</span>' +
+        '</div>' +
+        '<div style="font-size:.74rem; color:var(--text-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis">' +
+          escHtml(t.address || t.title || 'Открыть чат') +
+        '</div>' +
+      '</div>';
+    }).join('');
+  }
+  el.innerHTML = html;
 }
 window.renderTaskChatsList = renderTaskChatsList;
 
@@ -957,6 +1302,7 @@ function reloadChatList() {
   api('/chats').then(function(res) {
     if (!res) return;
     S.chatList = res;
+    renderDirectUsersList(res.users || [], S._directChatQuery || '');
     if (window.renderTaskChatsList) {
       window.renderTaskChatsList(res.taskChats);
     }
@@ -964,7 +1310,7 @@ function reloadChatList() {
     if (badge && res.taskChats) {
       badge.textContent = res.taskChats.length || '';
     }
-  });
+  }).catch(function() {});
 }
 window.reloadChatList = reloadChatList;
 
@@ -1009,6 +1355,11 @@ function renderChatMembersModalDOM(roomId, taskId, members) {
       : '<div style="width:32px;height:32px;border-radius:50%;background:var(--orange);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.8rem">' + initial + '</div>';
 
     var roleInfo = (typeof getUserRoleInfo === 'function') ? getUserRoleInfo(m.role) : { name: m.role || '', icon: '👤' };
+    var memberName = getChatUserDisplayName(m);
+    var memberTel = cleanPhoneForTel(m.phone || lookupUserPhone(m.id, memberName));
+    var callBtn = memberTel
+      ? '<a href="tel:' + escHtml(memberTel) + '" class="chat-row-call-btn" title="Позвонить ' + escHtml(m.phone || '') + '">📞</a>'
+      : '';
 
     var removeBtn = (canManage && m.id !== currentUserId)
       ? '<button type="button" class="btn btn-xs btn-ghost" style="color:var(--red);padding:2px 6px" onclick="removeChatMember(' + roomId + ', ' + m.id + ', \'' + taskId + '\')" title="Исключить из чата">✕</button>'
@@ -1018,11 +1369,11 @@ function renderChatMembersModalDOM(roomId, taskId, members) {
       '<div style="display:flex;align-items:center;gap:10px">' +
         avatarHtml +
         '<div>' +
-          '<div style="font-weight:600;font-size:.85rem;color:var(--text)">' + escHtml(m.full_name || m.username) + (m.id === currentUserId ? ' <span style="font-size:.7rem;color:var(--text-3)">(Вы)</span>' : '') + '</div>' +
+          '<div style="font-weight:600;font-size:.85rem;color:var(--text)">' + escHtml(memberName) + (m.id === currentUserId ? ' <span style="font-size:.7rem;color:var(--text-3)">(Вы)</span>' : '') + '</div>' +
           '<div style="font-size:.7rem;color:var(--text-3)"><span class="chat-role-icon">' + roleInfo.icon + '</span> ' + roleInfo.name + '</div>' +
         '</div>' +
       '</div>' +
-      removeBtn +
+      '<div style="display:flex;align-items:center;gap:6px">' + callBtn + removeBtn + '</div>' +
     '</div>';
   }).join('');
 

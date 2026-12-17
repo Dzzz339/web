@@ -9258,19 +9258,19 @@ function renderSmrChecklist(taskId) {
     });
     var linksHtml = matched.map(function(a) {
       var cleanName = (typeof fixMojibake === 'function' ? fixMojibake(a.original_name) : a.original_name) || 'фото';
-      var thumbUrl = (typeof window.withAuthToken === 'function') ? window.withAuthToken('/api/attachments/' + Number(a.id)) : ('/api/attachments/' + Number(a.id));
+      var thumbUrl = (typeof window.withAuthToken === 'function') ? window.withAuthToken('/api/attachments/' + Number(a.id) + '/file') : ('/api/attachments/' + Number(a.id) + '/file');
       return '<button type="button" class="btn btn-xs btn-ghost js-fo-open-att fo-att-pill" data-att-id="' + Number(a.id) + '" data-att-name="' + escHtml(cleanName) + '">' +
         '<img src="' + escHtml(thumbUrl) + '" class="fo-thumb-mini" alt="" onerror="this.style.display=\'none\'">' +
         '<span>' + escHtml(cleanName) + '</span>' +
       '</button>';
     }).join(' ');
     return '<div class="fo-check-row" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 8px;border:1px solid #e2e8f0;border-radius:4px;background:#f8fafc">' +
-      '<div style="flex:1;min-width:180px">' +
+      '<div class="fo-check-row-info" style="flex:1;min-width:0">' +
         '<div style="font-size:.76rem;font-weight:600;color:var(--text)">' + (matched.length ? '✅ ' : '⬜ ') + escHtml(fo.label) + (matched.length ? (' <span class="badge b-green">' + matched.length + ' шт.</span>') : '') + '</div>' +
         (linksHtml ? ('<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">' + linksHtml + '</div>') : '') +
       '</div>' +
       '<div class="fo-check-btns" style="display:flex;gap:4px;align-items:center">' +
-        '<label class="btn btn-xs btn-ghost" title="Выбрать фото из галереи или с диска" style="cursor:pointer;margin:0">📁 Загрузить<input type="file" multiple accept="image/*" class="js-fo-upload-input" data-fo-key="' + escHtml(fo.key) + '" data-fo-label="' + escHtml(fo.label) + '" style="display:none"></label>' +
+        '<label class="btn btn-xs btn-ghost" title="Выбрать фото из галереи или с диска" style="cursor:pointer;margin:0">📁<span class="mob-hide-on-mobile"> Загрузить</span><input type="file" multiple accept="image/*" class="js-fo-upload-input" data-fo-key="' + escHtml(fo.key) + '" data-fo-label="' + escHtml(fo.label) + '" style="display:none"></label>' +
         '<label class="btn btn-xs btn-outline" title="Сделать снимок с камеры телефона" style="cursor:pointer;margin:0">📷 Снять<input type="file" accept="image/*" capture="environment" class="js-fo-upload-input" data-fo-key="' + escHtml(fo.key) + '" data-fo-label="' + escHtml(fo.label) + '" style="display:none"></label>' +
       '</div>' +
     '</div>';
@@ -9332,7 +9332,7 @@ function renderSmrChecklist(taskId) {
         : (tmcAccepted ? 'ТМЦ приняты в подотчет монтажником' : (tmcWrittenOff ? 'ТМЦ списаны со склада' : 'Подотчет ТМЦ не акцептован')),
       passed: checkTmc,
       action: isWorker
-        ? '<button type="button" class="btn btn-xs btn-ghost" id="btnChecklistGoSupply" title="Перейти на вкладку «Закрытие и учет ТМЦ» для заполнения фактического расхода" style="font-size:.7rem;padding:2px 6px">Подать отчёт по использованию →</button>'
+        ? '<button type="button" class="btn btn-xs btn-ghost" id="btnChecklistGoSupply" title="Перейти на вкладку «Закрытие и учет ТМЦ» для заполнения фактического расхода" style="font-size:.7rem;padding:2px 6px">Подать отчёт<span class="mob-hide-on-mobile"> по использованию</span> →</button>'
         : '<button type="button" class="btn btn-xs btn-ghost" onclick="setCardTab(\'supply\')" style="font-size:.7rem;padding:2px 6px">Перейти к ТМЦ →</button>'
     }
   ];
@@ -9355,20 +9355,18 @@ function renderSmrChecklist(taskId) {
     var icon = item.passed ? '✅' : '⏳';
     var badgeClass = item.passed ? 'badge b-green' : 'badge b-orange';
     var badgeText = item.passed ? '✓ Выполнено' : 'Требуется';
-    return '<div style="display:flex;flex-direction:column;padding:6px 8px;border-bottom:1px solid #f1f5f9;gap:4px;background:#ffffff;border-radius:4px;margin-bottom:3px">' +
-      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+    var hasCtrls = Boolean(item.inlineControl || (!item.passed && item.action));
+    return '<div class="smr-chk-row" style="display:flex;flex-direction:column;padding:6px 8px;border-bottom:1px solid #f1f5f9;gap:4px;background:#ffffff;border-radius:4px;margin-bottom:3px">' +
+      '<div class="smr-chk-row-top" style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%">' +
         '<div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1">' +
-          '<span style="font-size:1rem;line-height:1">' + icon + '</span>' +
-          '<div style="min-width:0">' +
-            '<div style="font-size:.8rem;font-weight:700;color:var(--text)">' + item.title + '</div>' +
-            '<div style="font-size:.73rem;color:var(--text-3)">' + item.desc + '</div>' +
-          '</div>' +
+          '<span class="smr-chk-ic" style="font-size:1rem;line-height:1;flex-shrink:0">' + icon + '</span>' +
+          '<div class="smr-chk-row-title" style="font-size:.8rem;font-weight:700;color:var(--text);min-width:0">' + item.title + '</div>' +
         '</div>' +
-        '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
-          (item.inlineControl || '') +
-          '<span class="' + badgeClass + '" style="font-size:.7rem;padding:2px 6px">' + badgeText + '</span>' +
-          (!item.passed ? item.action : '') +
-        '</div>' +
+        '<span class="' + badgeClass + ' smr-chk-badge" style="font-size:.7rem;padding:2px 6px;flex-shrink:0;white-space:nowrap">' + badgeText + '</span>' +
+      '</div>' +
+      '<div class="smr-chk-row-bottom" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">' +
+        '<div class="smr-chk-row-desc" style="font-size:.73rem;color:var(--text-3);min-width:0;flex:1">' + item.desc + '</div>' +
+        (hasCtrls ? ('<div class="smr-chk-row-ctrl" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0">' + (item.inlineControl || '') + (!item.passed ? item.action : '') + '</div>') : '') +
       '</div>' +
       (item.extraBlock || '') +
     '</div>';
@@ -9389,15 +9387,15 @@ function renderSmrChecklist(taskId) {
       : '<span class="badge b-orange" style="font-weight:700;font-size:.75rem;padding:3px 8px">Осталось: ' + (items.length - passedCount) + '</span>';
   }
 
-  el.innerHTML = '<div style="background:' + bannerBg + ';border:1.5px solid ' + bannerBorder + ';border-radius:8px;padding:10px 12px">' +
-    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px">' +
-      '<div>' +
-        '<div style="font-weight:700;font-size:.86rem;color:' + bannerColor + '">' + bannerTitle + '</div>' +
-        '<div style="font-size:.74rem;color:' + bannerColor + ';opacity:.9">' + bannerSubtitle + '</div>' +
+  el.innerHTML = '<div class="smr-chk-card" style="background:' + bannerBg + ';border:1.5px solid ' + bannerBorder + ';border-radius:8px;padding:10px 12px">' +
+    '<div class="smr-chk-head" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px">' +
+      '<div class="smr-chk-head-l" style="min-width:0;flex:1">' +
+        '<div class="smr-chk-title" style="font-weight:700;font-size:.86rem;color:' + bannerColor + '">' + bannerTitle + '</div>' +
+        '<div class="smr-chk-sub" style="font-size:.74rem;color:' + bannerColor + ';opacity:.9">' + bannerSubtitle + '</div>' +
       '</div>' +
       checklistHeaderRightHtml +
     '</div>' +
-    '<div style="display:flex;flex-direction:column;gap:3px;margin-top:8px">' +
+    '<div class="smr-chk-list" style="display:flex;flex-direction:column;gap:3px;margin-top:8px">' +
       itemsHtml +
     '</div>' +
   '</div>';
@@ -12068,6 +12066,7 @@ function renderTaskChatComponent(taskId, isDrawer) {
           '</div>' +
         '</div>' +
         '<div style="display:flex;align-items:center;gap:6px">' +
+          '<button type="button" class="btn btn-xs btn-ghost mob-chat-call-btn" onclick="if(window.openTaskCallSheet)window.openTaskCallSheet(\'' + id + '\')" title="Позвонить участнику или контакту заявки">📞</button>' +
           '<button type="button" class="btn btn-xs btn-ghost chat-members-btn" onclick="openChatMembersModal(null, \'' + id + '\')" title="Управление участниками" style="font-size:.74rem">👥 Участники</button>' +
           '<button type="button" class="btn btn-xs btn-ghost" onclick="setCardTab(\'chat\');toggleTaskChatDrawer(null,false)" title="Развернуть во всю вкладку" style="font-size:.74rem">Вкладка ↗</button>' +
           '<button type="button" class="btn btn-xs btn-ghost" onclick="toggleTaskChatDrawer(null,false)" title="Закрыть шторку" style="font-size:1rem;line-height:1;padding:2px 7px">✕</button>' +
@@ -12082,6 +12081,7 @@ function renderTaskChatComponent(taskId, isDrawer) {
           '</div>' +
         '</div>' +
         '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0">' +
+          '<button type="button" class="btn btn-xs btn-ghost mob-chat-call-btn" onclick="if(window.openTaskCallSheet)window.openTaskCallSheet(\'' + id + '\')" title="Позвонить участнику или контакту заявки">📞</button>' +
           '<button type="button" class="btn btn-xs btn-ghost mob-chat-files-btn' + (S._taskChatOnlyFiles ? ' is-active' : '') + '" data-task-chat-files-btn="1" onclick="window.toggleTaskChatFilesFilter(\'' + id + '\')" title="Показать только вложения">Файлы</button>' +
           '<button type="button" class="btn btn-xs btn-ghost chat-members-btn" onclick="openChatMembersModal(null, \'' + id + '\')" title="Управление участниками" style="font-size:.74rem">👥</button>' +
           '<button type="button" class="btn btn-xs btn-ghost mob-hide-on-mobile" onclick="toggleTaskChatDrawer(\'' + id + '\',true)" title="Открыть в боковой шторке" style="font-size:.76rem">Открыть сбоку ◨</button>' +
