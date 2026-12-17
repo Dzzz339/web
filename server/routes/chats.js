@@ -50,28 +50,82 @@ async function resolveWorkerIdentity(user) {
   };
 }
 
-async function getAllowedDirectUsersForWorker(user) {
-  const ident = await resolveWorkerIdentity(user);
+async function fetchDirectUsersWithPreview(currentUserId, extraWhereSql, params) {
   const { rows } = await pool.query(
-    `SELECT DISTINCT u.id, u.role, u.full_name, u.avatar_url
-     FROM users u
-     LEFT JOIN specialists sp ON sp.id = u.specialist_id OR sp.user_id = u.id
-     WHERE u.id != $1
-       AND (
-         LOWER(COALESCE(u.role, '')) NOT IN ('worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin')
-         OR ($2::integer IS NOT NULL AND COALESCE(u.contractor_id, sp.contractor_id) = $2::integer)
-         OR EXISTS (
-           SELECT 1
-           FROM chat_members cm1
-           JOIN chat_members cm2 ON cm1.room_id = cm2.room_id
-           JOIN chat_rooms r ON r.id = cm1.room_id
-           WHERE cm1.user_id = $1 AND cm2.user_id = u.id AND r.type != 'group'
-         )
-       )
-     ORDER BY u.full_name ASC`,
-    [ident.id, ident.contractorId]
+    `SELECT sub.*,
+            dm.direct_room_id,
+            dm.last_message_text,
+            dm.last_message_time
+     FROM (
+       SELECT DISTINCT ON (u.id)
+              u.id, u.username, u.role, u.full_name, u.avatar_url,
+              COALESCE(NULLIF(TRIM(u.phone), ''), NULLIF(TRIM(sp.phone), '')) AS phone
+       FROM users u
+       LEFT JOIN specialists sp ON sp.id = u.specialist_id OR sp.user_id = u.id
+       WHERE u.id != $1
+       ${extraWhereSql || ''}
+       ORDER BY u.id, (sp.id = u.specialist_id) DESC NULLS LAST, sp.id ASC NULLS LAST
+     ) sub
+     LEFT JOIN LATERAL (
+       SELECT r.id AS direct_room_id,
+              lm.message_text AS last_message_text,
+              lm.created_at AS last_message_time
+       FROM chat_rooms r
+       JOIN chat_members cm1 ON cm1.room_id = r.id AND cm1.user_id = $1
+       JOIN chat_members cm2 ON cm2.room_id = r.id AND cm2.user_id = sub.id
+       LEFT JOIN LATERAL (
+         SELECT m.message_text, m.created_at
+         FROM chat_messages m
+         WHERE m.room_id = r.id
+         ORDER BY m.created_at DESC
+         LIMIT 1
+       ) lm ON true
+       WHERE r.type = 'direct'
+       ORDER BY COALESCE(lm.created_at, r.created_at) DESC
+       LIMIT 1
+     ) dm ON true
+     ORDER BY dm.last_message_time DESC NULLS LAST,
+              LOWER(COALESCE(NULLIF(TRIM(sub.full_name), ''), sub.username)) ASC`,
+    params
   );
   return rows;
+}
+
+async function fetchRoomMembers(roomId) {
+  const { rows } = await pool.query(`
+    SELECT u.id, u.username, u.full_name, u.avatar_url, u.role,
+           COALESCE(NULLIF(TRIM(u.phone), ''), NULLIF(TRIM(sp.phone), '')) AS phone
+    FROM chat_members cm
+    JOIN users u ON u.id = cm.user_id
+    LEFT JOIN LATERAL (
+      SELECT phone FROM specialists
+      WHERE id = u.specialist_id OR user_id = u.id
+      ORDER BY (id = u.specialist_id) DESC, id ASC
+      LIMIT 1
+    ) sp ON true
+    WHERE cm.room_id = $1
+    ORDER BY COALESCE(NULLIF(TRIM(u.full_name), ''), u.username) ASC
+  `, [roomId]);
+  return rows;
+}
+
+async function getAllowedDirectUsersForWorker(user) {
+  const ident = await resolveWorkerIdentity(user);
+  return fetchDirectUsersWithPreview(
+    ident.id,
+    `AND (
+      LOWER(COALESCE(u.role, '')) NOT IN ('worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin')
+      OR ($2::integer IS NOT NULL AND COALESCE(u.contractor_id, sp.contractor_id) = $2::integer)
+      OR EXISTS (
+        SELECT 1
+        FROM chat_members cm1
+        JOIN chat_members cm2 ON cm1.room_id = cm2.room_id
+        JOIN chat_rooms r ON r.id = cm1.room_id
+        WHERE cm1.user_id = $1 AND cm2.user_id = u.id AND r.type != 'group'
+      )
+    )`,
+    [ident.id, ident.contractorId]
+  );
 }
 
 async function isWorkerAllowedDirectTarget(user, targetUserId) {
@@ -177,13 +231,7 @@ router.get('/chats/task/:taskId', authenticateToken, async (req, res) => {
     `, [room.id]);
 
     // Участники
-    const { rows: members } = await pool.query(`
-      SELECT u.id, u.username, u.full_name, u.avatar_url, u.role
-      FROM chat_members cm
-      JOIN users u ON u.id = cm.user_id
-      WHERE cm.room_id = $1
-      ORDER BY u.full_name ASC
-    `, [room.id]);
+    const members = await fetchRoomMembers(room.id);
 
     res.json({ room, messages, members });
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -262,10 +310,7 @@ router.get('/chats', authenticateToken, async (req, res) => {
     // 1. Пользователи для создания ЛС 1-на-1 с учетом ролевой изоляции монтажников
     const users = worker
       ? await getAllowedDirectUsersForWorker(req.user)
-      : (await pool.query(
-          'SELECT id, username, role, full_name, avatar_url FROM users WHERE id != $1 ORDER BY full_name ASC, username ASC',
-          [req.user.id]
-        )).rows;
+      : await fetchDirectUsersWithPreview(req.user.id, '', [req.user.id]);
     
     // 2. Общий чат компании (скрыт для монтажников)
     let generalChat = null;
@@ -359,13 +404,7 @@ router.get('/chats/:roomId/members', authenticateToken, async (req, res) => {
       if (!check.exists) return res.status(404).json({ error: 'Комната чата не найдена' });
       if (!check.allowed) return res.status(403).json({ error: 'Нет доступа к этому чату' });
     }
-    const { rows } = await pool.query(`
-      SELECT u.id, u.username, u.full_name, u.avatar_url, u.role
-      FROM chat_members cm
-      JOIN users u ON u.id = cm.user_id
-      WHERE cm.room_id = $1
-      ORDER BY u.full_name ASC
-    `, [req.params.roomId]);
+    const rows = await fetchRoomMembers(req.params.roomId);
     res.json(rows);
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
