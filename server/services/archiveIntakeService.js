@@ -1,4 +1,5 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import zlib from 'zlib';
 import crypto from 'crypto';
@@ -7,7 +8,7 @@ import { UPLOADS_DIR, fixUtf8Filename } from '../middleware/upload.js';
 import { cleanAddressDaData } from './dadata.js';
 import { uploadFilesToSeafileTaskFolder, isSeafileConfigured } from './seafileService.js';
 
-const STAGING_ROOT = path.join(UPLOADS_DIR, '_archive_staging');
+const STAGING_ROOT = path.join(os.tmpdir(), 'stockeasy_archive_staging');
 if (!fs.existsSync(STAGING_ROOT)) fs.mkdirSync(STAGING_ROOT, { recursive: true });
 
 const MAX_ARCHIVE_FILES = 50;
@@ -172,8 +173,7 @@ function extractDocxXmlText(docxBuf) {
   }
 }
 
-function unpackArchiveToStaging(zipPath, stagingDir) {
-  const zipBuf = fs.readFileSync(zipPath);
+function unpackArchiveToStaging(zipBuf, stagingDir) {
   const entries = readZipEntriesFromBuffer(zipBuf);
   let edoNumber = '';
   const files = [];
@@ -505,8 +505,6 @@ export function enqueueArchiveJobs(userId, uploadedFiles, io) {
     fs.mkdirSync(stagingDir, { recursive: true });
 
     const stagedZipPath = path.join(stagingDir, 'source.zip');
-    fs.renameSync(file.path, stagedZipPath);
-
     const originalArchiveName = fixUtf8Filename(file.originalname || 'archive.zip');
     const job = {
       jobId,
@@ -530,7 +528,11 @@ export function enqueueArchiveJobs(userId, uploadedFiles, io) {
     };
 
     try {
-      const unpacked = unpackArchiveToStaging(stagedZipPath, stagingDir);
+      const zipBuf = fs.readFileSync(file.path);
+      try { fs.unlinkSync(file.path); } catch {}
+      fs.writeFileSync(stagedZipPath, zipBuf);
+
+      const unpacked = unpackArchiveToStaging(zipBuf, stagingDir);
       job.edoNumber = unpacked.edoNumber;
       job.files = unpacked.files;
       if (!job.files.length) {
@@ -541,9 +543,10 @@ export function enqueueArchiveJobs(userId, uploadedFiles, io) {
       emitJobUpdate(job);
       createdJobs.push(toPublicJob(job));
     } catch (e) {
+      try { if (fs.existsSync(file.path)) fs.unlinkSync(file.path); } catch {}
       job.status = 'error';
       job.error = e.message;
-      if (fs.existsSync(stagedZipPath)) fs.unlink(stagedZipPath, () => {});
+      try { if (fs.existsSync(stagedZipPath)) fs.unlinkSync(stagedZipPath); } catch {}
       job.zipPath = null;
       jobsMap.set(jobId, job);
       emitJobUpdate(job);

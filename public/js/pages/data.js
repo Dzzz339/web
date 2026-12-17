@@ -1508,17 +1508,34 @@ function uploadArchiveBatch(fileList) {
     if (zipBtn) { zipBtn.innerHTML = origHtml; zipBtn.disabled = false; }
     var added = Array.isArray(res.jobs) ? res.jobs : [];
     if (!Array.isArray(S.archiveJobs)) S.archiveJobs = [];
+    var rank = { queued: 0, processing: 1, ready: 2, error: 2, created: 3 };
+    var mergedAdded = [];
     added.forEach(function(j) {
       var idx = S.archiveJobs.findIndex(function(x) { return x.jobId === j.jobId; });
-      if (idx === -1) S.archiveJobs.push(j);
-      else S.archiveJobs[idx] = j;
+      if (idx === -1) {
+        S.archiveJobs.push(j);
+        mergedAdded.push(j);
+      } else {
+        var cur = S.archiveJobs[idx];
+        var curRank = rank[cur.status] !== undefined ? rank[cur.status] : 0;
+        var incRank = rank[j.status] !== undefined ? rank[j.status] : 0;
+        if (incRank >= curRank) {
+          S.archiveJobs[idx] = j;
+        }
+        mergedAdded.push(S.archiveJobs[idx]);
+      }
     });
     renderArchiveQueuePanel();
-    if (!S.activeArchiveJobId && added[0]) {
-      S.activeArchiveJobId = added[0].jobId;
-      renderArchiveQueuePanel();
-      renderArchiveLogs(added[0]);
-      renderArchiveJobTabsPreview(added[0]);
+    if (!S.activeArchiveJobId && mergedAdded[0]) {
+      var firstJob = mergedAdded[0];
+      S.activeArchiveJobId = firstJob.jobId;
+      if (firstJob.status === 'ready' || firstJob.status === 'error') {
+        applyArchiveJobToForm(firstJob);
+      } else {
+        renderArchiveQueuePanel();
+        renderArchiveLogs(firstJob);
+        renderArchiveJobTabsPreview(firstJob);
+      }
     }
     if (typeof showToast === 'function') {
       showToast('Загружено архивов: ' + added.length + '. Идёт фоновый разбор.', 'info');

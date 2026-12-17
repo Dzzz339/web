@@ -75,6 +75,10 @@ def is_text_readable(text: str) -> bool:
     )
     if len(keywords) < 3:
         return False
+    # Проверяем долю нормальных русских/латинских букв и цифр (ловит битые ToUnicode таблицы Сбера)
+    clean_chars = sum(1 for ch in stripped if ch.isalnum() or ch in " .,:-/№()«»\"'!?+%")
+    if clean_chars / max(1, len(stripped)) < 0.82:
+        return False
     # Проверка на зашкаливающее число мусорных символов ASCII/управляющих
     weird = sum(1 for ch in stripped if ord(ch) < 32 or ch in "\x7f")
     if weird / max(1, len(stripped)) > 0.03:
@@ -146,12 +150,9 @@ def extract_pdf_text_sync(file_bytes: bytes, group_rows: bool = False):
     try:
         for idx, page in enumerate(doc):
             raw_text = (page.get_text("text") or "").strip()
+            # Для чек-листов (group_rows=True) всегда делаем RapidOCR по координатам ячеек,
+            # т.к. заголовок PDF может быть читаемым, а строки таблицы — в битой кодировке шрифта
             if not group_rows and is_text_readable(raw_text):
-                texts.append(raw_text)
-                continue
-            # Для чек-листов с битым шрифтом или таблицами — RapidOCR с группировкой строк
-            if group_rows and is_text_readable(raw_text):
-                # Даже при читаемом слое проверим, хватает ли текста
                 texts.append(raw_text)
                 continue
 
