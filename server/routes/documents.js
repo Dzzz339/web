@@ -2095,6 +2095,46 @@ router.get('/contracts/:contractId/documents', authenticateToken, requireRole(..
   }
 });
 
+/** Проверяет доступ к документу: по заявке или через доверенность (ПОА) бригады/пользователя. */
+async function canAccessDocument(user, doc) {
+  if (!user || !doc) return false;
+  if (isStaffRole(user)) return true;
+  if (doc.task_id && await canAccessTask(user, doc.task_id)) return true;
+
+  const { rows: uRows } = await pool.query(`
+    SELECT u.id, u.full_name, u.contractor_id, u.specialist_id,
+           COALESCE(u.contractor_id, sp.contractor_id) AS resolved_contractor_id,
+           COALESCE(u.specialist_id, sp.id) AS resolved_specialist_id
+    FROM users u
+    LEFT JOIN LATERAL (
+      SELECT id, contractor_id FROM specialists
+      WHERE id = u.specialist_id OR user_id = u.id
+      ORDER BY (id = u.specialist_id) DESC, id ASC
+      LIMIT 1
+    ) sp ON true
+    WHERE u.id = $1
+    LIMIT 1
+  `, [user.id]);
+  const uScope = uRows[0] || {};
+  const contractorId = uScope.resolved_contractor_id ? Number(uScope.resolved_contractor_id) : null;
+  const specialistId = uScope.resolved_specialist_id ? Number(uScope.resolved_specialist_id) : null;
+  const fullName = String(uScope.full_name || user.fullName || user.full_name || '').trim();
+  const { rows: poaRows } = await pool.query(`
+    SELECT 1
+    FROM powers_of_attorney p
+    LEFT JOIN specialists s ON s.id = p.specialist_id
+    WHERE (p.document_id = $1::int OR ($2::int IS NOT NULL AND p.id = $2::int))
+      AND (
+        ($3::int IS NOT NULL AND (s.contractor_id = $3::int OR p.contractor_id = $3::int))
+        OR ($4::int IS NOT NULL AND p.specialist_id = $4::int)
+        OR ($5::int IS NOT NULL AND s.user_id = $5::int)
+        OR ($6::text <> '' AND LOWER(TRIM(COALESCE(p.person_name, ''))) = LOWER($6::text))
+      )
+    LIMIT 1
+  `, [Number(doc.id), doc.poa_id ? Number(doc.poa_id) : null, contractorId, specialistId, Number(user.id) || null, fullName]);
+  return poaRows.length > 0;
+}
+
 // 9.10. Получить один документ по ID (с полным телом content_html)
 router.get('/documents/:id', authenticateToken, async (req, res) => {
   try {
@@ -2109,10 +2149,8 @@ router.get('/documents/:id', authenticateToken, async (req, res) => {
     `, [id]);
     if (!result.rows.length) return res.status(404).json({ error: 'Документ не найден' });
     const doc = result.rows[0];
-    if (!isStaffRole(req.user)) {
-      if (!doc.task_id || !(await canAccessTask(req.user, doc.task_id))) {
-        return res.status(403).json({ error: 'Нет доступа к документу' });
-      }
+    if (!(await canAccessDocument(req.user, doc))) {
+      return res.status(403).json({ error: 'Нет доступа к документу' });
     }
     res.json(doc);
   } catch (err) {
@@ -2149,10 +2187,8 @@ router.get('/documents/:id/export-docx', authenticateToken, async (req, res) => 
     const { rows } = await pool.query('SELECT * FROM task_documents WHERE id = $1', [id]);
     if (!rows.length) return res.status(404).json({ error: 'Документ не найден' });
     const doc = rows[0];
-    if (!isStaffRole(req.user)) {
-      if (!doc.task_id || !(await canAccessTask(req.user, doc.task_id))) {
-        return res.status(403).json({ error: 'Нет доступа к документу' });
-      }
+    if (!(await canAccessDocument(req.user, doc))) {
+      return res.status(403).json({ error: 'Нет доступа к документу' });
     }
     let docxBuf;
     if (doc.content_html) {

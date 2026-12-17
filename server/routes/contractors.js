@@ -2,7 +2,7 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import { pool } from '../config/db.js';
 import { authenticateToken, requireRole, invalidateUserCache } from '../middleware/auth.js';
-import { STAFF } from '../config/roles.js';
+import { STAFF, isStaffRole } from '../config/roles.js';
 import { syncContractorsFromPOA } from '../services/directoriesImporter.js';
 import { findSuggestedUserForSpecialist } from '../services/helpers.js';
 import { recordEntityFieldDiff } from '../services/provenanceService.js';
@@ -1248,6 +1248,181 @@ router.patch('/contractor-portal/tasks/:taskId/assign-installer', authenticateTo
     );
 
     res.json({ success: true, subcontract: savedSub });
+  } catch (e) {
+    res.status(e.status || 500).json({ error: e.message });
+  }
+});
+
+// Справочник «Компания»: свои юрлица, доверенности, бригада и письма на допуск (с учётом области доступа)
+router.get('/company-handbook', authenticateToken, async (req, res) => {
+  try {
+    const { rows: uRows } = await pool.query(`
+      SELECT u.id, u.role, u.full_name, u.contractor_id, u.specialist_id,
+             COALESCE(u.contractor_id, sp.contractor_id) AS resolved_contractor_id,
+             COALESCE(u.specialist_id, sp.id) AS resolved_specialist_id
+      FROM users u
+      LEFT JOIN LATERAL (
+        SELECT id, contractor_id
+        FROM specialists
+        WHERE id = u.specialist_id OR user_id = u.id
+        ORDER BY (id = u.specialist_id) DESC, id ASC
+        LIMIT 1
+      ) sp ON true
+      WHERE u.id = $1
+      LIMIT 1
+    `, [req.user?.id]);
+
+    const dbUser = uRows[0] || req.user || {};
+    const staff = isStaffRole(dbUser);
+    const isContractorAdmin = String(dbUser.role || '').toLowerCase() === 'contractor_admin';
+    const contractorId = dbUser.resolved_contractor_id ? Number(dbUser.resolved_contractor_id) : null;
+    const specialistId = dbUser.resolved_specialist_id ? Number(dbUser.resolved_specialist_id) : null;
+    const userId = dbUser.id ? Number(dbUser.id) : null;
+    const fullName = String(dbUser.full_name || '').trim();
+
+    const { rows: ownCompanies } = await pool.query(`
+      SELECT * FROM own_companies
+      ORDER BY is_default DESC, name_short ASC
+    `);
+
+    let contractor = null;
+    if (!staff && contractorId) {
+      const { rows: cRows } = await pool.query(
+        'SELECT id, name_short, name_full, inn, kpp, phone, email, address_legal FROM contractors WHERE id = $1 LIMIT 1',
+        [contractorId]
+      );
+      contractor = cRows[0] || null;
+    }
+
+    const specBaseSql = `
+      SELECT s.*,
+        COALESCE(u.id, s.user_id) AS user_id,
+        u.username AS user_username,
+        u.role AS user_role,
+        COALESCE(
+          json_agg(json_build_object(
+            'id', p.id,
+            'number', p.number,
+            'valid_until', p.valid_until,
+            'contractor', COALESCE(c.name_short, p.contractor_name)
+          )) FILTER (WHERE p.id IS NOT NULL), '[]'
+        ) AS active_poas
+      FROM specialists s
+      LEFT JOIN LATERAL (
+        SELECT id, username, role
+        FROM users
+        WHERE specialist_id = s.id OR id = s.user_id
+        ORDER BY (specialist_id = s.id) DESC, id ASC
+        LIMIT 1
+      ) u ON true
+      LEFT JOIN powers_of_attorney p ON p.specialist_id = s.id AND (p.valid_until IS NULL OR p.valid_until >= CURRENT_DATE)
+      LEFT JOIN contractors c ON c.id = p.contractor_id
+    `;
+    let rawSpecs = [];
+    if (staff) {
+      const { rows } = await pool.query(`${specBaseSql} GROUP BY s.id, u.id, u.username, u.role ORDER BY s.full_name ASC LIMIT 200`);
+      rawSpecs = rows;
+    } else if (contractorId) {
+      const { rows } = await pool.query(`${specBaseSql} WHERE s.contractor_id = $1 GROUP BY s.id, u.id, u.username, u.role ORDER BY s.full_name ASC`, [contractorId]);
+      rawSpecs = rows;
+    } else if (specialistId || userId) {
+      const { rows } = await pool.query(`${specBaseSql} WHERE ($1::int IS NOT NULL AND s.id = $1::int) OR ($2::int IS NOT NULL AND s.user_id = $2::int) GROUP BY s.id, u.id, u.username, u.role ORDER BY s.full_name ASC`, [specialistId, userId]);
+      rawSpecs = rows;
+    }
+    const specialists = rawSpecs.map(({ user_username, ...rest }) => (
+      (staff || isContractorAdmin) ? { ...rest, user_username } : rest
+    ));
+
+    const poaBaseSql = `
+      SELECT p.*,
+        s.full_name AS specialist_name,
+        s.phone AS specialist_phone,
+        s.contractor_id AS specialist_contractor_id,
+        c.name_short AS supplier_contractor_name,
+        CASE
+          WHEN p.valid_until IS NOT NULL AND p.valid_until < CURRENT_DATE THEN 'expired'
+          WHEN p.valid_until IS NOT NULL AND p.valid_until <= CURRENT_DATE + INTERVAL '30 days' THEN 'expiring'
+          ELSE 'active'
+        END AS computed_status
+      FROM powers_of_attorney p
+      LEFT JOIN specialists s ON s.id = p.specialist_id
+      LEFT JOIN contractors c ON c.id = p.contractor_id
+    `;
+    let poas = [];
+    if (staff) {
+      const { rows } = await pool.query(`${poaBaseSql} ORDER BY p.valid_until DESC NULLS LAST, p.id DESC LIMIT 200`);
+      poas = rows;
+    } else {
+      const { rows } = await pool.query(`
+        ${poaBaseSql}
+        WHERE (
+          ($1::int IS NOT NULL AND (s.contractor_id = $1::int OR p.contractor_id = $1::int))
+          OR ($2::int IS NOT NULL AND p.specialist_id = $2::int)
+          OR ($3::int IS NOT NULL AND s.user_id = $3::int)
+          OR ($4::text <> '' AND LOWER(TRIM(COALESCE(p.person_name, ''))) = LOWER($4::text))
+        )
+        ORDER BY p.valid_until DESC NULLS LAST, p.id DESC
+      `, [contractorId, specialistId, userId, fullName]);
+      poas = rows;
+    }
+
+    const taskAccessPredicate = `
+      t.id IS NOT NULL
+      AND (
+        ($1::int IS NOT NULL AND t.contractor_id = $1::int)
+        OR ($3::text <> '' AND LOWER(TRIM(COALESCE(t.assignee, ''))) = LOWER($3::text))
+        OR EXISTS (
+          SELECT 1 FROM task_subcontracts ts
+          WHERE ts.task_id = t.id
+            AND (
+              ($1::int IS NOT NULL AND ts.contractor_id = $1::int)
+              OR ($4::int IS NOT NULL AND ts.specialist_id = $4::int)
+              OR ($2::int IS NOT NULL AND ts.specialist_id IN (SELECT id FROM specialists WHERE user_id = $2::int))
+            )
+        )
+      )
+    `;
+    const accessParams = [contractorId, userId, fullName, specialistId];
+
+    const docQuerySql = `
+      SELECT 'document' AS source, d.id, d.task_id, d.doc_type, d.title, d.doc_date, d.created_at,
+             t.address AS task_address
+      FROM task_documents d
+      LEFT JOIN tasks t ON t.id = d.task_id
+      WHERE d.doc_type IN ('permit_letter', 'access_order', 'work_permit')
+      ${staff ? '' : `AND ${taskAccessPredicate}`}
+      ORDER BY d.created_at DESC NULLS LAST, d.id DESC
+      LIMIT 100
+    `;
+    const attQuerySql = `
+      SELECT 'attachment' AS source, a.id, a.task_id,
+             COALESCE(NULLIF(a.type, ''), 'permit_letter') AS doc_type,
+             COALESCE(NULLIF(a.original_name, ''), NULLIF(a.comment, ''), 'Письмо на допуск') AS title,
+             a.created_at::date AS doc_date,
+             a.created_at,
+             t.address AS task_address
+      FROM task_attachments a
+      LEFT JOIN tasks t ON t.id = a.task_id
+      WHERE (
+        a.type IN ('permit_letter', 'access_letter', 'work_permit')
+        OR LOWER(COALESCE(a.original_name, '')) LIKE '%допуск%'
+        OR LOWER(COALESCE(a.comment, '')) LIKE '%допуск%'
+      )
+      ${staff ? '' : `AND ${taskAccessPredicate}`}
+      ORDER BY a.created_at DESC NULLS LAST, a.id DESC
+      LIMIT 100
+    `;
+
+    const [{ rows: permitDocs }, { rows: permitAtts }] = await Promise.all([
+      pool.query(docQuerySql, staff ? [] : accessParams),
+      pool.query(attQuerySql, staff ? [] : accessParams)
+    ]);
+
+    const permitLetters = [...permitDocs, ...permitAtts]
+      .sort((a, b) => new Date(b.created_at || b.doc_date || 0) - new Date(a.created_at || a.doc_date || 0))
+      .slice(0, 100);
+
+    res.json({ ownCompanies, contractor, specialists, poas, permitLetters });
   } catch (e) {
     res.status(e.status || 500).json({ error: e.message });
   }
