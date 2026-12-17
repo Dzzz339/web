@@ -1087,6 +1087,11 @@ function setCardTab(tabName) {
   if (tabName === 'main' && window._activeLeafletMap) {
     setTimeout(function(){ window._activeLeafletMap.invalidateSize(); }, 60);
   }
+  if (tabName === 'items') {
+    if (typeof window.renderMobileWorkerSmrCard === 'function' && S.cardId) {
+      window.renderMobileWorkerSmrCard(S.cardId);
+    }
+  }
   if ((tabName === 'items' || tabName === 'supply') && S.cardId) {
     if (!S.cardDraft || !S.cardDraft._tmcDirty) {
       loadCardMaterials(S.cardId);
@@ -1128,6 +1133,7 @@ window.hydrateCardAsyncBlocks = function(taskId) {
   if (typeof loadCardSubcontracts === 'function') loadCardSubcontracts(id);
   if (typeof loadCardShipments === 'function') loadCardShipments(id);
   if (typeof renderCardSmrCalculator === 'function') renderCardSmrCalculator(id);
+  if (typeof window.renderMobileWorkerSmrCard === 'function') window.renderMobileWorkerSmrCard(id);
   if (typeof renderSmrChecklist === 'function') renderSmrChecklist(id);
   if (typeof refreshPortsList === 'function') refreshPortsList(id);
   if (typeof loadCardDocuments === 'function') loadCardDocuments(id);
@@ -2201,6 +2207,9 @@ function pageCard() {
 
   var isManagerOrAdmin = S.user && ['admin', 'director', 'manager', 'to_engineer'].includes(String(S.user.role||'').toLowerCase());
   var isWorker = S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.classList.toggle('mob-role-worker', Boolean(isWorker));
+  }
 
   var macroStatusHtml = isManagerOrAdmin
     ? '<div style="display:flex;align-items:center;gap:6px">' +
@@ -3381,6 +3390,7 @@ function pageCard() {
   '</div>';
 
   var paneItems = '<div id="cardTabPane-items" class="card-tab-pane" style="display:' + (curTab === 'items' ? 'block' : 'none') + '">' +
+    '<div id="mobWorkerOrderSummaryCard" class="mob-only-worker-smr-card"></div>' +
     '<div id="cardSmrCalculatorBlock" style="margin-bottom:1rem"></div>' +
     (!isWorker ? subcontractsBlock : '') +
     itemsBlock +
@@ -4013,8 +4023,8 @@ function pageCard() {
     : 0;
 
   var mobCardBottomBar = '<nav class="mob-card-bottom-bar" id="mob-card-bottom-bar" aria-label="Навигация карточки заявки">' +
-    '<button type="button" class="mob-card-bnav-btn' + (curTab === 'main' ? ' active' : '') + '" data-card-tab="main" onclick="setCardTab(\'main\')">' +
-      '<span class="mob-card-bnav-ic">' + ICONS.tasks + '</span><span class="mob-card-bnav-lbl">Инфо</span>' +
+    '<button type="button" class="mob-card-bnav-btn' + (curTab === 'main' ? ' active' : '') + '" data-card-tab="main" onclick="if(typeof window.toggleMobileCardFullMode===\'function\')window.toggleMobileCardFullMode(false);setCardTab(\'main\')">' +
+      '<span class="mob-card-bnav-ic">' + ICONS.tasks + '</span><span class="mob-card-bnav-lbl">Пульт</span>' +
     '</button>' +
     '<button type="button" class="mob-card-bnav-btn' + (curTab === 'items' ? ' active' : '') + '" data-card-tab="items" onclick="setCardTab(\'items\')">' +
       '<span class="mob-card-bnav-ic">' + ICONS.worker + '</span><span class="mob-card-bnav-lbl">СМР</span>' +
@@ -5117,7 +5127,61 @@ window.loadCardShipments = function(taskId) {
         '</tr>';
       }).join('');
 
-      container.innerHTML = '<div style="overflow-x:auto;max-width:100%">' +
+      var mobileCardsHtml = list.map(function(s) {
+        var statusBadge = '';
+        if (s.status === 'shipped') {
+          statusBadge = '<span class="badge b-blue" style="font-size:.68rem">🚚 В пути</span>';
+        } else if (s.status === 'accepted') {
+          statusBadge = '<span class="badge b-green" style="font-size:.68rem">✓ Принято</span>';
+        } else if (s.status === 'accepted_discrepancy') {
+          statusBadge = '<span class="badge b-amber" style="font-size:.68rem">⚠️ Расхожд.</span>';
+        } else {
+          statusBadge = '<span class="badge b-amber" style="font-size:.68rem">📝 Черновик</span>';
+        }
+
+        var rawD = s.shipment_date ? String(s.shipment_date).slice(0, 10) : '';
+        var shortDt = rawD && rawD.indexOf('-') !== -1
+          ? (rawD.slice(8, 10) + '.' + rawD.slice(5, 7) + '.' + rawD.slice(2, 4))
+          : (rawD || '—');
+        var ttnStr = s.waybill_number ? escHtml(s.waybill_number) : 'б/н';
+        var cntStr = (s.items_count || 0) + ' поз.';
+        var carrierPart = s.carrier ? (' · ' + escHtml(s.carrier)) : '';
+        var sumPart = (!isWorker && Number(s.items_amount || 0) > 0)
+          ? (' · ' + (typeof fmtMoney === 'function' ? fmtMoney(s.items_amount) : (s.items_amount + ' ₽')) + (Number(s.delivery_cost) ? (' (+дост. ' + fmtMoney(s.delivery_cost) + ')') : ''))
+          : '';
+        var whoLabel = '';
+        if (s.status === 'accepted' || s.status === 'accepted_discrepancy') {
+          whoLabel = 'Принял: ' + escHtml(s.accepter_name || s.accepted_by_name || 'Подрядчик');
+        } else if (s.status === 'shipped') {
+          whoLabel = 'Отправил: ' + escHtml(s.shipped_by_name || s.created_by_name || 'Логист');
+        } else {
+          whoLabel = 'Создал: ' + escHtml(s.created_by_name || 'Пользователь');
+        }
+
+        var mobBtns = '<button type="button" class="btn btn-xs btn-outline mob-ship-btn btn-view-shipment" data-shipment-id="' + s.id + '">👁 Просмотр</button>' +
+          '<button type="button" class="btn btn-xs btn-outline mob-ship-btn btn-export-shipment" data-shipment-id="' + s.id + '" title="Скачать Excel отгрузки">📥 XLSX</button>';
+        if (s.status === 'shipped' && canAcceptShipment) {
+          mobBtns += '<button type="button" class="btn btn-xs btn-primary mob-ship-btn is-primary btn-accept-shipment" data-shipment-id="' + s.id + '">✍️ Принять</button>';
+        } else if (s.status === 'draft' && !isWorker && cardMobCan('shipments_edit')) {
+          mobBtns += '<button type="button" class="btn btn-xs btn-outline mob-ship-btn is-icon btn-edit-shipment" data-shipment-id="' + s.id + '" title="Редактировать">✏️</button>';
+          mobBtns += '<button type="button" class="btn btn-xs btn-outline mob-ship-btn is-icon is-danger btn-del-shipment" data-shipment-id="' + s.id + '" title="Удалить черновик">🗑️</button>';
+        }
+        if (['admin', 'director'].includes(userRole) && ['shipped', 'accepted', 'accepted_discrepancy'].includes(s.status)) {
+          mobBtns += '<button type="button" class="btn btn-xs btn-outline mob-ship-btn is-icon is-warn btn-rollback-shipment" data-shipment-id="' + s.id + '" title="Откатить статус">↩️</button>';
+        }
+
+        return '<article class="mob-ship-card' + (s.status === 'shipped' ? ' is-waiting' : '') + '">' +
+          '<div class="mob-ship-top">' +
+            '<b class="mob-ship-num">' + escHtml(s.shipment_number || ('#' + s.id)) + '</b>' +
+            statusBadge +
+          '</div>' +
+          '<div class="mob-ship-meta">ТТН ' + ttnStr + ' · ' + escHtml(shortDt) + ' · ' + escHtml(cntStr) + '</div>' +
+          '<div class="mob-ship-sub">' + whoLabel + carrierPart + sumPart + '</div>' +
+          '<div class="mob-ship-actions">' + mobBtns + '</div>' +
+        '</article>';
+      }).join('');
+
+      container.innerHTML = '<div class="shipments-desktop-wrap" style="overflow-x:auto;max-width:100%">' +
         '<table style="width:100%;border-collapse:collapse;text-align:left;line-height:1.25">' +
           '<thead><tr style="background:var(--bg);font-size:.72rem;color:var(--text-3);border-bottom:1.5px solid var(--border)">' +
             '<th style="padding:5px 6px">№ отгрузки</th>' +
@@ -5132,7 +5196,8 @@ window.loadCardShipments = function(taskId) {
             '<th style="padding:5px 6px;width:130px;text-align:right">Действия</th>' +
           '</tr></thead>' +
           '<tbody>' + rowsHtml + '</tbody>' +
-        '</table></div>';
+        '</table></div>' +
+        '<div class="mob-ship-list">' + mobileCardsHtml + '</div>';
 
       // Навешивание слушателей событий
       container.querySelectorAll('.btn-view-shipment').forEach(function(btn) {
@@ -9382,6 +9447,12 @@ function loadCardSubcontracts(taskId) {
   return api('/tasks/' + encodeURIComponent(taskId) + '/subcontracts')
     .then(function(subs) {
       window._curCardSubcontracts = Array.isArray(subs) ? subs : [];
+      if (typeof window.updateMobileHubCache === 'function') {
+        window.updateMobileHubCache(taskId, { subcontracts: window._curCardSubcontracts });
+      }
+      if (typeof window.renderMobileWorkerSmrCard === 'function') {
+        window.renderMobileWorkerSmrCard(taskId);
+      }
       var activeIdx = (window._activeSubcontractIdx && window._activeSubcontractIdx[taskId]) || 0;
       if (activeIdx >= window._curCardSubcontracts.length) activeIdx = 0;
       var curSub = window._curCardSubcontracts[activeIdx] || (window._curCardSubcontracts || [])[0] || null;

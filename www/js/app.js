@@ -192,7 +192,7 @@ function getDefaultPageForRole(role) {
 function isPageAllowedForRole(page, role) {
   var r = String(role || '').toLowerCase();
   if (r === 'admin') return true;
-  if (!page || page === 'profile') return true;
+  if (!page || page === 'profile' || page === 'company_hub') return true;
 
   if (r === 'contractor_admin') {
     return ['tasks', 'card', 'my_team', 'chat', 'help'].includes(page);
@@ -300,7 +300,7 @@ function go(page) {
   if (navItems.length) {
     navItems.forEach(function(item) {
       var tab = item.getAttribute('data-tab');
-      item.classList.toggle('active', tab === page || (tab === 'dashboard' && page.startsWith('dash-')) || (tab === 'tasks' && page === 'card'));
+      item.classList.toggle('active', tab === page || (tab === 'dashboard' && page.startsWith('dash-')) || (tab === 'tasks' && page === 'card') || (tab === 'company_hub' && page === 'my_team'));
     });
   }
 }
@@ -372,6 +372,7 @@ function renderNav() {
     document.body.classList.remove('mob-card-page-active');
     document.body.classList.remove('mob-v2-dash-active');
     document.body.classList.remove('mob-card-chat-active');
+    document.body.classList.remove('mob-role-worker');
     if (sb) sb.style.display = 'none';
     if (topbar) topbar.style.display = 'none';
     if (mobNav) mobNav.style.setProperty('display', 'none', 'important');
@@ -381,13 +382,16 @@ function renderNav() {
 
   // Если авторизован — показываем сайдбар, топбар и навигацию
   document.body.classList.remove('not-authenticated');
+  var navUserRole = (S.user && S.user.role) ? String(S.user.role).toLowerCase() : '';
+  var isWorkerNavRole = ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].indexOf(navUserRole) !== -1;
+  document.body.classList.toggle('mob-role-worker', isWorkerNavRole);
   if (mobNav) {
     mobNav.style.removeProperty('display');
     mobNav.querySelectorAll('.mob-nav-item').forEach(function(item) {
       var tab = item.getAttribute('data-tab');
       var allowed = !S.user || typeof isPageAllowedForRole !== 'function' || isPageAllowedForRole(tab, S.user.role);
       item.style.display = allowed ? '' : 'none';
-      item.classList.toggle('active', tab === S.page || (tab === 'dashboard' && S.page.startsWith('dash-')) || (tab === 'tasks' && S.page === 'card'));
+      item.classList.toggle('active', tab === S.page || (tab === 'dashboard' && S.page.startsWith('dash-')) || (tab === 'tasks' && S.page === 'card') || (tab === 'company_hub' && S.page === 'my_team'));
     });
   }
   if (sb) sb.style.display = 'flex';
@@ -454,11 +458,11 @@ function renderNav() {
 
         // Кабинет организации-подрядчика
         if (role === 'contractor_admin') {
-          return item.id === 'tasks' || item.id === 'my_team' || item.id === 'chat' || item.id === 'help';
+          return item.id === 'tasks' || item.id === 'company_hub' || item.id === 'my_team' || item.id === 'chat' || item.id === 'help';
         }
         // Монтажник (полевой) и подрядчик
         if (role === 'worker' || role === 'installer' || role === 'contractor') {
-          return item.id === 'tasks' || item.id === 'chat' || item.id === 'help';
+          return item.id === 'tasks' || item.id === 'company_hub' || item.id === 'chat' || item.id === 'help';
         }
         // Руководитель
         if (role === 'director') {
@@ -466,19 +470,19 @@ function renderNav() {
         }
         // Менеджер
         if (role === 'manager') {
-          return ['dashboard', 'contracts', 'tasks', 'kanban', 'marches', 'contractors', 'chat', 'help'].includes(item.id);
+          return ['dashboard', 'contracts', 'tasks', 'company_hub', 'kanban', 'marches', 'contractors', 'chat', 'help'].includes(item.id);
         }
         // Специалист ТО / Логист (объединенные права: Цепи + Обзор + Маршруты)
         if (role === 'to_engineer' || role === 'logistics') {
-          return ['dashboard', 'contracts', 'tasks', 'kanban', 'marches', 'supply', 'data', 'sub_contracts', 'sub_pricelists', 'customer_tariffs', 'contractors', 'chat', 'help'].includes(item.id);
+          return ['dashboard', 'contracts', 'tasks', 'company_hub', 'kanban', 'marches', 'supply', 'data', 'sub_contracts', 'sub_pricelists', 'customer_tariffs', 'contractors', 'chat', 'help'].includes(item.id);
         }
         // Проектировщик
         if (role === 'designer') {
-          return ['contracts', 'tasks', 'kanban', 'chat', 'help'].includes(item.id);
+          return ['contracts', 'tasks', 'company_hub', 'kanban', 'chat', 'help'].includes(item.id);
         }
         // Финансист
         if (role === 'accountant') {
-          return ['dashboard', 'contracts', 'tasks', 'contractors', 'chat', 'help'].includes(item.id);
+          return ['dashboard', 'contracts', 'tasks', 'company_hub', 'contractors', 'chat', 'help'].includes(item.id);
         }
         return true;
       });
@@ -662,6 +666,7 @@ function renderApp() {
     else if (S.page === 'customer_tariffs') setApp(pageCustomerTariffs());
     else if (S.page === 'templates') renderTemplatesPage();
     else if (S.page === 'contractors') setApp(pageContractors());
+    else if (S.page === 'company_hub') setApp(pageCompanyHub());
     else if (S.page === 'my_team')     setApp(pageMyTeam());
     else if (S.page === 'supply')    setApp(pageSupply());
     else if (S.page === 'kanban')    setApp(pageKanban());

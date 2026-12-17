@@ -167,6 +167,7 @@ var NAV_SECTIONS = [
     items: [
       { id: 'contracts',   icon: ICONS.contracts,   label: 'Контракты' },
       { id: 'tasks',       icon: ICONS.tasks,       label: 'Заявки' },
+      { id: 'company_hub', icon: ICONS.contractors, label: 'Компания' },
       { id: 'my_team',     icon: ICONS.users,       label: 'Мои монтажники' },
       { id: 'kanban',      icon: ICONS.kanban,      label: 'Канбан' },
       { id: 'marches',     icon: ICONS.marches,     label: 'Маршруты' },

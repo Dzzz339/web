@@ -57,6 +57,92 @@ function createMockServer() {
     chatMessages: [
       { id: 501, room_id: 'room-1001', sender_id: 2, full_name: 'Иванов П.', username: 'ivanov', role: 'worker', message_text: 'Привет с объекта', text: 'Привет с объекта', attachments: [], created_at: new Date().toISOString() },
     ],
+    shipments: [
+      { id: 701, task_id: '1001', shipment_number: 'ОТГ-20261210-27', waybill_number: '601/12012645', shipment_date: '2026-12-10', carrier: 'Деловые Линии', status: 'shipped', items_count: 4, items_amount: 45200, delivery_cost: 3500, shipped_by_name: 'Смирнов Л.' },
+      { id: 702, task_id: '1001', shipment_number: 'ОТГ-20261123-26', waybill_number: '68900363', shipment_date: '2026-11-23', carrier: 'СДЭК', status: 'accepted', items_count: 2, items_amount: 18900, delivery_cost: 1200, accepter_name: 'Алексеев С.В.' },
+    ],
+    subcontracts: [
+      {
+        id: 801,
+        task_id: '1001',
+        contractor_id: 2,
+        contractor_name: 'ООО «МонтажСтрой»',
+        installer_fio: 'Алексеев С.В.',
+        contract_number: 'СП-2026-11',
+        work_type: 'Монтаж СКС',
+        price_agreed: 47500,
+        distance_km: 35,
+        order_locked: false,
+        status: 'created',
+        calculation_details: {
+          lines: [
+            { name: 'Монтаж порта СКС кат.6', unit: 'порт', qty: 12, price: 3000, sum: 36000 },
+            { name: 'Проезд / ГСМ по маршруту', unit: 'выезд', qty: 1, price: 3500, sum: 3500 },
+          ],
+          third_party_lines: [
+            { name: 'Алмазное бурение', performer: 'Бригада', payment_type: 'through_contractor', amount: 8000 },
+          ],
+          order_params: { appendix_num: 2, order_num: 1, work_days: 7, payment_days: 15, has_advance: true, advance_pct: 30, advance_amount: 14250 },
+        },
+      },
+    ],
+    ownCompanies: [
+      {
+        id: 1,
+        code: 'ks',
+        name_short: 'ООО «Кабельные Системы»',
+        name_full: 'Общество с ограниченной ответственностью «Кабельные Системы»',
+        inn: '7701234567',
+        kpp: '770101001',
+        ogrn: '1157746001122',
+        director: 'Петров И.В.',
+        director_title: 'Генеральный директор',
+        address_legal: '125009, г. Москва, ул. Тверская, д. 12, стр. 1',
+        address_postal: '125009, г. Москва, а/я 45',
+        phone: '+7 (495) 111-22-33',
+        email: 'info@kab-sys.ru',
+        bank_name: 'ПАО СБЕРБАНК',
+        bik: '044525225',
+        account_pay: '40702810900000012345',
+        account_corr: '30101810400000000225',
+        tax_system: 'ОСНО (с НДС 20%)',
+        vat_mode: 'with_vat',
+        is_default: true,
+      },
+      {
+        id: 2,
+        code: 'k10',
+        name_short: 'ООО «К10»',
+        name_full: 'Общество с ограниченной ответственностью «К10»',
+        inn: '7709988776',
+        kpp: '770901001',
+        ogrn: '1207700112233',
+        director: 'Сидоров А.А.',
+        director_title: 'Директор',
+        address_legal: '190000, г. Санкт-Петербург, Невский пр., д. 50',
+        phone: '+7 (812) 444-55-66',
+        email: 'k10@stockeasy.ru',
+        bank_name: 'АО «ТБАНК»',
+        bik: '044525974',
+        account_pay: '40702810100000054321',
+        account_corr: '30101810145250000974',
+        tax_system: 'УСН (без НДС)',
+        vat_mode: 'no_vat',
+        is_default: false,
+      },
+    ],
+    poas: [
+      { id: 91, number: 'ДОВ-45/26', issue_date: '2026-12-01', valid_until: '2027-03-01', person_name: 'Алексеев С.В.', contractor_name: 'Деловые Линии', organization: 'ООО «Кабельные Системы»', computed_status: 'active', scan_url: '/images/logo.ico' },
+      { id: 92, number: 'ДОВ-12/26', issue_date: '2026-10-01', valid_until: '2026-11-30', person_name: 'Иванов П.Р.', contractor_name: 'СДЭК', organization: 'ООО «К10»', computed_status: 'expired' },
+    ],
+    specialists: [
+      { id: 10, full_name: 'Алексеев С.В.', position: 'Бригадир СКС', phone: '+7 (999) 000-11-22', auto_number: 'Газель А123ВС77', passport_series_number: '4512 789012', passport_raw: 'ОВД Тверского р-на г. Москвы', active_poas: [{ id: 91, number: 'ДОВ-45/26', contractor: 'Деловые Линии' }], user_username: 'alekseev_sv' },
+      { id: 11, full_name: 'Иванов П.Р.', position: 'Монтажник СКС', phone: '+7 (999) 555-33-11', auto_number: 'Лада Ларгус К777ОР77', passport_series_number: '4514 654321', active_poas: [], user_username: '' },
+    ],
+    permitLetters: [
+      { id: 301, source: 'document', doc_type: 'permit_letter', title: 'Письмо на допуск на объект (ПАО Сбербанк, ЖК Олимпус)', doc_date: '2026-12-10', task_id: '1001', task_address: 'Москва, ул. Дыбенко, д. 2/4' },
+      { id: 302, source: 'document', doc_type: 'access_order', title: 'Наряд-допуск № 14 (высотные работы)', doc_date: '2026-12-11', task_id: '1001', task_address: 'Москва, ул. Дыбенко, д. 2/4' },
+    ],
     task: {
       id: '1001',
       task_number: '1001',
@@ -165,8 +251,8 @@ function createMockServer() {
       }
       if (apiPath === '/tasks/1001/items' && req.method === 'GET') return sendJson(res, 200, state.items);
       if (apiPath === '/tasks/1001/attachments') return sendJson(res, 200, state.attachments);
-      if (apiPath === '/tasks/1001/shipments') return sendJson(res, 200, []);
-      if (apiPath === '/tasks/1001/subcontracts') return sendJson(res, 200, []);
+      if (apiPath === '/tasks/1001/shipments') return sendJson(res, 200, state.shipments);
+      if (apiPath === '/tasks/1001/subcontracts') return sendJson(res, 200, state.subcontracts);
       if (apiPath === '/tasks/1001/documents') return sendJson(res, 200, { documents: [], docs: [] });
       if (apiPath === '/tasks/1001/history') return sendJson(res, 200, []);
       if (apiPath === '/tasks/1001/economics' || apiPath === '/tasks/1001/split-economics') {
@@ -193,9 +279,18 @@ function createMockServer() {
       if (apiPath === '/contracts') return sendJson(res, 200, { contracts: [state.contract], stats: { total_count: 1, total_amount: 1450000, total_security: 100000, multi_lot_count: 0 } });
       if (apiPath === '/contracts/501') return sendJson(res, 200, state.contract);
       if (apiPath === '/contractors') return sendJson(res, 200, [{ id: 1, name_short: 'ООО «КабельСнаб»', type: 'supplier', status: 'active', is_own: false }, { id: 2, name_short: 'ООО «МонтажСтрой»', type: 'subcontractor', status: 'active', is_own: false }]);
-      if (apiPath === '/specialists') return sendJson(res, 200, [{ id: 10, full_name: 'Алексеев С.В.', phone: '+79990001122', role: 'installer' }]);
+      if (apiPath === '/specialists') return sendJson(res, 200, state.specialists);
       if (apiPath === '/users') return sendJson(res, 200, [{ id: 1, username: 'admin', fullName: 'Петров И.В.', role: 'admin' }]);
-      if (apiPath === '/own-companies') return sendJson(res, 200, [{ id: 1, name_short: 'ООО «СтокИзи»', inn: '7701234567', director: 'Петров И.В.' }]);
+      if (apiPath === '/own-companies') return sendJson(res, 200, state.ownCompanies);
+      if (apiPath === '/company-handbook') {
+        return sendJson(res, 200, {
+          ownCompanies: state.ownCompanies,
+          contractor: { id: 2, name_short: 'ООО «МонтажСтрой»', inn: '7711223344', phone: '+7 (495) 999-88-77' },
+          specialists: state.specialists,
+          poas: state.poas,
+          permitLetters: state.permitLetters,
+        });
+      }
       if (apiPath === '/subcontract-pricelists') {
         return sendJson(res, 200, [
           {
@@ -1038,21 +1133,27 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     await cdp.eval(`document.getElementById('toast-container')?.replaceChildren(); openCard('1001'); setCardTab('main'); if (typeof toggleMobileCardFullMode === 'function') toggleMobileCardFullMode(false);`);
     await waitFor(() => cdp.eval(`Boolean(document.getElementById('mobCardV2Hub') && document.querySelectorAll('#mobCardV2Hub .mob-hub-tile').length === 6)`), 6000);
     await new Promise((r) => setTimeout(r, 150));
-    const hubInstallerCheck = await cdp.eval(`(() => {
+      const hubInstallerCheck = await cdp.eval(`(() => {
       const isElVis = (el) => Boolean(el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0);
       const hub = document.getElementById('mobCardV2Hub');
       const cardBar = document.querySelector('.mob-card-bottom-bar');
       const tilesEls = Array.from(document.querySelectorAll('#mobCardV2Hub .mob-hub-tile'));
+      const tileKeys = tilesEls.map(el => el.getAttribute('data-tile-key'));
       const ctaEl = hub?.querySelector('.mob-hub-cta');
       const tiles = tilesEls.length;
       const lastTileBottom = tilesEls.length ? tilesEls[tilesEls.length - 1].getBoundingClientRect().bottom : 0;
       const ctaGap = ctaEl ? Math.round(ctaEl.getBoundingClientRect().top - lastTileBottom) : 99;
       const balTile = document.getElementById('mobHubBalanceTile');
+      const orderBtn = document.getElementById('mobHubOrderBtn');
+      const fullBtn = hub?.querySelector('.mob-hub-full-btn');
       const subbar = document.querySelector('.mob-card-subtab-bar');
       const gapToCardBar = (cardBar && hub) ? Math.round(cardBar.getBoundingClientRect().top - hub.getBoundingClientRect().bottom) : -1;
       return {
         hubVisible: isElVis(hub),
         tiles,
+        tileKeys,
+        hasOrderBtn: isElVis(orderBtn),
+        hasFullBtn: isElVis(fullBtn),
         ctaGap,
         hasBalance: Boolean(balTile),
         subbarHidden: !isElVis(subbar),
@@ -1063,12 +1164,108 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     })()`);
     assert.equal(hubInstallerCheck.hubVisible, true, 'Mobile v2 Hub must be visible for installer');
     assert.equal(hubInstallerCheck.tiles, 6, 'Mobile v2 Hub must have 6 quick tiles');
+    assert.deepEqual(hubInstallerCheck.tileKeys, ['docs', 'shipments', 'tmc', 'scheme', 'kj', 'photo'], 'Installer tiles must match field workflow order');
+    assert.equal(hubInstallerCheck.hasOrderBtn, true, 'Installer hub must show top Заявка и условия button');
+    assert.equal(hubInstallerCheck.hasFullBtn, false, 'Installer hub must hide ⊞ Полная button');
     assert.ok(hubInstallerCheck.ctaGap >= 6, `Last hub tile overlaps CTA button (gap=${hubInstallerCheck.ctaGap}px)`);
     assert.equal(hubInstallerCheck.hasBalance, false, 'Installer must not have Balance tile');
     assert.equal(hubInstallerCheck.subbarHidden, true, 'Duplicate subtab bar must be hidden in Hub mode');
     assert.ok(hubInstallerCheck.gapToCardBar >= 0 && hubInstallerCheck.gapToCardBar <= 28, `Installer hub gap to bottom bar out of range: ${hubInstallerCheck.gapToCardBar}px`);
     assert.ok(hubInstallerCheck.scrollWidth <= hubInstallerCheck.innerWidth + 2, `Hub installer overflow: ${hubInstallerCheck.scrollWidth}`);
     await cdp.screenshot('e2e_v20_hub_installer.png');
+    await cdp.screenshot('e2e_v21_hub_installer.png');
+
+    // v2.1 Order & Params sheet + Printable A4 order modal
+    await cdp.eval(`document.getElementById('mobHubOrderBtn')?.click();`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#mobV2SheetOverlay.is-open .mob-sh-body')?.textContent?.includes('Дорога, ГСМ'))`), 4000);
+    await new Promise((r) => setTimeout(r, 150));
+    const orderSheetCheck = await cdp.eval(`({
+      hasRoad: Boolean(document.querySelector('#mobV2SheetOverlay')?.textContent?.includes('Проезд / ГСМ')),
+      hasExtras: Boolean(document.querySelector('#mobV2SheetOverlay')?.textContent?.includes('Алмазное бурение')),
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    })`);
+    assert.equal(orderSheetCheck.hasRoad, true, 'Order sheet must show road/fuel line');
+    assert.equal(orderSheetCheck.hasExtras, true, 'Order sheet must show extra works line');
+    assert.ok(orderSheetCheck.scrollWidth <= orderSheetCheck.innerWidth + 2, `Order sheet overflow: ${orderSheetCheck.scrollWidth}`);
+    await cdp.screenshot('e2e_v21_sheet_order.png');
+
+    await cdp.eval(`closeMobileHubSheet(); openMobileOrderDocument('1001');`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('mobOrderDocModal'))`), 4000);
+    const orderDocCheck = await cdp.eval(`({
+      textOk: Boolean(document.getElementById('mobOrderDocModal')?.innerText?.includes('ЗАКАЗ-НАРЯД')),
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    })`);
+    assert.equal(orderDocCheck.textOk, true, 'Order document modal must render order header');
+    assert.ok(orderDocCheck.scrollWidth <= orderDocCheck.innerWidth + 2);
+    await cdp.eval(`closeMobileOrderDocument();`);
+
+    // v2.1 Installer clean СМР tab + mobile Shipment cards (no horizontal scroll, compact outline buttons)
+    await cdp.eval(`setCardTab('items');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#mobWorkerOrderSummaryCard .mob-wrk-order-card') && document.querySelectorAll('#shipmentsListContainer .mob-ship-card').length === 2)`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+    const smrShipsCheck = await cdp.eval(`(() => {
+      const vw = window.innerWidth;
+      const cards = Array.from(document.querySelectorAll('#shipmentsListContainer .mob-ship-card'));
+      const btns = Array.from(document.querySelectorAll('#shipmentsListContainer .mob-ship-btn'));
+      const deskWrap = document.querySelector('#shipmentsListContainer .shipments-desktop-wrap');
+      const calcBlock = document.getElementById('cardSmrCalculatorBlock');
+      const outlineBtn = btns.find(b => b.classList.contains('btn-outline') && !b.classList.contains('is-primary'));
+      return {
+        deskHidden: !deskWrap || getComputedStyle(deskWrap).display === 'none',
+        calcHidden: !calcBlock || getComputedStyle(calcBlock).display === 'none',
+        cardsCount: cards.length,
+        cardsFit: cards.every(c => c.getBoundingClientRect().right <= vw + 1),
+        btnsFit: btns.every(b => b.getBoundingClientRect().right <= vw + 1 && b.getBoundingClientRect().height <= 40),
+        outlineNotOrange: outlineBtn ? !getComputedStyle(outlineBtn).backgroundColor.includes('255, 98, 0') && !getComputedStyle(outlineBtn).backgroundColor.includes('249, 115, 22') : false,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: vw,
+      };
+    })()`);
+    assert.equal(smrShipsCheck.deskHidden, true, 'Desktop shipments table must stay hidden on mobile');
+    assert.equal(smrShipsCheck.calcHidden, true, 'Heavy desktop SMR calculator must stay hidden for installer on mobile');
+    assert.equal(smrShipsCheck.cardsCount, 2, 'Mobile shipments list must render 2 cards');
+    assert.equal(smrShipsCheck.cardsFit, true, 'All mobile shipment cards must fit within 360px');
+    assert.equal(smrShipsCheck.btnsFit, true, 'All shipment action buttons must fit cleanly without huge height');
+    assert.equal(smrShipsCheck.outlineNotOrange, true, 'Secondary shipment outline buttons must not be solid orange');
+    assert.ok(smrShipsCheck.scrollWidth <= smrShipsCheck.innerWidth + 2, `Mobile shipments tab overflow: ${smrShipsCheck.scrollWidth}`);
+    await cdp.eval(`document.getElementById('shipmentsBlock')?.scrollIntoView({ block: 'start' });`);
+    await cdp.screenshot('e2e_v21_smr_shipments.png');
+    await cdp.eval(`if (typeof toggleMobileCardFullMode === 'function') toggleMobileCardFullMode(false); setCardTab('main');`);
+
+    // v2.1 Company Handbook + Bottom Nav check for installer (4 tabs: Заявки, Компания, Чаты, Профиль)
+    await cdp.eval(`go('company_hub');`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('companyHubRoot') && document.querySelectorAll('#companyHubRoot .ch-card').length >= 1)`), 6000);
+    await new Promise((r) => setTimeout(r, 180));
+    const companyNavCheck = await cdp.eval(`(() => {
+      const bnav = document.getElementById('mobile-bottom-nav');
+      const bnavRect = bnav ? bnav.getBoundingClientRect() : null;
+      const visibleTabs = Array.from(document.querySelectorAll('#mobile-bottom-nav .mob-nav-item')).filter(el => getComputedStyle(el).display !== 'none');
+      const labelsOk = visibleTabs.every(el => {
+        const lbl = el.querySelector('.mob-nav-label');
+        return lbl && bnavRect && lbl.getBoundingClientRect().bottom <= bnavRect.bottom + 1;
+      });
+      return {
+        tabNames: visibleTabs.map(el => el.getAttribute('data-tab')),
+        labelsOk,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.deepEqual(companyNavCheck.tabNames, ['tasks', 'company_hub', 'chat', 'profile'], 'Installer bottom nav must show 4 tabs including Компания');
+    assert.equal(companyNavCheck.labelsOk, true, 'Bottom nav labels must not clip below nav bar');
+    assert.ok(companyNavCheck.scrollWidth <= companyNavCheck.innerWidth + 2, `Company hub companies tab overflow: ${companyNavCheck.scrollWidth}`);
+    await cdp.screenshot('e2e_v21_company_hub.png');
+
+    for (const chTab of ['poas', 'team', 'permits']) {
+      await cdp.eval(`window.setCompanyHubTab(${JSON.stringify(chTab)});`);
+      await waitFor(() => cdp.eval(`Boolean(document.querySelector('#companyHubRoot .ch-card'))`), 4000);
+      const sw = await cdp.eval(`({ sw: document.documentElement.scrollWidth, iw: window.innerWidth })`);
+      assert.ok(sw.sw <= sw.iw + 2, `Company hub tab ${chTab} overflow: ${sw.sw} > ${sw.iw}`);
+    }
+    await cdp.eval(`openCard('1001'); setCardTab('main');`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('mobCardV2Hub'))`), 4000);
 
     // Photo sheet: default SKS vs dynamic Video surveillance template
     await cdp.eval(`openMobileHubSheet('photo', '1001');`);
@@ -1265,12 +1462,16 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const kj = document.querySelector('.kj-table');
       const tmc = document.querySelector('.tmc-fact-table');
       const smr = document.querySelector('.smr-spec-table');
+      const shipTable = document.querySelector('#shipmentsListContainer .shipments-desktop-wrap table');
+      const shipMobList = document.querySelector('#shipmentsListContainer .mob-ship-list');
       return {
         mobileActive: document.body.classList.contains('mobile-layout-active'),
         hiddenStates,
         kjDisplay: kj ? getComputedStyle(kj).display : null,
         tmcDisplay: tmc ? getComputedStyle(tmc).display : null,
         smrDisplay: smr ? getComputedStyle(smr).display : null,
+        shipTableDisplay: shipTable ? getComputedStyle(shipTable).display : null,
+        shipMobHidden: !shipMobList || getComputedStyle(shipMobList).display === 'none',
       };
     })()`);
     assert.equal(desktopCheck.mobileActive, false);
@@ -1280,6 +1481,8 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(desktopCheck.kjDisplay, 'table');
     assert.equal(desktopCheck.tmcDisplay, 'table');
     assert.equal(desktopCheck.smrDisplay, 'table');
+    assert.equal(desktopCheck.shipTableDisplay, 'table');
+    assert.equal(desktopCheck.shipMobHidden, true);
     await cdp.screenshot('e2e_v14_desktop_1280.png');
 
     // Desktop parity check for v2 containers on Card main tab & Dashboard: Hub/DashV2 stay hidden, desktop KPI stays visible

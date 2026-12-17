@@ -413,6 +413,47 @@
     var paidSum = payments.reduce(function(acc, p) { return acc + (Number(p && p.amount) || 0); }, 0);
     var balanceLeft = Math.max(0, smrTotal - paidSum);
 
+    var isWorkerUser = hIsWorker();
+    var subsList = Array.isArray(c.subcontracts) ? c.subcontracts
+      : ((typeof window !== 'undefined' && Array.isArray(window._curCardSubcontracts)) ? window._curCardSubcontracts : []);
+    var curSub = subsList.find(function(s) { return s && String(s.task_id) === String(t.id); }) || subsList[0] || null;
+    var calcDet = (curSub && curSub.calculation_details && typeof curSub.calculation_details === 'object') ? curSub.calculation_details : {};
+    var orderLines = (Array.isArray(calcDet.lines) && calcDet.lines.length) ? calcDet.lines : spec;
+    var orderThirdPartyAll = (Array.isArray(calcDet.third_party_lines) && calcDet.third_party_lines.length) ? calcDet.third_party_lines : tp;
+    var orderThirdParty = isWorkerUser
+      ? orderThirdPartyAll.filter(function(row) {
+          return row && row.payer_mode !== 'direct_third_party' && row.payment_type !== 'direct';
+        })
+      : orderThirdPartyAll;
+    var orderParams = (calcDet.order_params && typeof calcDet.order_params === 'object')
+      ? calcDet.order_params
+      : ((t.rawData && t.rawData.orderParams) || (t.raw_data && t.raw_data.orderParams) || {});
+    var orderDistanceKm = Number((curSub && curSub.distance_km) || t.realDistanceKm || t.real_distance_km || 0) || 0;
+
+    var roadRx = /проезд|выезд|дорог|гсм|бензин|удален|удалён|километр|пробег|travel/i;
+    var orderRoadSum = 0;
+    var orderWorksSum = 0;
+    orderLines.forEach(function(row) {
+      if (!row) return;
+      var lineAmt = Number(row.sum != null ? row.sum : ((Number(row.qty) || 0) * (Number(row.price) || 0))) || 0;
+      if (roadRx.test(String(row.name || ''))) orderRoadSum += lineAmt;
+      else orderWorksSum += lineAmt;
+    });
+    var orderExtrasSum = 0;
+    orderThirdParty.forEach(function(row) {
+      if (!row) return;
+      var rowAmt = Number(row.amount) || 0;
+      if (roadRx.test(String(row.name || ''))) orderRoadSum += rowAmt;
+      else orderExtrasSum += rowAmt;
+    });
+    if (!isWorkerUser && !orderRoadSum && Number(t.distanceKm) > 0) {
+      orderRoadSum = Number(t.distanceKm) || 0;
+    }
+    var orderTotalRaw = Number(curSub && curSub.price_agreed) || (orderWorksSum + orderRoadSum + orderExtrasSum) || smrTotal;
+    var orderDoc = docs.find(function(d) {
+      return d && (d.doc_type === 'order_subcontract' || d.doc_type === 'subcontract_agreement' || d.doc_type === 'access_order');
+    }) || null;
+
     return {
       photo: photo,
       ports: ports,
@@ -438,7 +479,17 @@
       margin: Math.round(margin),
       marginPct: marginPct,
       paidSum: Math.round(paidSum),
-      balanceLeft: Math.round(balanceLeft)
+      balanceLeft: Math.round(balanceLeft),
+      subcontract: curSub,
+      orderLines: orderLines,
+      orderThirdParty: orderThirdParty,
+      orderParams: orderParams,
+      orderDistanceKm: orderDistanceKm,
+      orderRoadSum: Math.round(orderRoadSum),
+      orderExtrasSum: Math.round(orderExtrasSum),
+      orderWorksSum: Math.round(orderWorksSum),
+      orderTotal: Math.round(orderTotalRaw),
+      orderDoc: orderDoc
     };
   };
 
@@ -466,6 +517,11 @@
         '</button>'
       : '<span class="mob-hub-st-pill st-' + hEsc(effSt) + '">' + hEsc(stLbl) + '</span>';
 
+    var hdrRightBtns = isWorker
+      ? '<button type="button" class="mob-hub-doc-btn" onclick="window.openMobileOrderDocument(\'' + eid + '\')" title="Лист заявки (документ)">📄 Бланк</button>'
+      : ('<button type="button" class="mob-hub-ic mob-hub-doc-ic" onclick="window.openMobileOrderDocument(\'' + eid + '\')" title="Лист заявки (документ)">📄</button>' +
+         '<button type="button" class="mob-hub-full-btn" onclick="window.toggleMobileCardFullMode(true)" title="Полная форма">⊞ Полная</button>');
+
     var hdrHtml = '<div class="mob-hub-hdr">' +
       '<div class="mob-hub-hdr-l">' +
         statusHtml +
@@ -476,7 +532,7 @@
         (cleanPhone
           ? '<a class="mob-hub-ic" href="tel:' + hEsc(cleanPhone) + '" title="Позвонить">📞</a>'
           : '<button type="button" class="mob-hub-ic" onclick="setCardTab(\'chat\')" title="Чат">💬</button>') +
-        '<button type="button" class="mob-hub-full-btn" onclick="window.toggleMobileCardFullMode(true)" title="Полная форма">⊞ Полная</button>' +
+        hdrRightBtns +
       '</div>' +
     '</div>' +
     '<div class="mob-hub-obj-strip">' +
@@ -484,43 +540,78 @@
       '<span class="mob-hub-tag">' + hEsc(isWorker ? (sum.photo.typeLabel + ' · ' + sum.kjPlan + ' п.') : (t.customer || 'Объект')) + '</span>' +
     '</div>';
 
+    var orderSubParts = ['Работы ' + (sum.orderWorksSum > 0 ? hShortMoney(sum.orderWorksSum) : '—')];
+    if (sum.orderRoadSum > 0 || sum.orderDistanceKm > 0) {
+      orderSubParts.push('Дорога ' + (sum.orderRoadSum > 0 ? hShortMoney(sum.orderRoadSum) : (sum.orderDistanceKm + ' км')));
+    } else {
+      orderSubParts.push('Дорога');
+    }
+    if (sum.orderExtrasSum > 0) {
+      orderSubParts.push('Допы ' + hShortMoney(sum.orderExtrasSum));
+    } else {
+      orderSubParts.push('Допы');
+    }
+    var orderBtnHtml = '<button type="button" class="mob-hub-order-strip" id="mobHubOrderBtn" onclick="window.openMobileHubSheet(\'order\', \'' + eid + '\')">' +
+      '<span class="mob-hub-order-ic">📋</span>' +
+      '<div class="mob-hub-order-info">' +
+        '<b>Заявка и условия</b>' +
+        '<span>' + hEsc(orderSubParts.join(' · ')) + '</span>' +
+      '</div>' +
+      '<span class="mob-hub-order-val">' + (sum.orderTotal > 0 ? hMoney(sum.orderTotal) : 'Условия') + '</span>' +
+      '<span class="mob-tile-chev">›</span>' +
+    '</button>';
+
     var bodyHtml = '';
     if (isWorker) {
       var kjPct = sum.kjPlan > 0 ? Math.min(100, Math.round((sum.kjMounted / sum.kjPlan) * 100)) : 0;
       var shipBadge = sum.shipmentsPending > 0
         ? '<span class="mob-tile-badge is-warn">' + sum.shipmentsPending + ' ждёт</span>'
+        : (sum.shipmentsTotal > 0
+            ? '<span class="mob-tile-badge is-green">Принято</span>'
+            : '<span class="mob-tile-chev">›</span>');
+      var kjBadge = sum.shipmentsPending > 0
+        ? '<span class="mob-tile-badge is-amber" title="Есть непринятые отгрузки — примите материалы перед сдачей КЖ">сначала груз</span>'
         : '<span class="mob-tile-chev">›</span>';
       var ctaReady = sum.photo.left === 0;
 
-      bodyHtml = '<div class="mob-hub-grid">' +
-        '<button type="button" class="mob-hub-tile' + (sum.photo.left > 0 ? ' is-alert' : '') + '" onclick="window.openMobileHubSheet(\'photo\', \'' + eid + '\')">' +
+      bodyHtml = orderBtnHtml +
+        '<div class="mob-hub-grid">' +
+        '<button type="button" class="mob-hub-tile" data-tile-key="docs" onclick="window.openMobileHubSheet(\'docs\', \'' + eid + '\')">' +
           '<div class="mob-tile-top">' +
-            '<span class="mob-tile-ic is-orange">' + hIcon('camera', '📷') + '</span>' +
-            '<span class="mob-tile-badge ' + (sum.photo.left > 0 ? 'is-orange' : 'is-green') + '">' + (sum.photo.left > 0 ? ('+' + sum.photo.left + ' фото') : 'Готово') + '</span>' +
-          '</div>' +
-          '<div class="mob-tile-lbl">Фотоотчёт · ' + hEsc(sum.photo.typeLabel) + '</div>' +
-          '<div class="mob-tile-val">' + sum.photo.done + ' / ' + sum.photo.total + '</div>' +
-          '<div class="mob-tile-prog"><span style="width:' + sum.photo.pct + '%;background:' + (ctaReady ? '#16A34A' : '#F97316') + '"></span></div>' +
-          '<div class="mob-tile-sub"><span>чек-лист</span><span>→</span></div>' +
-        '</button>' +
-
-        '<button type="button" class="mob-hub-tile" onclick="window.openMobileHubSheet(\'kj\', \'' + eid + '\')">' +
-          '<div class="mob-tile-top">' +
-            '<span class="mob-tile-ic is-blue">' + hIcon('tasks', '🔌') + '</span>' +
+            '<span class="mob-tile-ic is-slate">' + hIcon('fileText', '📎') + '</span>' +
             '<span class="mob-tile-chev">›</span>' +
           '</div>' +
-          '<div class="mob-tile-lbl">Кабельный ж-л</div>' +
-          '<div class="mob-tile-val">' + sum.kjMounted + ' / ' + (sum.kjPlan || 0) + '</div>' +
-          '<div class="mob-tile-prog"><span style="width:' + kjPct + '%;background:#2563EB"></span></div>' +
-          '<div class="mob-tile-sub"><span>длины · порты</span><span>' + sum.kjTotalLen + ' м</span></div>' +
+          '<div class="mob-tile-lbl">1 · Документы и допуск</div>' +
+          '<div class="mob-tile-val">' + sum.docsCount + ' шт.</div>' +
+          '<div class="mob-tile-sub"><span>Заказ · Допуск · ТЗ</span><span>PDF</span></div>' +
         '</button>' +
 
-        '<button type="button" class="mob-hub-tile" onclick="window.openSchemeEditor(\'' + eid + '\')">' +
+        '<button type="button" class="mob-hub-tile' + (sum.shipmentsPending > 0 ? ' is-alert' : '') + '" data-tile-key="shipments" onclick="window.openMobileHubSheet(\'shipments\', \'' + eid + '\')">' +
+          '<div class="mob-tile-top">' +
+            '<span class="mob-tile-ic is-amber">' + hIcon('truck', '🚚') + '</span>' +
+            shipBadge +
+          '</div>' +
+          '<div class="mob-tile-lbl">2 · Приёмка груза</div>' +
+          '<div class="mob-tile-val">' + sum.shipmentsTotal + ' отгр.</div>' +
+          '<div class="mob-tile-sub"><span>' + hEsc(sum.latestTtn ? ('ТТН ' + sum.latestTtn) : 'накладные') + '</span><span>→</span></div>' +
+        '</button>' +
+
+        '<button type="button" class="mob-hub-tile" data-tile-key="tmc" onclick="window.openMobileHubSheet(\'tmc\', \'' + eid + '\')">' +
+          '<div class="mob-tile-top">' +
+            '<span class="mob-tile-ic is-green">' + hIcon('box', '📦') + '</span>' +
+            '<span class="mob-tile-chev">›</span>' +
+          '</div>' +
+          '<div class="mob-tile-lbl">3 · Сверка ТМЦ</div>' +
+          '<div class="mob-tile-val">' + sum.tmcCount + ' поз.</div>' +
+          '<div class="mob-tile-sub"><span>факт / ост.</span><span class="mob-tile-badge is-green">= План</span></div>' +
+        '</button>' +
+
+        '<button type="button" class="mob-hub-tile" data-tile-key="scheme" onclick="window.openSchemeEditor(\'' + eid + '\')">' +
           '<div class="mob-tile-top">' +
             '<span class="mob-tile-ic is-slate">' + hIcon('marches', '🗺️') + '</span>' +
             '<span class="mob-tile-chev">›</span>' +
           '</div>' +
-          '<div class="mob-tile-lbl">Схема трасс</div>' +
+          '<div class="mob-tile-lbl">4 · Схема трасс</div>' +
           '<div class="mob-tile-val is-sm">План СКС</div>' +
           '<div class="mob-scheme-mini">' +
             '<svg width="100%" height="14" viewBox="0 0 120 14" fill="none">' +
@@ -532,34 +623,26 @@
           '<div class="mob-tile-sub"><span>рисовать трассы</span><span>→</span></div>' +
         '</button>' +
 
-        '<button type="button" class="mob-hub-tile" onclick="window.openMobileHubSheet(\'tmc\', \'' + eid + '\')">' +
+        '<button type="button" class="mob-hub-tile" data-tile-key="kj" onclick="window.openMobileHubSheet(\'kj\', \'' + eid + '\')">' +
           '<div class="mob-tile-top">' +
-            '<span class="mob-tile-ic is-green">' + hIcon('box', '📦') + '</span>' +
-            '<span class="mob-tile-chev">›</span>' +
+            '<span class="mob-tile-ic is-blue">' + hIcon('tasks', '🔌') + '</span>' +
+            kjBadge +
           '</div>' +
-          '<div class="mob-tile-lbl">Сверка ТМЦ</div>' +
-          '<div class="mob-tile-val">' + sum.tmcCount + ' поз.</div>' +
-          '<div class="mob-tile-sub"><span>факт / ост.</span><span class="mob-tile-badge is-green">= План</span></div>' +
+          '<div class="mob-tile-lbl">5 · Кабельный ж-л</div>' +
+          '<div class="mob-tile-val">' + sum.kjMounted + ' / ' + (sum.kjPlan || 0) + '</div>' +
+          '<div class="mob-tile-prog"><span style="width:' + kjPct + '%;background:#2563EB"></span></div>' +
+          '<div class="mob-tile-sub"><span>длины · порты</span><span>' + sum.kjTotalLen + ' м</span></div>' +
         '</button>' +
 
-        '<button type="button" class="mob-hub-tile' + (sum.shipmentsPending > 0 ? ' is-alert' : '') + '" onclick="window.openMobileHubSheet(\'shipments\', \'' + eid + '\')">' +
+        '<button type="button" class="mob-hub-tile' + (sum.photo.left > 0 ? ' is-alert' : '') + '" data-tile-key="photo" onclick="window.openMobileHubSheet(\'photo\', \'' + eid + '\')">' +
           '<div class="mob-tile-top">' +
-            '<span class="mob-tile-ic is-amber">' + hIcon('truck', '🚚') + '</span>' +
-            shipBadge +
+            '<span class="mob-tile-ic is-orange">' + hIcon('camera', '📷') + '</span>' +
+            '<span class="mob-tile-badge ' + (sum.photo.left > 0 ? 'is-orange' : 'is-green') + '">' + (sum.photo.left > 0 ? ('+' + sum.photo.left + ' фото') : 'Готово') + '</span>' +
           '</div>' +
-          '<div class="mob-tile-lbl">Приёмка груза</div>' +
-          '<div class="mob-tile-val">' + sum.shipmentsTotal + ' отгр.</div>' +
-          '<div class="mob-tile-sub"><span>' + hEsc(sum.latestTtn ? ('ТТН ' + sum.latestTtn) : 'накладные') + '</span><span>→</span></div>' +
-        '</button>' +
-
-        '<button type="button" class="mob-hub-tile" onclick="window.openMobileHubSheet(\'docs\', \'' + eid + '\')">' +
-          '<div class="mob-tile-top">' +
-            '<span class="mob-tile-ic is-slate">' + hIcon('fileText', '📎') + '</span>' +
-            '<span class="mob-tile-chev">›</span>' +
-          '</div>' +
-          '<div class="mob-tile-lbl">Документы</div>' +
-          '<div class="mob-tile-val">' + sum.docsCount + ' шт.</div>' +
-          '<div class="mob-tile-sub"><span>Заказ · ТЗ · М-2</span><span>PDF</span></div>' +
+          '<div class="mob-tile-lbl">6 · Фотоотчёт · ' + hEsc(sum.photo.typeLabel) + '</div>' +
+          '<div class="mob-tile-val">' + sum.photo.done + ' / ' + sum.photo.total + '</div>' +
+          '<div class="mob-tile-prog"><span style="width:' + sum.photo.pct + '%;background:' + (ctaReady ? '#16A34A' : '#F97316') + '"></span></div>' +
+          '<div class="mob-tile-sub"><span>чек-лист</span><span>→</span></div>' +
         '</button>' +
       '</div>' +
       '<button type="button" class="mob-hub-cta' + (ctaReady ? ' is-ready' : '') + '" onclick="' + (ctaReady ? ('window.submitSmr(\'' + eid + '\')') : ('window.openMobileHubSheet(\'photo\', \'' + eid + '\')')) + '">' +
@@ -596,7 +679,7 @@
         : '<span class="mob-tile-chev">›</span>';
 
       var sixthTile = canFinance
-        ? '<button type="button" class="mob-hub-tile" onclick="window.openMobileHubSheet(\'payments\', \'' + eid + '\')">' +
+        ? '<button type="button" class="mob-hub-tile" data-tile-key="payments" onclick="window.openMobileHubSheet(\'payments\', \'' + eid + '\')">' +
             '<div class="mob-tile-top">' +
               '<span class="mob-tile-ic is-green">' + hIcon('calc', '💳') + '</span>' +
               '<span class="mob-tile-badge is-green">' + (sum.smrTotal > 0 ? Math.min(100, Math.round((sum.paidSum / sum.smrTotal) * 100)) + '%' : 'Счёт') + '</span>' +
@@ -605,7 +688,7 @@
             '<div class="mob-tile-val is-sm">' + hShortMoney(sum.paidSum) + ' / ' + hShortMoney(sum.smrTotal) + '</div>' +
             '<div class="mob-tile-sub"><span>остаток ' + hShortMoney(sum.balanceLeft) + '</span><span>→</span></div>' +
           '</button>'
-        : '<button type="button" class="mob-hub-tile" onclick="window.openSchemeEditor(\'' + eid + '\')">' +
+        : '<button type="button" class="mob-hub-tile" data-tile-key="scheme" onclick="window.openSchemeEditor(\'' + eid + '\')">' +
             '<div class="mob-tile-top">' +
               '<span class="mob-tile-ic is-slate">' + hIcon('marches', '🗺️') + '</span>' +
               '<span class="mob-tile-chev">›</span>' +
@@ -616,38 +699,9 @@
           '</button>';
 
       bodyHtml = balanceHtml +
+        orderBtnHtml +
         '<div class="mob-hub-grid">' +
-          '<button type="button" class="mob-hub-tile" onclick="window.openMobileHubSheet(\'smr\', \'' + eid + '\')">' +
-            '<div class="mob-tile-top">' +
-              '<span class="mob-tile-ic is-orange">' + hIcon('worker', '🛠️') + '</span>' +
-              '<span class="mob-tile-chev">›</span>' +
-            '</div>' +
-            '<div class="mob-tile-lbl">СМР подрядчика</div>' +
-            '<div class="mob-tile-val is-sm">' + hMoney(sum.smrTotal) + '</div>' +
-            '<div class="mob-tile-sub"><span>' + sum.kjPlan + ' п. · ' + sum.smrRowsCount + ' поз.</span><span>→</span></div>' +
-          '</button>' +
-
-          '<button type="button" class="mob-hub-tile" onclick="window.openMobileHubSheet(\'tmc\', \'' + eid + '\')">' +
-            '<div class="mob-tile-top">' +
-              '<span class="mob-tile-ic is-red">' + hIcon('box', '📦') + '</span>' +
-              tmcBadge +
-            '</div>' +
-            '<div class="mob-tile-lbl">ТМЦ и доставка</div>' +
-            '<div class="mob-tile-val is-sm">' + hMoney(sum.tmcTotal + sum.deliveryTotal) + '</div>' +
-            '<div class="mob-tile-sub"><span>' + sum.tmcCount + ' поз. · дост. ' + hShortMoney(sum.deliveryTotal) + '</span><span>→</span></div>' +
-          '</button>' +
-
-          '<button type="button" class="mob-hub-tile" onclick="window.openMobileHubSheet(\'shipments\', \'' + eid + '\')">' +
-            '<div class="mob-tile-top">' +
-              '<span class="mob-tile-ic is-amber">' + hIcon('truck', '🚚') + '</span>' +
-              (sum.shipmentsPending > 0 ? '<span class="mob-tile-badge is-warn">' + sum.shipmentsPending + ' в пути</span>' : '<span class="mob-tile-chev">›</span>') +
-            '</div>' +
-            '<div class="mob-tile-lbl">Отгрузки</div>' +
-            '<div class="mob-tile-val is-sm">' + sum.shipmentsTotal + ' шт.</div>' +
-            '<div class="mob-tile-sub"><span>' + hEsc(sum.latestTtn ? ('ТТН ' + sum.latestTtn) : 'список') + '</span><span>→</span></div>' +
-          '</button>' +
-
-          '<button type="button" class="mob-hub-tile" onclick="window.openMobileHubSheet(\'docs\', \'' + eid + '\')">' +
+          '<button type="button" class="mob-hub-tile" data-tile-key="docs" onclick="window.openMobileHubSheet(\'docs\', \'' + eid + '\')">' +
             '<div class="mob-tile-top">' +
               '<span class="mob-tile-ic is-blue">' + hIcon('fileText', '📄') + '</span>' +
               '<span class="mob-tile-chev">›</span>' +
@@ -657,7 +711,37 @@
             '<div class="mob-tile-sub"><span>Дог · Заказ · КС</span><span>→</span></div>' +
           '</button>' +
 
-          '<button type="button" class="mob-hub-tile" onclick="window.openMobileHubSheet(\'photo\', \'' + eid + '\')">' +
+          '<button type="button" class="mob-hub-tile" data-tile-key="shipments" onclick="window.openMobileHubSheet(\'shipments\', \'' + eid + '\')">' +
+            '<div class="mob-tile-top">' +
+              '<span class="mob-tile-ic is-amber">' + hIcon('truck', '🚚') + '</span>' +
+              (sum.shipmentsPending > 0 ? '<span class="mob-tile-badge is-warn">' + sum.shipmentsPending + ' в пути</span>' : '<span class="mob-tile-chev">›</span>') +
+            '</div>' +
+            '<div class="mob-tile-lbl">Отгрузки</div>' +
+            '<div class="mob-tile-val is-sm">' + sum.shipmentsTotal + ' шт.</div>' +
+            '<div class="mob-tile-sub"><span>' + hEsc(sum.latestTtn ? ('ТТН ' + sum.latestTtn) : 'список') + '</span><span>→</span></div>' +
+          '</button>' +
+
+          '<button type="button" class="mob-hub-tile" data-tile-key="tmc" onclick="window.openMobileHubSheet(\'tmc\', \'' + eid + '\')">' +
+            '<div class="mob-tile-top">' +
+              '<span class="mob-tile-ic is-red">' + hIcon('box', '📦') + '</span>' +
+              tmcBadge +
+            '</div>' +
+            '<div class="mob-tile-lbl">ТМЦ и доставка</div>' +
+            '<div class="mob-tile-val is-sm">' + hMoney(sum.tmcTotal + sum.deliveryTotal) + '</div>' +
+            '<div class="mob-tile-sub"><span>' + sum.tmcCount + ' поз. · дост. ' + hShortMoney(sum.deliveryTotal) + '</span><span>→</span></div>' +
+          '</button>' +
+
+          '<button type="button" class="mob-hub-tile" data-tile-key="smr" onclick="window.openMobileHubSheet(\'smr\', \'' + eid + '\')">' +
+            '<div class="mob-tile-top">' +
+              '<span class="mob-tile-ic is-orange">' + hIcon('worker', '🛠️') + '</span>' +
+              '<span class="mob-tile-chev">›</span>' +
+            '</div>' +
+            '<div class="mob-tile-lbl">СМР и допы</div>' +
+            '<div class="mob-tile-val is-sm">' + hMoney(sum.orderTotal) + '</div>' +
+            '<div class="mob-tile-sub"><span>' + sum.kjPlan + ' п. · ' + sum.orderLines.length + ' поз.</span><span>→</span></div>' +
+          '</button>' +
+
+          '<button type="button" class="mob-hub-tile" data-tile-key="photo" onclick="window.openMobileHubSheet(\'photo\', \'' + eid + '\')">' +
             '<div class="mob-tile-top">' +
               '<span class="mob-tile-ic is-slate">' + hIcon('camera', '📷') + '</span>' +
               '<span class="mob-tile-badge is-blue">Поле</span>' +
@@ -855,7 +939,91 @@
     var badgeCls = 'is-slate';
     var body = '';
 
-    if (kind === 'photo') {
+    if (kind === 'order') {
+      title = 'Заявка и условия';
+      badge = sum.orderTotal > 0 ? hMoney(sum.orderTotal) : 'Условия';
+      badgeCls = 'is-orange';
+      var op = sum.orderParams || {};
+      var curSub = sum.subcontract || {};
+      var appNum = op.appendix_num != null ? op.appendix_num : 2;
+      var ordNum = op.order_num != null ? op.order_num : (curSub.id || t.id || '—');
+      var wDays = op.work_days != null ? op.work_days : '—';
+      var pDays = op.payment_days != null ? op.payment_days : '—';
+      var hasAdv = Boolean(op.has_advance);
+      var advPct = op.advance_pct != null ? Number(op.advance_pct) : 0;
+      var advAmt = op.advance_amount != null ? Number(op.advance_amount) : (hasAdv ? Math.round(sum.orderTotal * (advPct / 100)) : 0);
+      var hasInt = Boolean(op.has_interim);
+      var intPct = op.interim_pct != null ? Number(op.interim_pct) : 0;
+      var intAmt = op.interim_amount != null ? Number(op.interim_amount) : 0;
+      var finPct = Math.max(0, 100 - (hasAdv ? advPct : 0) - (hasInt ? intPct : 0));
+      var finAmt = Math.max(0, sum.orderTotal - (hasAdv ? advAmt : 0) - (hasInt ? intAmt : 0));
+      var rawDeadline = t.deadline ? String(t.deadline).slice(0, 10).split('-').reverse().join('.') : '—';
+      var rawVyhoda = (t.dataVyhoda || (t.rawData && t.rawData.dataVyhoda)) ? String(t.dataVyhoda || t.rawData.dataVyhoda).slice(0, 10).split('-').reverse().join('.') : '—';
+      var contactStr = String(t.contact || t.contactInfo || '').trim();
+      var telMatch = contactStr.match(/(?:\+7|8|7)[\d\s\-()]{8,16}/);
+      var telHref = telMatch ? telMatch[0].replace(/[^\d+]/g, '') : '';
+      var roadRegex = /проезд|выезд|дорог|гсм|бензин|удален|удалён|километр|пробег|travel/i;
+
+      var worksRowsHtml = sum.orderLines.length ? sum.orderLines.map(function(row, idx) {
+        var rSum = Number(row.sum != null ? row.sum : ((Number(row.qty) || 0) * (Number(row.price) || 0))) || 0;
+        return '<div class="mob-sh-kj-row">' +
+          '<span class="mob-sh-kj-num">' + (idx + 1) + '</span>' +
+          '<div class="mob-sh-kj-info"><b>' + hEsc(row.name || 'Работа СМР') + '</b><span>' + hEsc(row.qty || 0) + ' ' + hEsc(row.unit || 'шт') + ' × ' + hMoney(row.price || 0) + '</span></div>' +
+          '<b class="mob-sh-meta-val">' + hMoney(rSum) + '</b>' +
+        '</div>';
+      }).join('') : '<div class="mob-sh-empty">Позиции работ в заявке ещё не заполнены</div>';
+
+      var roadAndExtraItems = [];
+      sum.orderLines.forEach(function(row) {
+        if (row && roadRegex.test(String(row.name || ''))) {
+          var amt = Number(row.sum != null ? row.sum : ((Number(row.qty) || 0) * (Number(row.price) || 0))) || 0;
+          roadAndExtraItems.push({ name: row.name, sub: (row.qty || 1) + ' ' + (row.unit || 'ед.'), amount: amt });
+        }
+      });
+      sum.orderThirdParty.forEach(function(row) {
+        if (!row) return;
+        roadAndExtraItems.push({
+          name: row.name || 'Доп. расход',
+          sub: row.performer || 'компенсация в заявке',
+          amount: Number(row.amount) || 0
+        });
+      });
+
+      var roadExtrasHtml = '<div class="mob-sh-card">' +
+        '<div class="mob-sh-card-top"><b>Дорога, ГСМ и доп. работы</b><span class="mob-tile-badge is-blue">' + hMoney(sum.orderRoadSum + sum.orderExtrasSum) + '</span></div>' +
+        (sum.orderDistanceKm > 0 ? '<div class="mob-sh-kv"><span>Километраж дороги</span><b>' + sum.orderDistanceKm + ' км</b></div>' : '') +
+        (roadAndExtraItems.length
+          ? roadAndExtraItems.map(function(it) {
+              return '<div class="mob-sh-kv"><span>' + hEsc(it.name) + (it.sub ? ' <i style="color:#94A3B8;font-style:normal">(' + hEsc(it.sub) + ')</i>' : '') + '</span><b>' + hMoney(it.amount) + '</b></div>';
+            }).join('')
+          : '<div class="mob-sh-card-sub">Доп. работы и компенсация ГСМ не выделены отдельно</div>') +
+      '</div>';
+
+      body = '<div class="mob-sh-card">' +
+          '<div class="mob-sh-card-top"><b>№ ' + hEsc(ordNum) + ' · Прил. № ' + hEsc(appNum) + '</b><span class="mob-tile-badge is-slate">' + hEsc(curSub.contract_number ? ('Дог. ' + curSub.contract_number) : (t.workType || 'СКС')) + '</span></div>' +
+          '<div class="mob-sh-kv"><span>Адрес</span><b style="text-align:right;max-width:65%">' + hEsc(t.address || t.title || '—') + '</b></div>' +
+          '<div class="mob-sh-kv"><span>Подрядчик</span><b>' + hEsc(t.contractor || curSub.contractor_name || '—') + '</b></div>' +
+          (curSub.installer_fio ? '<div class="mob-sh-kv"><span>Бригадир / монтажник</span><b>' + hEsc(curSub.installer_fio) + '</b></div>' : '') +
+          '<div class="mob-sh-kv"><span>Выход / Дедлайн</span><b>' + hEsc(rawVyhoda) + ' → ' + hEsc(rawDeadline) + '</b></div>' +
+          '<div class="mob-sh-kv"><span>Срок работ / оплаты</span><b>' + hEsc(wDays) + ' р.д. / ' + hEsc(pDays) + ' к.д.</b></div>' +
+          (contactStr ? '<div class="mob-sh-kv"><span>Контакт</span>' + (telHref ? ('<a href="tel:' + hEsc(telHref) + '" style="color:#2563EB;font-weight:700;text-align:right">' + hEsc(contactStr) + '</a>') : ('<b style="text-align:right">' + hEsc(contactStr) + '</b>')) + '</div>' : '') +
+        '</div>' +
+        '<div class="mob-sh-sec-lbl">Состав работ и расценки</div>' +
+        worksRowsHtml +
+        roadExtrasHtml +
+        '<div class="mob-sh-card">' +
+          '<div class="mob-sh-card-top"><b>Условия оплаты</b><span class="mob-tile-badge is-green">' + hMoney(sum.orderTotal) + '</span></div>' +
+          (hasAdv ? '<div class="mob-sh-kv"><span>Аванс (' + advPct + '%)</span><b>' + hMoney(advAmt) + '</b></div>' : '') +
+          (hasInt ? '<div class="mob-sh-kv"><span>Промежуточный (' + intPct + '%)</span><b>' + hMoney(intAmt) + '</b></div>' : '') +
+          '<div class="mob-sh-kv is-total"><span>Окончательный расчёт (' + finPct + '%)</span><b>' + hMoney(finAmt) + '</b></div>' +
+          '<div class="mob-sh-card-sub">В течение ' + hEsc(pDays) + ' календарных дней после приёмки работ</div>' +
+        '</div>' +
+        '<div class="mob-sh-foot-actions">' +
+          (sum.orderDoc ? '<button type="button" class="mob-sh-pri-btn" onclick="window.closeMobileHubSheet(); if(window.openDocumentEditor)window.openDocumentEditor({ documentId:' + Number(sum.orderDoc.id) + ', taskId:\'' + eid + '\' })">📄 Открыть Заказ-наряд (А4)</button>' : '') +
+          '<button type="button" class="' + (sum.orderDoc ? 'mob-sh-sec-btn' : 'mob-sh-pri-btn') + '" onclick="window.closeMobileHubSheet(); window.openMobileOrderDocument(\'' + eid + '\')">📄 Лист заявки (документ)</button>' +
+          (!isWorker ? '<button type="button" class="mob-sh-sec-btn" onclick="window._mobHubJumpTab(\'items\')">⚙️ Редактировать в СМР</button>' : '') +
+        '</div>';
+    } else if (kind === 'photo') {
       title = 'Фотоотчёт';
       badge = sum.photo.done + ' / ' + sum.photo.total;
       badgeCls = sum.photo.left > 0 ? 'is-orange' : 'is-green';
@@ -881,7 +1049,9 @@
           '</div>';
         }).join('') +
         '<div class="mob-sh-foot-actions">' +
-          '<button type="button" class="mob-sh-sec-btn" onclick="window._mobHubJumpTab(\'items\')">Полная вкладка ФО / СМР →</button>' +
+          (isWorker
+            ? '<button type="button" class="mob-sh-sec-btn" onclick="window.closeMobileHubSheet()">Готово</button>'
+            : '<button type="button" class="mob-sh-sec-btn" onclick="window._mobHubJumpTab(\'items\')">Полная вкладка ФО / СМР →</button>') +
         '</div>';
     } else if (kind === 'kj') {
       title = 'Кабельный ж-л';
@@ -907,7 +1077,10 @@
         '</div>';
       }).join('') : '<div class="mob-sh-empty">Нет строк КЖ по фильтру</div>';
 
-      body = '<div class="mob-sh-chips-row">' +
+      body = (sum.shipmentsPending > 0
+          ? '<div class="mob-sh-warn-note">🚚 В пути <b>' + sum.shipmentsPending + '</b> непринятых отгрузок. Рекомендуется сначала принять груз.</div>'
+          : '') +
+        '<div class="mob-sh-chips-row">' +
           '<div class="mob-sh-chips">' +
             '<button type="button" class="mob-sh-chip' + (sheetState.kjFilter === 'all' ? ' active' : '') + '" onclick="window._mobHubSetKjFilter(\'all\')">Все (' + sum.ports.length + ')</button>' +
             '<button type="button" class="mob-sh-chip' + (sheetState.kjFilter === 'pending' ? ' active' : '') + '" onclick="window._mobHubSetKjFilter(\'pending\')">Незаполн.</button>' +
@@ -919,7 +1092,9 @@
           '<span>🗺️ Схема трасс на объекте</span><span>Открыть →</span>' +
         '</button>' +
         '<div class="mob-sh-foot-actions">' +
-          '<button type="button" class="mob-sh-pri-btn" id="mobSheetKjBuildBtn" onclick="window._mobHubJumpTab(\'items\')">Полный КЖ / Таблица · ' + sum.kjTotalLen + ' м</button>' +
+          (isWorker
+            ? '<button type="button" class="mob-sh-pri-btn" id="mobSheetKjBuildBtn" onclick="if(typeof window.downloadCableJournalTemplate===\'function\')window.downloadCableJournalTemplate(\'' + eid + '\')">📤 Выгрузить КЖ (Excel) · ' + sum.kjTotalLen + ' м</button>'
+            : '<button type="button" class="mob-sh-pri-btn" id="mobSheetKjBuildBtn" onclick="window._mobHubJumpTab(\'items\')">Полный КЖ / Таблица · ' + sum.kjTotalLen + ' м</button>') +
         '</div>';
     } else if (kind === 'tmc') {
       title = 'ТМЦ и сверка';
@@ -942,13 +1117,15 @@
       }).join('') : '<div class="mob-sh-empty">Спецификация материалов пока пуста</div>';
 
       body = '<div class="mob-sh-top-bar">' +
-          '<span>Итого: <b>' + hMoney(sum.tmcTotal + sum.deliveryTotal) + '</b></span>' +
+          '<span>' + (isWorker ? ('Позиций: <b>' + sum.tmcCount + ' шт.</b>') : ('Итого: <b>' + hMoney(sum.tmcTotal + sum.deliveryTotal) + '</b>')) + '</span>' +
           (canFact && sum.materials.length ? '<button type="button" class="mob-sh-chip is-green" onclick="window._mobHubFillTmcPlan(\'' + eid + '\')">= План</button>' : '') +
         '</div>' +
         tmcRowsHtml +
         '<div class="mob-sh-foot-actions">' +
           (canFact && sum.materials.length ? '<button type="button" class="mob-sh-pri-btn" onclick="window._mobHubSaveTmcFact(\'' + eid + '\')">Сохранить факт ТМЦ</button>' : '') +
-          '<button type="button" class="mob-sh-sec-btn" onclick="window._mobHubJumpTab(\'supply\')">Excel / По типовику / Полная спека →</button>' +
+          (isWorker
+            ? '<button type="button" class="mob-sh-sec-btn" onclick="window.downloadAuthFile && window.downloadAuthFile(\'/api/tasks/\'+encodeURIComponent(\'' + eid + '\')+\'/materials/export-excel\', \'' + eid + '_Спецификация_ТМЦ.xlsx\')">📥 Скачать спецификацию (XLSX)</button>'
+            : '<button type="button" class="mob-sh-sec-btn" onclick="window._mobHubJumpTab(\'supply\')">Excel / По типовику / Полная спека →</button>') +
         '</div>';
     } else if (kind === 'shipments') {
       title = 'Отгрузки';
@@ -957,15 +1134,17 @@
       var canAccept = hCan('shipments_accept');
       var canEditShip = !isWorker && hCan('shipments_edit');
       var shipsHtml = sum.shipments.length ? sum.shipments.map(function(s) {
-        var stText = s.status === 'accepted' ? '✓ Принята' : (s.status === 'shipped' ? 'В пути' : (s.status || 'Черновик'));
+        var stText = s.status === 'accepted' ? '✓ Принята' : (s.status === 'shipped' ? '🚚 В пути' : (s.status || 'Черновик'));
         var isWait = s.status === 'shipped';
-        var dt = s.shipment_date ? String(s.shipment_date).slice(0, 10).split('-').reverse().join('.') : '—';
+        var rawD = s.shipment_date ? String(s.shipment_date).slice(0, 10) : '';
+        var dt = (rawD && rawD.indexOf('-') !== -1) ? (rawD.slice(8, 10) + '.' + rawD.slice(5, 7) + '.' + rawD.slice(2, 4)) : (rawD || '—');
         return '<div class="mob-sh-card' + (isWait ? ' is-pending' : '') + '">' +
           '<div class="mob-sh-card-top"><b>' + hEsc(s.shipment_number || ('#' + s.id)) + '</b><span class="mob-tile-badge ' + (isWait ? 'is-warn' : 'is-green') + '">' + hEsc(stText) + '</span></div>' +
-          '<div class="mob-sh-card-sub">ТТН ' + hEsc(s.waybill_number || '—') + ' · ' + hEsc(dt) + (s.carrier ? (' · ' + hEsc(s.carrier)) : '') + '</div>' +
+          '<div class="mob-sh-card-sub">ТТН ' + hEsc(s.waybill_number || '—') + ' · ' + hEsc(dt) + (s.items_count != null ? (' · ' + s.items_count + ' поз.') : '') + (s.carrier ? (' · ' + hEsc(s.carrier)) : '') + '</div>' +
           '<div class="mob-sh-card-btns">' +
-            '<button type="button" class="mob-sh-chip" onclick="window.closeMobileHubSheet(); if(window.openViewShipmentModal)window.openViewShipmentModal(\'' + eid + '\',' + Number(s.id) + ',false)">👁️ Открыть</button>' +
-            (isWait && canAccept ? '<button type="button" class="mob-sh-chip is-green" onclick="window.closeMobileHubSheet(); if(window.openViewShipmentModal)window.openViewShipmentModal(\'' + eid + '\',' + Number(s.id) + ',true)">✍️ Принять</button>' : '') +
+            '<button type="button" class="mob-ship-btn" onclick="window.closeMobileHubSheet(); if(window.openViewShipmentModal)window.openViewShipmentModal(\'' + eid + '\',' + Number(s.id) + ',false)">👁 Просмотр</button>' +
+            '<button type="button" class="mob-ship-btn" onclick="if(window.exportShipmentExcel)window.exportShipmentExcel(\'' + eid + '\',' + Number(s.id) + ')">📥 XLSX</button>' +
+            (isWait && canAccept ? '<button type="button" class="mob-ship-btn is-primary" onclick="window.closeMobileHubSheet(); if(window.openAcceptShipmentModal)window.openAcceptShipmentModal(\'' + eid + '\',' + Number(s.id) + ')">✍️ Принять</button>' : '') +
           '</div>' +
         '</div>';
       }).join('') : '<div class="mob-sh-empty">Отгрузки пока не формировались</div>';
@@ -973,7 +1152,9 @@
       body = shipsHtml +
         '<div class="mob-sh-foot-actions">' +
           (canEditShip ? '<button type="button" class="mob-sh-pri-btn" onclick="window.closeMobileHubSheet(); if(window.openCreateShipmentModal)window.openCreateShipmentModal(\'' + eid + '\')">+ Новая отгрузка</button>' : '') +
-          '<button type="button" class="mob-sh-sec-btn" onclick="window._mobHubJumpTab(\'items\')">Все отгрузки в карточке →</button>' +
+          (!isWorker
+            ? '<button type="button" class="mob-sh-sec-btn" onclick="window._mobHubJumpTab(\'items\')">Все отгрузки в карточке →</button>'
+            : '<button type="button" class="mob-sh-sec-btn" onclick="window.closeMobileHubSheet()">Закрыть</button>') +
         '</div>';
     } else if (kind === 'docs') {
       title = 'Документы';
@@ -1019,7 +1200,8 @@
 
       body = docsHtml +
         '<div class="mob-sh-foot-actions">' +
-          (hCan('docs_generate') ? '<button type="button" class="mob-sh-pri-btn" onclick="window._mobHubJumpTab(\'files\')">+ Заказ-наряд / Письмо / Все файлы</button>' : '<button type="button" class="mob-sh-sec-btn" onclick="window._mobHubJumpTab(\'files\')">Открыть раздел Документы →</button>') +
+          '<button type="button" class="mob-sh-sec-btn" onclick="window.closeMobileHubSheet(); window.openMobileOrderDocument(\'' + eid + '\')">📄 Лист заявки (документ)</button>' +
+          (hCan('docs_generate') ? '<button type="button" class="mob-sh-pri-btn" onclick="window._mobHubJumpTab(\'files\')">+ Заказ-наряд / Письмо / Все файлы</button>' : '<button type="button" class="mob-sh-sec-btn" onclick="window._mobHubJumpTab(\'files\')">Все файлы объекта →</button>') +
         '</div>';
     } else if (kind === 'smr') {
       title = 'СМР подрядчика';
@@ -1068,4 +1250,159 @@
       '<div class="mob-sh-body">' + body + '</div>' +
     '</div>';
   }
+
+  // ─── 6. ЛИСТ ЗАЯВКИ (МОБИЛЬНЫЙ А4-ДОКУМЕНТ БЕЗ ДЕКСТОП-ТАБЛИЦ) ───────────
+
+  window.closeMobileOrderDocument = function() {
+    var modal = document.getElementById('mobOrderDocModal');
+    if (modal) modal.remove();
+  };
+
+  window.copyMobileOrderText = function(taskId) {
+    var id = taskId || (typeof S !== 'undefined' && S.cardId);
+    var t = getTaskById(id) || {};
+    var sum = window.computeCardHubSummary(t, window.getMobileHubCache(id));
+    var lines = [
+      'ЗАЯВКА № ' + (t.id || id || '—'),
+      'Адрес: ' + (t.address || t.title || '—'),
+      'Заказчик: ' + (t.customer || '—'),
+      'Подрядчик: ' + (t.contractor || (sum.subcontract && sum.subcontract.contractor_name) || '—'),
+      '',
+      'Работы:'
+    ];
+    sum.orderLines.forEach(function(r, idx) {
+      var rSum = Number(r.sum != null ? r.sum : ((Number(r.qty) || 0) * (Number(r.price) || 0))) || 0;
+      lines.push((idx + 1) + '. ' + (r.name || 'Работа') + ' — ' + (r.qty || 0) + ' ' + (r.unit || 'шт') + ' × ' + hMoney(r.price || 0) + ' = ' + hMoney(rSum));
+    });
+    if (sum.orderDistanceKm > 0 || sum.orderRoadSum > 0 || sum.orderExtrasSum > 0) {
+      lines.push('');
+      if (sum.orderDistanceKm > 0) lines.push('Километраж дороги: ' + sum.orderDistanceKm + ' км');
+      if (sum.orderRoadSum > 0) lines.push('Дорога / ГСМ: ' + hMoney(sum.orderRoadSum));
+      if (sum.orderExtrasSum > 0) lines.push('Доп. работы: ' + hMoney(sum.orderExtrasSum));
+    }
+    lines.push('Итого по заявке: ' + hMoney(sum.orderTotal));
+    var txt = lines.join('\n');
+    if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function() {
+        if (typeof showToast === 'function') showToast('✓ Условия заявки скопированы', 'success');
+      }).catch(function() {
+        if (typeof showToast === 'function') showToast('Не удалось скопировать текст', 'warning');
+      });
+    } else if (typeof showToast === 'function') {
+      showToast('Буфер обмена недоступен', 'info');
+    }
+  };
+
+  window.openMobileOrderDocument = function(taskId) {
+    if (typeof document === 'undefined') return;
+    var id = taskId || (typeof S !== 'undefined' && S.cardId);
+    var t = getTaskById(id) || {};
+    var eid = String(t.id || id || '').replace(/'/g, "\\'");
+    var sum = window.computeCardHubSummary(t, window.getMobileHubCache(t.id || id));
+    var op = sum.orderParams || {};
+    var curSub = sum.subcontract || {};
+    var appNum = op.appendix_num != null ? op.appendix_num : 2;
+    var ordNum = op.order_num != null ? op.order_num : (curSub.id || t.id || '—');
+    var wDays = op.work_days != null ? op.work_days : '—';
+    var pDays = op.payment_days != null ? op.payment_days : '—';
+    var hasAdv = Boolean(op.has_advance);
+    var advPct = op.advance_pct != null ? Number(op.advance_pct) : 0;
+    var advAmt = op.advance_amount != null ? Number(op.advance_amount) : (hasAdv ? Math.round(sum.orderTotal * (advPct / 100)) : 0);
+    var dl = t.deadline ? String(t.deadline).slice(0, 10).split('-').reverse().join('.') : '—';
+    var created = t.dateZayavki ? String(t.dateZayavki).slice(0, 10).split('-').reverse().join('.') : '—';
+
+    var existing = document.getElementById('mobOrderDocModal');
+    if (existing) existing.remove();
+
+    var rowsHtml = sum.orderLines.length ? sum.orderLines.map(function(row, idx) {
+      var rSum = Number(row.sum != null ? row.sum : ((Number(row.qty) || 0) * (Number(row.price) || 0))) || 0;
+      return '<div class="mob-doc-line">' +
+        '<div class="mob-doc-line-l"><b>' + (idx + 1) + '. ' + hEsc(row.name || 'Работа СМР') + '</b><span>' + hEsc(row.qty || 0) + ' ' + hEsc(row.unit || 'шт') + ' × ' + hMoney(row.price || 0) + '</span></div>' +
+        '<div class="mob-doc-line-r">' + hMoney(rSum) + '</div>' +
+      '</div>';
+    }).join('') : '<div class="mob-sh-empty">Работы по заявке пока не добавлены</div>';
+
+    var extrasHtml = sum.orderThirdParty.length ? sum.orderThirdParty.map(function(row) {
+      return '<div class="mob-doc-line">' +
+        '<div class="mob-doc-line-l"><b>' + hEsc(row.name || 'Доп. расход') + '</b><span>' + hEsc(row.performer || 'компенсация') + '</span></div>' +
+        '<div class="mob-doc-line-r">' + hMoney(row.amount || 0) + '</div>' +
+      '</div>';
+    }).join('') : '';
+
+    var modal = document.createElement('div');
+    modal.id = 'mobOrderDocModal';
+    modal.className = 'mob-doc-modal-overlay';
+    modal.addEventListener('click', function(e) {
+      if (e.target === modal) window.closeMobileOrderDocument();
+    });
+
+    modal.innerHTML = '<div class="mob-doc-paper">' +
+      '<div class="mob-doc-topbar">' +
+        '<span class="mob-doc-topbar-lbl">ЛИСТ ЗАЯВКИ № ' + hEsc(t.id || id) + '</span>' +
+        '<button type="button" class="mob-sh-close" onclick="window.closeMobileOrderDocument()">✕</button>' +
+      '</div>' +
+      '<div class="mob-doc-body">' +
+        '<div class="mob-doc-title">ЗАКАЗ-НАРЯД № ' + hEsc(ordNum) + ' (Прил. № ' + hEsc(appNum) + ')</div>' +
+        '<div class="mob-doc-sub">Заявка в системе: № ' + hEsc(t.id || id) + ' · Дата: ' + hEsc(created) + ' · Срок: ' + hEsc(dl) + '</div>' +
+        '<div class="mob-doc-kv-box">' +
+          '<div class="mob-sh-kv"><span>Объект</span><b style="text-align:right;max-width:66%">' + hEsc(t.address || t.title || '—') + '</b></div>' +
+          '<div class="mob-sh-kv"><span>Заказчик</span><b>' + hEsc(t.customer || '—') + '</b></div>' +
+          '<div class="mob-sh-kv"><span>Подрядчик</span><b>' + hEsc(t.contractor || curSub.contractor_name || '—') + '</b></div>' +
+          (curSub.installer_fio ? '<div class="mob-sh-kv"><span>Исполнитель</span><b>' + hEsc(curSub.installer_fio) + '</b></div>' : '') +
+          (sum.orderDistanceKm > 0 ? '<div class="mob-sh-kv"><span>Дорога (км)</span><b>' + sum.orderDistanceKm + ' км</b></div>' : '') +
+        '</div>' +
+        '<div class="mob-doc-sec">1. Перечень и стоимость работ</div>' +
+        rowsHtml +
+        (extrasHtml ? ('<div class="mob-doc-sec">2. Дорога, ГСМ и доп. работы</div>' + extrasHtml) : '') +
+        '<div class="mob-doc-sec">' + (extrasHtml ? '3.' : '2.') + ' Итого и условия оплаты</div>' +
+        '<div class="mob-doc-kv-box">' +
+          '<div class="mob-sh-kv is-total"><span>Итого к выплате</span><b>' + hMoney(sum.orderTotal) + '</b></div>' +
+          '<div class="mob-sh-kv"><span>Срок работ / оплаты</span><b>' + hEsc(wDays) + ' р.д. / ' + hEsc(pDays) + ' к.д.</b></div>' +
+          (hasAdv ? '<div class="mob-sh-kv"><span>Аванс (' + advPct + '%)</span><b>' + hMoney(advAmt) + '</b></div>' : '') +
+          '<div class="mob-sh-kv"><span>Отгрузок / ТМЦ</span><b>' + sum.shipmentsTotal + ' отгр. · ' + sum.tmcCount + ' поз.</b></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="mob-doc-actions">' +
+        '<button type="button" class="mob-sh-sec-btn" onclick="window.copyMobileOrderText(\'' + eid + '\')">📋 Копировать</button>' +
+        '<button type="button" class="mob-sh-pri-btn" onclick="window.closeMobileOrderDocument()">Закрыть</button>' +
+      '</div>' +
+    '</div>';
+    document.body.appendChild(modal);
+  };
+
+  // ─── 7. КОМПАКТНАЯ КАРТОЧКА УСЛОВИЙ ВНУТРИ ВКЛАДКИ СМР МОНТАЖНИКА ─────────
+
+  window.renderMobileWorkerSmrCard = function(taskId) {
+    if (typeof document === 'undefined') return;
+    var el = document.getElementById('mobWorkerOrderSummaryCard');
+    if (!el) return;
+    var id = taskId || (typeof S !== 'undefined' && S.cardId);
+    var t = getTaskById(id) || {};
+    if (!hIsWorker()) {
+      el.innerHTML = '';
+      return;
+    }
+    var eid = String(t.id || id || '').replace(/'/g, "\\'");
+    var sum = window.computeCardHubSummary(t, window.getMobileHubCache(t.id || id));
+    el.innerHTML = '<div class="card p mb mob-wrk-order-card">' +
+      '<div class="mob-wrk-order-top">' +
+        '<div>' +
+          '<div class="mob-wrk-order-k">Условия заявки № ' + hEsc(t.id || id) + '</div>' +
+          '<div class="mob-wrk-order-sum">' + (sum.orderTotal > 0 ? hMoney(sum.orderTotal) : 'По согласованию') + '</div>' +
+        '</div>' +
+        '<button type="button" class="mob-hub-doc-btn" onclick="window.openMobileOrderDocument(\'' + eid + '\')">📄 Лист заявки</button>' +
+      '</div>' +
+      '<div class="mob-wrk-order-meta">' +
+        '<span>Работы: <b>' + hMoney(sum.orderWorksSum) + '</b></span>' +
+        '<span>Дорога/ГСМ: <b>' + (sum.orderRoadSum > 0 ? hMoney(sum.orderRoadSum) : (sum.orderDistanceKm > 0 ? (sum.orderDistanceKm + ' км') : '—')) + '</b></span>' +
+        '<span>Допы: <b>' + hMoney(sum.orderExtrasSum) + '</b></span>' +
+      '</div>' +
+      '<div class="mob-wrk-order-pills">' +
+        '<button type="button" class="mob-sh-chip" onclick="window.openMobileHubSheet(\'order\', \'' + eid + '\')">📋 Подробнее</button>' +
+        '<button type="button" class="mob-sh-chip" onclick="window.openMobileHubSheet(\'tmc\', \'' + eid + '\')">📦 Сверка ТМЦ</button>' +
+        '<button type="button" class="mob-sh-chip" onclick="window.openMobileHubSheet(\'kj\', \'' + eid + '\')">🔌 КЖ</button>' +
+        '<button type="button" class="mob-sh-chip" onclick="window.openMobileHubSheet(\'photo\', \'' + eid + '\')">📷 ФО</button>' +
+      '</div>' +
+    '</div>';
+  };
 })();

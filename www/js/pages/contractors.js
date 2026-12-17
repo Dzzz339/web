@@ -2442,3 +2442,5 @@ function pageMyTeam() {
 }
 window.pageMyTeam = pageMyTeam;
 window.loadMyTeamData = loadMyTeamData;
+window.openPortalAddSpecialistModal = openPortalAddSpecialistModal;
+window.openPortalSpecialistAccountModal = openPortalSpecialistAccountModal;

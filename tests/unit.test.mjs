@@ -598,6 +598,76 @@ test('mobile-hub.js provides dynamic photo checklists, stage pipeline summary, a
     assert.equal(html.includes('Цепи'), true, `${r} must see Цепи quick button`);
     assert.equal(html.includes('repeat(4,1fr)'), true, `${r} quick grid must have 4 columns`);
   }
+
+  // 5. v2.1 Hub: top order button, installer logical workflow order, no Полная for installer, order summary calculation
+  context.S.user = { role: 'installer' };
+  const subOrderTask = {
+    id: '1126-01',
+    amount: 250000,
+    inOrder: 10,
+    realDistanceKm: 42,
+    workType: 'СКС',
+    rawData: {},
+  };
+  const subOrderCache = {
+    subcontracts: [
+      {
+        id: 77,
+        task_id: '1126-01',
+        contractor_name: 'ООО «Монтаж»',
+        price_agreed: 47500,
+        distance_km: 42,
+        calculation_details: {
+          lines: [
+            { name: 'Монтаж порта СКС кат.6', qty: 10, unit: 'порт', price: 3000, sum: 30000 },
+            { name: 'Проезд / ГСМ по трассе', qty: 1, unit: 'выезд', price: 5000, sum: 5000 },
+          ],
+          third_party_lines: [
+            { name: 'Алмазное бурение', performer: 'Бригада', payment_type: 'through_contractor', amount: 12500 },
+            { name: 'Прямая оплата ТК', performer: 'ТК', payment_type: 'direct', amount: 9900 },
+          ],
+          order_params: { appendix_num: 2, order_num: 7, work_days: 5, payment_days: 15, has_advance: true, advance_pct: 30, advance_amount: 14250 },
+        },
+      },
+    ],
+    shipments: [{ id: 1, status: 'shipped', waybill_number: '601/1201' }],
+    ports: [],
+    materials: [],
+    attachments: [],
+    documents: [],
+  };
+  context._mobHubCache['1126-01'] = subOrderCache;
+  const ordSum = context.computeCardHubSummary(subOrderTask, subOrderCache);
+  assert.equal(ordSum.orderWorksSum, 30000);
+  assert.equal(ordSum.orderRoadSum, 5000);
+  assert.equal(ordSum.orderExtrasSum, 12500, 'Direct third-party line must be filtered out for worker');
+  assert.equal(ordSum.orderTotal, 47500);
+  assert.equal(ordSum.orderDistanceKm, 42);
+  assert.equal(ordSum.orderParams.advance_pct, 30);
+
+  const installerHubHtml = context.renderMobileCardHub(subOrderTask, { isWorker: true });
+  assert.equal(installerHubHtml.includes('id="mobHubOrderBtn"'), true, 'Top order params button must be present');
+  assert.equal(installerHubHtml.includes('mob-hub-full-btn'), false, 'Installer hub must not show ⊞ Полная button');
+  assert.equal(installerHubHtml.includes('📄 Бланк'), true, 'Installer hub must show 📄 Бланк button');
+  const tileOrder = Array.from(installerHubHtml.matchAll(/data-tile-key="([^"]+)"/g)).map((m) => m[1]);
+  assert.deepEqual(tileOrder, ['docs', 'shipments', 'tmc', 'scheme', 'kj', 'photo'], 'Installer tiles must follow logical field sequence');
+  assert.equal(installerHubHtml.includes('сначала груз'), true, 'KJ tile must show hint when shipments are still pending');
+
+  context.S.user = { role: 'director' };
+  const dirHubHtml = context.renderMobileCardHub(subOrderTask, { isWorker: false });
+  assert.equal(dirHubHtml.includes('id="mobHubOrderBtn"'), true, 'Director hub must also show top order params button');
+  assert.equal(dirHubHtml.includes('mob-hub-full-btn'), true, 'Director hub must keep ⊞ Полная button');
+
+  // 6. company_hub route is permitted for all roles in app.js
+  const appSrc = fs.readFileSync(path.join(ROOT, 'www/js/app.js'), 'utf8');
+  const fnMatch = appSrc.match(/function isPageAllowedForRole\(page,\s*role\)\s*\{[\s\S]*?\n\}/);
+  assert.ok(fnMatch, 'isPageAllowedForRole must exist in www/js/app.js');
+  const roleCheckCtx = { window: {} };
+  vm.createContext(roleCheckCtx);
+  vm.runInContext(fnMatch[0], roleCheckCtx);
+  for (const r of ['installer', 'contractor_admin', 'director', 'admin', 'manager', 'logistics', 'accountant', 'designer']) {
+    assert.equal(roleCheckCtx.isPageAllowedForRole('company_hub', r), true, `company_hub must be allowed for ${r}`);
+  }
 });
 
 test('offline.js & api.js recover online state automatically and avoid false offline locks', async () => {

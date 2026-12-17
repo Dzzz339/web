@@ -449,22 +449,23 @@ body.mobile-layout-active .mobile-bottom-nav {
 }
 
 body.mobile-layout-active .mob-nav-item {
-  padding: 4px 4px 5px;
-  gap: 3px;
+  min-width: 0;
+  padding: 4px 2px 5px;
+  gap: 2px;
   color: #64748B;
 }
 
 body.mobile-layout-active .mob-nav-icon {
-  width: 44px;
-  height: 30px;
-  border-radius: 15px;
+  width: 40px;
+  height: 28px;
+  border-radius: 14px;
   margin-bottom: 0;
   transition: background 0.18s ease, color 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease;
 }
 
 body.mobile-layout-active .mob-nav-icon svg {
-  width: 20px;
-  height: 20px;
+  width: 19px;
+  height: 19px;
 }
 
 body.mobile-layout-active .mob-nav-item.active {
@@ -483,9 +484,13 @@ body.mobile-layout-active .mob-nav-item.active .mob-nav-icon svg {
 }
 
 body.mobile-layout-active .mob-nav-label {
-  font-size: 0.67rem;
+  font-size: 0.64rem;
   font-weight: 600;
-  line-height: 1.1;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 body.mobile-layout-active .mob-nav-item.active .mob-nav-label {
