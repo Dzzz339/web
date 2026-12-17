@@ -22,6 +22,11 @@ function pageData() {
       delete S.prefillContractId;
     }, 80);
   }
+  setTimeout(function() {
+    if (typeof window.initScenario3ArchiveHandlers === 'function') {
+      window.initScenario3ArchiveHandlers();
+    }
+  }, 0);
 
   return '<h1 class="page-title">Данные и интеграции</h1>' +
     curBanner +
@@ -72,32 +77,52 @@ function pageData() {
           '<span class="badge b-orange" style="font-size:.7rem">Ручной ввод</span>' +
         '</div>' +
 
-        // ПАНЕЛЬ ЗАГРУЗКИ ДОКУМЕНТОВ
-        '<div style="display:flex; gap:.4rem; margin-bottom:12px; flex-wrap:wrap">' +
-          '<input type="file" id="ai_pdf_upload" accept=".pdf" style="display:none" onchange="processPdfWithAi(this)">' +
-          '<button type="button" class="btn btn-sm btn-ghost" style="color:var(--blue); border-color:var(--blue)" onclick="document.getElementById(\'ai_pdf_upload\').click()" title="Извлечь данные из PDF заказа Заказчика">✨ Заполнить через ИИ</button>' +
-          '<input type="file" id="nt_scheme_upload" multiple accept="image/*,.pdf,.dwg" style="display:none" onchange="handlePendingFiles(\'scheme\', this)">' +
-          '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'nt_scheme_upload\').click()" title="Прикрепить схему объекта">🗺️ Схема</button>' +
-          '<input type="file" id="nt_checklist_upload" multiple accept="image/*,.pdf,.xlsx,.xls,.docx" style="display:none" onchange="handlePendingFiles(\'checklist\', this)">' +
-          '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'nt_checklist_upload\').click()" title="Прикрепить чек-лист обследования">📋 Чек-лист</button>' +
+        // ПАНЕЛЬ ЗАГРУЗКИ ДОКУМЕНТОВ И АРХИВОВ
+        '<div style="display:flex; gap:.4rem; margin-bottom:10px; flex-wrap:wrap">' +
+          '<input type="file" id="ai_pdf_upload" accept=".pdf,.zip" multiple style="display:none">' +
+          '<button type="button" id="btn_ai_pdf_upload" class="btn btn-sm btn-ghost" style="color:var(--blue); border-color:var(--blue)" title="Извлечь данные из PDF или ZIP-архива(ов)">✨ Заполнить через ИИ</button>' +
+          '<input type="file" id="ai_zip_upload" accept=".zip" multiple style="display:none">' +
+          '<button type="button" id="btn_ai_zip_upload" class="btn btn-sm btn-ghost" title="Загрузить один или несколько ZIP-архивов">📦 Архивы (.zip)</button>' +
+          '<input type="file" id="ai_zip_folder_upload" webkitdirectory directory multiple style="display:none">' +
+          '<button type="button" id="btn_ai_zip_folder_upload" class="btn btn-sm btn-ghost" title="Выбрать папку с ZIP-архивами на ПК">📁 Папка</button>' +
+          '<input type="file" id="nt_scheme_upload" multiple accept="image/*,.pdf,.dwg" style="display:none">' +
+          '<button type="button" id="btn_nt_scheme_upload" class="btn btn-sm btn-ghost" title="Прикрепить схему объекта">🗺️ Схема</button>' +
+          '<input type="file" id="nt_checklist_upload" multiple accept="image/*,.pdf,.xlsx,.xls,.docx" style="display:none">' +
+          '<button type="button" id="btn_nt_checklist_upload" class="btn btn-sm btn-ghost" title="Прикрепить чек-лист обследования">📋 Чек-лист</button>' +
+        '</div>' +
+
+        // ЗОНА ПЕРЕТАСКИВАНИЯ АРХИВОВ
+        '<div id="nt_archive_dropzone" class="archive-dropzone">' +
+          '<span>📦 Перетащите сюда <b>1 или несколько .zip архивов</b> (или .pdf заказ) для фонового разбора</span>' +
+          '<span class="badge b-gray" style="font-size:.68rem">только .zip / .pdf</span>' +
+        '</div>' +
+
+        // ОЧЕРЕДЬ РАЗБОРА АРХИВОВ
+        '<div id="archive_queue_panel" class="archive-queue-panel" style="display:none">' +
+          '<div class="archive-queue-header">' +
+            '<span>📋 Очередь архивов (<span id="archive_queue_count">0</span>)</span>' +
+            '<span class="t3" style="font-weight:400; font-size:.71rem">Нажмите на готовый архив для проверки</span>' +
+          '</div>' +
+          '<div id="archive_queue_list" class="archive-queue-list"></div>' +
         '</div>' +
 
         // ЕДИНЫЙ БЛОК ДОКУМЕНТОВ С ТАБАМИ
         '<div id="nt_docs_container" style="border:1px solid var(--border); border-radius:8px; padding:10px; margin-bottom:12px; background:#fafafa;">' +
           '<div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:8px; margin-bottom:10px;">' +
-            '<div style="display:flex; gap:6px; flex-wrap:wrap;">' +
-              '<button type="button" class="btn btn-sm btn-ghost" id="tab_btn_pdf" onclick="switchDocTab(\'pdf\')" style="font-weight:600; background:var(--orange-bg); border-color:var(--orange); color:var(--orange-dark);">📑 Заказ PDF <span id="tab_badge_pdf" style="display:none; font-size:.7rem; padding:1px 5px; border-radius:4px; background:var(--orange); color:#fff; margin-left:3px;"></span></button>' +
-              '<button type="button" class="btn btn-sm btn-ghost" id="tab_btn_scheme" onclick="switchDocTab(\'scheme\')" style="font-weight:600;">🗺️ Схема <span id="tab_badge_scheme" style="display:none; font-size:.7rem; padding:1px 5px; border-radius:4px; background:var(--orange); color:#fff; margin-left:3px;"></span></button>' +
-              '<button type="button" class="btn btn-sm btn-ghost" id="tab_btn_checklist" onclick="switchDocTab(\'checklist\')" style="font-weight:600;">📋 Чек-лист <span id="tab_badge_checklist" style="display:none; font-size:.7rem; padding:1px 5px; border-radius:4px; background:var(--orange); color:#fff; margin-left:3px;"></span></button>' +
+            '<div role="tablist" style="display:flex; gap:6px; flex-wrap:wrap;">' +
+              '<button type="button" role="tab" aria-selected="true" aria-controls="doc_tab_content_pdf" class="btn btn-sm btn-ghost tab-btn active" id="tab_btn_pdf">📑 Заказ PDF <span id="tab_badge_pdf" style="display:none; font-size:.7rem; padding:1px 5px; border-radius:4px; background:var(--orange); color:#fff; margin-left:3px;"></span></button>' +
+              '<button type="button" role="tab" aria-selected="false" aria-controls="doc_tab_content_scheme" class="btn btn-sm btn-ghost tab-btn" id="tab_btn_scheme">🗺️ Схема <span id="tab_badge_scheme" style="display:none; font-size:.7rem; padding:1px 5px; border-radius:4px; background:var(--orange); color:#fff; margin-left:3px;"></span></button>' +
+              '<button type="button" role="tab" aria-selected="false" aria-controls="doc_tab_content_checklist" class="btn btn-sm btn-ghost tab-btn" id="tab_btn_checklist">📋 Чек-лист <span id="tab_badge_checklist" style="display:none; font-size:.7rem; padding:1px 5px; border-radius:4px; background:var(--orange); color:#fff; margin-left:3px;"></span></button>' +
+              '<button type="button" role="tab" aria-selected="false" aria-controls="doc_tab_content_extra" class="btn btn-sm btn-ghost tab-btn" id="tab_btn_extra">📎 Доп. файлы <span id="tab_badge_extra" style="display:none; font-size:.7rem; padding:1px 5px; border-radius:4px; background:var(--orange); color:#fff; margin-left:3px;"></span></button>' +
             '</div>' +
             '<div>' +
-              '<button type="button" class="btn btn-sm btn-ghost" onclick="toggleAllDocs()" id="btn_toggle_all_docs" style="font-size:.78rem;">Свернуть ▴</button>' +
+              '<button type="button" class="btn btn-sm btn-ghost" id="btn_toggle_all_docs" style="font-size:.78rem;">Свернуть ▴</button>' +
             '</div>' +
           '</div>' +
 
           '<div id="nt_docs_body">' +
             // ТАБ 1: ЗАКАЗ PDF
-            '<div id="doc_tab_content_pdf">' +
+            '<div id="doc_tab_content_pdf" role="tabpanel">' +
               '<div id="ai_log_box" style="display:none; background:#18181b; color:#22c55e; font-family:monospace; font-size:.75rem; padding:8px 12px; border-radius:6px; max-height:110px; overflow-y:auto; margin-bottom:8px; border:1px solid #27272a;">' +
                 '<div id="ai_log_content"></div>' +
               '</div>' +
@@ -105,12 +130,12 @@ function pageData() {
                 '<iframe id="ai_pdf_preview_frame" style="width:100%; height:400px; border-radius:6px; border:1.5px solid var(--border); background:#fff;" src=""></iframe>' +
               '</div>' +
               '<div id="ai_pdf_empty_msg" class="t3" style="text-align:center; padding:1.5rem; background:#fff; border-radius:6px; border:1px dashed var(--border);">' +
-                'Документ заказа ещё не выбран. Нажмите «✨ Заполнить через ИИ» выше.' +
+                'Документ заказа ещё не выбран. Нажмите «✨ Заполнить через ИИ» или перетащите .zip архив выше.' +
               '</div>' +
             '</div>' +
 
             // ТАБ 2: СХЕМА
-            '<div id="doc_tab_content_scheme" style="display:none;">' +
+            '<div id="doc_tab_content_scheme" role="tabpanel" style="display:none;">' +
               '<div id="nt_scheme_chips" style="display:none; margin-bottom:8px;"></div>' +
               '<div id="nt_scheme_preview_wrap" style="display:none;">' +
                 '<div id="nt_scheme_preview_content" style="width:100%; max-height:400px; overflow:auto; border-radius:6px; border:1.5px solid var(--border); background:#fff; text-align:center;"></div>' +
@@ -121,7 +146,7 @@ function pageData() {
             '</div>' +
 
             // ТАБ 3: ЧЕК-ЛИСТ
-            '<div id="doc_tab_content_checklist" style="display:none;">' +
+            '<div id="doc_tab_content_checklist" role="tabpanel" style="display:none;">' +
               '<div id="nt_checklist_chips" style="display:none; margin-bottom:8px;"></div>' +
               '<div id="nt_checklist_preview_wrap" style="display:none;">' +
                 '<div id="nt_checklist_preview_content" style="width:100%; max-height:400px; overflow:auto; border-radius:6px; border:1.5px solid var(--border); background:#fff; text-align:center;"></div>' +
@@ -130,8 +155,22 @@ function pageData() {
                 'Чек-лист ещё не загружен. Нажмите «📋 Чек-лист» выше, чтобы прикрепить файлы.' +
               '</div>' +
             '</div>' +
+
+            // ТАБ 4: ДОП. ФАЙЛЫ (ТЗ, АКТЫ .DOCX И Т.Д.)
+            '<div id="doc_tab_content_extra" role="tabpanel" style="display:none;">' +
+              '<div id="nt_extra_chips" style="display:none; margin-bottom:8px;"></div>' +
+              '<div id="nt_extra_preview_wrap" style="display:none;">' +
+                '<div id="nt_extra_preview_content" style="width:100%; max-height:400px; overflow:auto; border-radius:6px; border:1.5px solid var(--border); background:#fff; text-align:center;"></div>' +
+              '</div>' +
+              '<div id="nt_extra_empty_msg" class="t3" style="text-align:center; padding:1.5rem; background:#fff; border-radius:6px; border:1px dashed var(--border);">' +
+                'Дополнительные файлы (ТЗ, Акты, спецификации) из архива появятся здесь.' +
+              '</div>' +
+            '</div>' +
           '</div>' +
         '</div>' +
+
+        // БАННЕРЫ ПРОВЕРКИ И СВЕРКИ АДРЕСА
+        '<div id="nt_archive_alerts"></div>' +
 
         // ОБЩИЙ КОНТЕЙНЕР ПОЛЕЙ ФОРМЫ
         '<div style="display:flex; flex-direction:column; gap:.6rem; font-size:.85rem">' +
@@ -161,7 +200,12 @@ function pageData() {
 
           '<div class="g2">' +
             '<input id="nt_id" type="text" placeholder="Номер заявки (Обязательно)*" style="font-weight:700; border-color:var(--orange)">' +
-            '<input id="nt_vsp" type="text" placeholder="№ ВСП">' +
+            '<input id="nt_edoNumber" type="text" placeholder="№ ЭДО (из папки архива)">' +
+          '</div>' +
+
+          '<div class="g2">' +
+            '<input id="nt_vsp" type="text" placeholder="№ ВСП / Объект">' +
+            '<input id="nt_distanceKm" type="number" step="1" placeholder="Удалённость / дорога (₽)">' +
           '</div>' +
 
           '<div class="g2">' +
@@ -211,6 +255,7 @@ function pageData() {
             '<input id="nt_invoiceInfo" type="text" placeholder="№ счёта / сумма">' +
           '</div>' +
 
+          '<textarea id="nt_obsledovanie" placeholder="Обследование / маркировка портов / особенности (из чек-листа и ТЗ)" style="resize:vertical; min-height:46px"></textarea>' +
           '<textarea id="nt_comment" placeholder="Комментарий" style="resize:vertical; min-height:60px"></textarea>' +
         '</div>' +
 
@@ -1051,11 +1096,23 @@ function doUpload(file) {
 
 
 // ─── ACTIONS ─────────────────────────────────────────────────────────────────
-// Отправка PDF в нейросеть и автозаполнение формы
-// Отправка PDF в нейросеть (Асинхронно)
 function processPdfWithAi(inputEl) {
-  var file = inputEl.files[0];
-  if (!file) return;
+  var files = inputEl && inputEl.files ? Array.from(inputEl.files) : [];
+  if (!files.length) return;
+  var zipFiles = files.filter(function(f) { return /\.zip$/i.test(f.name || ''); });
+  if (zipFiles.length) {
+    uploadArchiveBatch(zipFiles);
+    inputEl.value = '';
+    return;
+  }
+  var file = files[0];
+  if (!/\.pdf$/i.test(file.name || '')) {
+    alert('Выберите .pdf файл заказа или .zip архив(ы)');
+    inputEl.value = '';
+    return;
+  }
+
+  S.activeArchiveJobId = null;
   S.pendingPdfFile = file; // Запоминаем файл для прикрепления к заявке
 
   switchDocTab('pdf');
@@ -1073,12 +1130,12 @@ function processPdfWithAi(inputEl) {
   }
   var fd = new FormData();
   fd.append('file', file);
-  
-  var btn = inputEl.nextElementSibling;
+
+  var btn = document.getElementById('btn_ai_pdf_upload') || inputEl.nextElementSibling;
   S.aiParserBtnText = btn.innerHTML; // Запоминаем текст кнопки
   S.aiParserBtn = btn;
   S.aiParserInput = inputEl;
-  
+
   btn.innerHTML = '<span class="btn-spinner"></span> Анализ документа...';
   btn.disabled = true;
 
@@ -1094,23 +1151,562 @@ function processPdfWithAi(inputEl) {
     headers: { 'Authorization': 'Bearer ' + S.token },
     body: fd
   })
-  .then(function(r) { 
-    if (!r.ok) return r.text().then(text => { throw new Error(text); });
-    return r.json(); 
+  .then(function(r) {
+    if (!r.ok) return r.text().then(function(text) { throw new Error(text); });
+    return r.json();
   })
   .catch(function(e) {
-    // Сброс кнопки только если ошибка сети
     btn.innerHTML = S.aiParserBtnText;
     btn.disabled = false;
     inputEl.value = '';
     alert('Ошибка загрузки файла: ' + e.message);
   });
-  // Важно: мы не ждем данных здесь. Мы просто загрузили файл.
 }
 
-// ─── TABS & PENDING FILES (Заказ / Схема / Чек-лист на форме создания) ──────
-S.pendingSchemeFiles = [];
-S.pendingChecklistFiles = [];
+// ─── TABS & PENDING FILES (Заказ / Схема / Чек-лист / Доп. файлы) ────────────
+S.pendingSchemeFiles = S.pendingSchemeFiles || [];
+S.pendingChecklistFiles = S.pendingChecklistFiles || [];
+S.pendingExtraFiles = S.pendingExtraFiles || [];
+S.archiveJobs = S.archiveJobs || [];
+S.activeArchiveJobId = S.activeArchiveJobId || null;
+S._archiveBlobUrls = S._archiveBlobUrls || [];
+
+function revokeArchiveBlobUrls() {
+  if (!Array.isArray(S._archiveBlobUrls)) { S._archiveBlobUrls = []; return; }
+  S._archiveBlobUrls.forEach(function(u) {
+    try { URL.revokeObjectURL(u); } catch (e) {}
+  });
+  S._archiveBlobUrls = [];
+}
+
+function getArchiveFileTabType(category) {
+  if (category === 'order_pdf') return 'pdf';
+  if (category === 'scheme') return 'scheme';
+  if (category === 'checklist') return 'checklist';
+  return 'extra';
+}
+
+function fetchArchiveFileBlobUrl(jobId, fileKey) {
+  return fetch('/api/ai/archives/' + encodeURIComponent(jobId) + '/files/' + encodeURIComponent(fileKey), {
+    headers: { 'Authorization': 'Bearer ' + (S.token || localStorage.getItem('token') || '') }
+  }).then(function(r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.blob();
+  }).then(function(blob) {
+    var u = URL.createObjectURL(blob);
+    S._archiveBlobUrls.push(u);
+    return u;
+  });
+}
+
+function previewArchiveFileInTab(tabType, jobId, fileObj) {
+  if (tabType === 'pdf') {
+    var pdfEmpty = document.getElementById('ai_pdf_empty_msg');
+    var pdfWrap = document.getElementById('ai_pdf_preview_wrap');
+    var pdfFrame = document.getElementById('ai_pdf_preview_frame');
+    if (!pdfWrap || !pdfFrame) return;
+    if (pdfEmpty) pdfEmpty.style.display = 'none';
+    fetchArchiveFileBlobUrl(jobId, fileObj.key).then(function(url) {
+      pdfFrame.src = url;
+      pdfWrap.style.display = 'block';
+    }).catch(function() {});
+    return;
+  }
+
+  var wrap = document.getElementById('nt_' + tabType + '_preview_wrap');
+  var content = document.getElementById('nt_' + tabType + '_preview_content');
+  var emptyMsg = document.getElementById('nt_' + tabType + '_empty_msg');
+  if (!wrap || !content) return;
+  if (emptyMsg) emptyMsg.style.display = 'none';
+
+  var lower = String(fileObj.originalName || '').toLowerCase();
+  var isImg = /\.(jpg|jpeg|png|webp|gif)$/i.test(lower);
+  var isPdf = /\.pdf$/i.test(lower);
+
+  if (!isImg && !isPdf) {
+    content.innerHTML = '<div style="padding:1.5rem; color:var(--text-2);">' +
+      '<div style="font-size:2.2rem; margin-bottom:6px;">📄</div>' +
+      '<div style="font-weight:600; margin-bottom:6px;">' + escHtml(fileObj.originalName) + '</div>' +
+      '<div class="t3" style="font-size:.78rem;">Файл из архива (' + Math.max(1, Math.round((fileObj.sizeBytes || 0) / 1024)) + ' КБ) будет прикреплён к заявке и загружен в Seafile.</div>' +
+    '</div>';
+    wrap.style.display = 'block';
+    content.style.display = 'block';
+    return;
+  }
+
+  content.innerHTML = '<div class="t3" style="padding:1.5rem;">Загрузка превью…</div>';
+  wrap.style.display = 'block';
+  fetchArchiveFileBlobUrl(jobId, fileObj.key).then(function(url) {
+    if (isImg) {
+      content.innerHTML = '<img src="' + url + '" style="max-width:100%; max-height:400px; object-fit:contain; border-radius:6px;" alt="' + escHtml(fileObj.originalName) + '">';
+    } else {
+      content.innerHTML = '<iframe src="' + url + '" style="width:100%; height:400px; border:none; border-radius:6px;"></iframe>';
+    }
+    content.style.display = 'block';
+  }).catch(function(e) {
+    content.innerHTML = '<div class="t3" style="padding:1.5rem;">Не удалось загрузить превью (' + escHtml(e.message) + ')</div>';
+  });
+}
+
+function renderArchiveJobTabsPreview(job) {
+  revokeArchiveBlobUrls();
+  var byTab = { pdf: [], scheme: [], checklist: [], extra: [] };
+  (job.files || []).forEach(function(f) {
+    var tt = getArchiveFileTabType(f.category);
+    byTab[tt].push(f);
+  });
+
+  if (byTab.pdf.length) {
+    previewArchiveFileInTab('pdf', job.jobId, byTab.pdf[0]);
+  } else {
+    var pw = document.getElementById('ai_pdf_preview_wrap');
+    var pf = document.getElementById('ai_pdf_preview_frame');
+    var pe = document.getElementById('ai_pdf_empty_msg');
+    if (pf) pf.src = '';
+    if (pw) pw.style.display = 'none';
+    if (pe) pe.style.display = 'block';
+  }
+
+  ['scheme', 'checklist', 'extra'].forEach(function(tt) {
+    var list = byTab[tt];
+    var chipsEl = document.getElementById('nt_' + tt + '_chips');
+    var wrapEl = document.getElementById('nt_' + tt + '_preview_wrap');
+    var contEl = document.getElementById('nt_' + tt + '_preview_content');
+    var emptyEl = document.getElementById('nt_' + tt + '_empty_msg');
+    if (!list.length) {
+      if (chipsEl) { chipsEl.style.display = 'none'; chipsEl.innerHTML = ''; }
+      if (wrapEl) wrapEl.style.display = 'none';
+      if (contEl) contEl.innerHTML = '';
+      if (emptyEl) emptyEl.style.display = 'block';
+      return;
+    }
+    if (emptyEl) emptyEl.style.display = 'none';
+    if (chipsEl) {
+      var icon = tt === 'scheme' ? '🗺️' : (tt === 'checklist' ? '📋' : '📎');
+      chipsEl.style.display = 'block';
+      chipsEl.innerHTML = '<div style="display:flex; gap:6px; flex-wrap:wrap;">' +
+        list.map(function(f) {
+          var kb = Math.max(1, Math.round((f.sizeBytes || 0) / 1024));
+          return '<button type="button" class="btn btn-xs btn-ghost" data-archive-preview="' + escHtml(f.key) + '" data-archive-tab="' + tt + '" style="background:var(--orange-bg); border:1px solid var(--border); font-size:.76rem;">' +
+            icon + ' ' + escHtml(f.originalName) + ' <span class="t3">(' + kb + ' КБ)</span></button>';
+        }).join('') +
+      '</div>';
+    }
+    previewArchiveFileInTab(tt, job.jobId, list[0]);
+  });
+
+  if (typeof updateDocTabBadges === 'function') updateDocTabBadges();
+}
+
+function renderArchiveAlerts(job) {
+  var box = document.getElementById('nt_archive_alerts');
+  if (!box) return;
+  if (!job) { box.innerHTML = ''; return; }
+
+  var html = '';
+  if (job.status === 'error') {
+    html += '<div class="archive-alert archive-alert-error"><b>❌ Ошибка архива ' + escHtml(job.archiveName) + ':</b> ' + escHtml(job.error || 'Неизвестная ошибка') + '</div>';
+  }
+  if (job.addressCheck && job.addressCheck.severity === 'error') {
+    html += '<div class="archive-alert archive-alert-error"><b>❗ Расхождение адресов:</b> ' +
+      (job.addressCheck.messages || []).map(escHtml).join('<br>') + '</div>';
+  } else if (job.addressCheck && job.addressCheck.messages && job.addressCheck.messages.length) {
+    html += '<div class="archive-alert archive-alert-warn"><b>⚠️ Проверка схемы:</b> ' +
+      job.addressCheck.messages.map(escHtml).join(' ') + '</div>';
+  }
+  if (job.duplicateTask) {
+    html += '<div class="archive-alert archive-alert-warn"><b>⚠️ Возможный дубль:</b> в базе уже есть заявка <b>' +
+      escHtml(job.duplicateTask.id) + '</b> (ЭДО ' + escHtml(job.duplicateTask.edo_number || '—') + ').</div>';
+  }
+  if (Array.isArray(job.warnings) && job.warnings.length) {
+    var filteredW = job.warnings.filter(function(w) { return !job.duplicateTask || w.indexOf(job.duplicateTask.id) === -1; });
+    if (filteredW.length) {
+      html += '<div class="archive-alert archive-alert-warn">' + filteredW.map(escHtml).join('<br>') + '</div>';
+    }
+  }
+  if (job.status === 'ready' && (!job.addressCheck || job.addressCheck.severity !== 'error')) {
+    html += '<div class="archive-alert archive-alert-info">✅ Анализ завершён (<b>' + escHtml(job.archiveName) + '</b>). Проверьте реквизиты, даты, регион, договор и нажмите <b>«+ Создать заявку»</b>.</div>';
+  }
+  if (job.status === 'created') {
+    html += '<div class="archive-alert archive-alert-info">📌 Заявка <b>' + escHtml(job.createdTaskId) + '</b> создана из архива <b>' + escHtml(job.archiveName) + '</b>.' +
+      (job.seafile && job.seafile.configured && job.seafile.uploaded > 0
+        ? ' В Seafile загружено файлов: ' + job.seafile.uploaded + '.'
+        : '') +
+    '</div>';
+  }
+  box.innerHTML = html;
+}
+
+function renderArchiveLogs(job) {
+  var logBox = document.getElementById('ai_log_box');
+  var logContent = document.getElementById('ai_log_content');
+  if (!logBox || !logContent) return;
+  if (!job || !Array.isArray(job.logs) || !job.logs.length) {
+    logBox.style.display = 'none';
+    logBox.classList.remove('terminal-pulse');
+    logContent.innerHTML = '';
+    return;
+  }
+  logBox.style.display = 'block';
+  if (job.status === 'processing' || job.status === 'queued') {
+    logBox.classList.add('terminal-pulse');
+  } else {
+    logBox.classList.remove('terminal-pulse');
+  }
+  logContent.innerHTML = job.logs.map(function(l) {
+    var tm = new Date(l.ts || Date.now()).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return '<div style="margin-bottom:2px"><span style="color:#71717a">[' + tm + ']</span> ' + escHtml(l.message) + '</div>';
+  }).join('');
+  logBox.scrollTop = logBox.scrollHeight;
+}
+
+function applyArchiveJobToForm(job) {
+  if (!job) return;
+  S.activeArchiveJobId = job.jobId;
+  S.pendingPdfFile = null;
+  S.pendingSchemeFiles = [];
+  S.pendingChecklistFiles = [];
+  S.pendingExtraFiles = [];
+
+  renderArchiveQueuePanel();
+  renderArchiveLogs(job);
+  renderArchiveAlerts(job);
+  renderArchiveJobTabsPreview(job);
+
+  var d = job.parsed || {};
+  var setVal = function(id, v) {
+    var el = document.getElementById(id);
+    if (el) el.value = (v !== undefined && v !== null) ? String(v) : '';
+  };
+
+  setVal('nt_id', d.id || '');
+  setVal('nt_edoNumber', d.edoNumber || job.edoNumber || '');
+  setVal('nt_vsp', d.vsp || '');
+  setVal('nt_distanceKm', d.distanceCost ? String(d.distanceCost) : '');
+  setVal('nt_region', d.region || '');
+  setVal('nt_address', d.address || '');
+  setVal('nt_manager', d.manager || '');
+  setVal('nt_contact', d.contact || '');
+  setVal('nt_workType', d.workType || '');
+  setVal('nt_amount', d.amount || '');
+  setVal('nt_inOrder', d.inOrder || '');
+  setVal('nt_fact', '');
+  setVal('nt_dateZayavki', d.dateZayavki || '');
+  setVal('nt_deadline', d.deadline || '');
+  setVal('nt_obsledovanie', d.obsledovanie || '');
+  setVal('nt_comment', d.comment || '');
+
+  if (d.amount && d.inOrder && Number(d.inOrder) > 0) {
+    setVal('nt_pricePerUnit', Math.round(Number(d.amount) / Number(d.inOrder)));
+  } else {
+    setVal('nt_pricePerUnit', '');
+  }
+
+  if (job.matchedContract && job.matchedContract.id) {
+    if (typeof window.setDirectoryPickerValue === 'function') {
+      window.setDirectoryPickerValue('nt_contract_id', String(job.matchedContract.id));
+    }
+    var custName = job.matchedContract.customer_name || 'ПАО Сбербанк';
+    if (typeof window.setDirectoryPickerValue === 'function') {
+      window.setDirectoryPickerValue('nt_customer', custName, custName);
+    }
+  } else {
+    if (typeof window.setDirectoryPickerValue === 'function') {
+      window.setDirectoryPickerValue('nt_contract_id', '', '');
+      var defCust = /^(СЗБ|УБ|ЦА|ВВБ|СИБ)-/i.test(String(d.id || '')) ? 'ПАО Сбербанк' : '';
+      window.setDirectoryPickerValue('nt_customer', defCust, defCust);
+    }
+  }
+
+  switchDocTab('pdf');
+}
+
+function renderArchiveQueuePanel() {
+  var panel = document.getElementById('archive_queue_panel');
+  var listEl = document.getElementById('archive_queue_list');
+  var cntEl = document.getElementById('archive_queue_count');
+  if (!panel || !listEl) return;
+
+  var jobs = Array.isArray(S.archiveJobs) ? S.archiveJobs : [];
+  if (cntEl) cntEl.textContent = String(jobs.length);
+  if (!jobs.length) {
+    panel.style.display = 'none';
+    listEl.innerHTML = '';
+    return;
+  }
+
+  panel.style.display = 'block';
+  listEl.innerHTML = jobs.map(function(j) {
+    var isActive = S.activeArchiveJobId === j.jobId;
+    var badgeCls = 'archive-badge-queued';
+    var badgeTxt = '⏳ В очереди';
+    if (j.status === 'processing') {
+      badgeCls = 'archive-badge-processing';
+      badgeTxt = '⚙️ Разбор...';
+    } else if (j.status === 'ready') {
+      if ((j.addressCheck && j.addressCheck.severity === 'error') || j.duplicateTask) {
+        badgeCls = 'archive-badge-warn';
+        badgeTxt = (j.addressCheck && j.addressCheck.severity === 'error') ? '❗ Адрес' : '⚠️ Дубль';
+      } else {
+        badgeCls = 'archive-badge-ready';
+        badgeTxt = '✅ Готово';
+      }
+    } else if (j.status === 'created') {
+      badgeCls = 'archive-badge-created';
+      badgeTxt = '📌 Создана';
+    } else if (j.status === 'error') {
+      badgeCls = 'archive-badge-error';
+      badgeTxt = '❌ Ошибка';
+    }
+
+    var taskTitle = (j.parsed && j.parsed.id) ? j.parsed.id : (j.createdTaskId || '');
+    var subParts = [];
+    if (j.edoNumber) subParts.push('ЭДО ' + j.edoNumber);
+    if (taskTitle) subParts.push('Заявка ' + taskTitle);
+    if (j.files && j.files.length) subParts.push('файлов: ' + j.files.length);
+
+    return '<div class="archive-queue-item' + (isActive ? ' is-active' : '') + (j.status === 'created' ? ' is-created' : '') + '" data-archive-select="' + escHtml(j.jobId) + '">' +
+      '<div class="archive-queue-main">' +
+        '<div class="archive-queue-name" title="' + escHtml(j.archiveName) + '">📦 ' + escHtml(j.archiveName) + '</div>' +
+        '<div class="archive-queue-sub">' + escHtml(subParts.join(' · ') || 'Подготовка...') + '</div>' +
+      '</div>' +
+      '<div class="archive-queue-actions">' +
+        '<span class="archive-badge ' + badgeCls + '">' + badgeTxt + '</span>' +
+        '<button type="button" class="archive-remove-btn" data-archive-remove="' + escHtml(j.jobId) + '" title="Убрать из списка">&times;</button>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function uploadArchiveBatch(fileList) {
+  var files = Array.from(fileList || []).filter(function(f) { return /\.zip$/i.test(f.name || ''); });
+  if (!files.length) {
+    alert('Выберите один или несколько файлов формата .zip');
+    return;
+  }
+
+  var fd = new FormData();
+  files.forEach(function(f) { fd.append('files', f, f.name); });
+
+  var zipBtn = document.getElementById('btn_ai_zip_upload');
+  var origHtml = zipBtn ? zipBtn.innerHTML : '';
+  if (zipBtn) {
+    zipBtn.innerHTML = '<span class="btn-spinner"></span> Загрузка...';
+    zipBtn.disabled = true;
+  }
+
+  fetch('/api/ai/archives/upload', {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + (S.token || localStorage.getItem('token') || '') },
+    body: fd
+  }).then(function(r) {
+    return r.json().then(function(j) {
+      if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+      return j;
+    });
+  }).then(function(res) {
+    if (zipBtn) { zipBtn.innerHTML = origHtml; zipBtn.disabled = false; }
+    var added = Array.isArray(res.jobs) ? res.jobs : [];
+    if (!Array.isArray(S.archiveJobs)) S.archiveJobs = [];
+    added.forEach(function(j) {
+      var idx = S.archiveJobs.findIndex(function(x) { return x.jobId === j.jobId; });
+      if (idx === -1) S.archiveJobs.push(j);
+      else S.archiveJobs[idx] = j;
+    });
+    renderArchiveQueuePanel();
+    if (!S.activeArchiveJobId && added[0]) {
+      S.activeArchiveJobId = added[0].jobId;
+      renderArchiveQueuePanel();
+      renderArchiveLogs(added[0]);
+      renderArchiveJobTabsPreview(added[0]);
+    }
+    if (typeof showToast === 'function') {
+      showToast('Загружено архивов: ' + added.length + '. Идёт фоновый разбор.', 'info');
+    }
+  }).catch(function(e) {
+    if (zipBtn) { zipBtn.innerHTML = origHtml; zipBtn.disabled = false; }
+    alert('Ошибка загрузки архивов: ' + e.message);
+  });
+}
+
+window.onArchiveJobSocketUpdate = function(job) {
+  if (!job || !job.jobId) return;
+  if (!Array.isArray(S.archiveJobs)) S.archiveJobs = [];
+  var idx = S.archiveJobs.findIndex(function(x) { return x.jobId === job.jobId; });
+  if (idx === -1) S.archiveJobs.push(job);
+  else S.archiveJobs[idx] = job;
+
+  if (S.page !== 'data') return;
+  renderArchiveQueuePanel();
+
+  var activeJob = S.archiveJobs.find(function(x) { return x.jobId === S.activeArchiveJobId; });
+  if (S.activeArchiveJobId === job.jobId) {
+    if (job.status === 'ready' || job.status === 'error') {
+      applyArchiveJobToForm(job);
+    } else {
+      renderArchiveLogs(job);
+      renderArchiveAlerts(job);
+    }
+  } else if (job.status === 'ready' && (!activeJob || (activeJob.status !== 'ready' && activeJob.status !== 'processing' && activeJob.status !== 'queued'))) {
+    applyArchiveJobToForm(job);
+  }
+};
+
+window.onArchiveJobSocketLog = function(data) {
+  if (!data || !data.jobId) return;
+  var jobs = Array.isArray(S.archiveJobs) ? S.archiveJobs : [];
+  var job = jobs.find(function(x) { return x.jobId === data.jobId; });
+  if (job) {
+    if (!Array.isArray(job.logs)) job.logs = [];
+    job.logs.push({ ts: Date.now(), message: data.message });
+    if (S.page === 'data' && S.activeArchiveJobId === job.jobId) {
+      renderArchiveLogs(job);
+    }
+  }
+};
+
+window.loadNextReadyArchiveJob = function() {
+  var jobs = Array.isArray(S.archiveJobs) ? S.archiveJobs : [];
+  var nextReady = jobs.find(function(x) { return x.status === 'ready'; });
+  if (nextReady) {
+    applyArchiveJobToForm(nextReady);
+    return true;
+  }
+  return false;
+};
+
+window.initScenario3ArchiveHandlers = function() {
+  var aiPdfInp = document.getElementById('ai_pdf_upload');
+  var aiPdfBtn = document.getElementById('btn_ai_pdf_upload');
+  var aiZipInp = document.getElementById('ai_zip_upload');
+  var aiZipBtn = document.getElementById('btn_ai_zip_upload');
+  var aiDirInp = document.getElementById('ai_zip_folder_upload');
+  var aiDirBtn = document.getElementById('btn_ai_zip_folder_upload');
+  var schInp = document.getElementById('nt_scheme_upload');
+  var schBtn = document.getElementById('btn_nt_scheme_upload');
+  var chkInp = document.getElementById('nt_checklist_upload');
+  var chkBtn = document.getElementById('btn_nt_checklist_upload');
+  var dropzone = document.getElementById('nt_archive_dropzone');
+  var queuePanel = document.getElementById('archive_queue_panel');
+  var docsCont = document.getElementById('nt_docs_container');
+  var toggleDocsBtn = document.getElementById('btn_toggle_all_docs');
+
+  if (aiPdfBtn && aiPdfInp && !aiPdfBtn.dataset.bound) {
+    aiPdfBtn.dataset.bound = '1';
+    aiPdfBtn.addEventListener('click', function() { aiPdfInp.click(); });
+    aiPdfInp.addEventListener('change', function() { processPdfWithAi(this); });
+  }
+  if (aiZipBtn && aiZipInp && !aiZipBtn.dataset.bound) {
+    aiZipBtn.dataset.bound = '1';
+    aiZipBtn.addEventListener('click', function() { aiZipInp.click(); });
+    aiZipInp.addEventListener('change', function() { uploadArchiveBatch(this.files); this.value = ''; });
+  }
+  if (aiDirBtn && aiDirInp && !aiDirBtn.dataset.bound) {
+    aiDirBtn.dataset.bound = '1';
+    aiDirBtn.addEventListener('click', function() { aiDirInp.click(); });
+    aiDirInp.addEventListener('change', function() { uploadArchiveBatch(this.files); this.value = ''; });
+  }
+  if (schBtn && schInp && !schBtn.dataset.bound) {
+    schBtn.dataset.bound = '1';
+    schBtn.addEventListener('click', function() { schInp.click(); });
+    schInp.addEventListener('change', function() { handlePendingFiles('scheme', this); });
+  }
+  if (chkBtn && chkInp && !chkBtn.dataset.bound) {
+    chkBtn.dataset.bound = '1';
+    chkBtn.addEventListener('click', function() { chkInp.click(); });
+    chkInp.addEventListener('change', function() { handlePendingFiles('checklist', this); });
+  }
+
+  if (dropzone && !dropzone.dataset.bound) {
+    dropzone.dataset.bound = '1';
+    dropzone.addEventListener('dragover', function(e) { e.preventDefault(); dropzone.classList.add('is-drag'); });
+    dropzone.addEventListener('dragleave', function() { dropzone.classList.remove('is-drag'); });
+    dropzone.addEventListener('drop', function(e) {
+      e.preventDefault();
+      dropzone.classList.remove('is-drag');
+      var files = e.dataTransfer && e.dataTransfer.files ? Array.from(e.dataTransfer.files) : [];
+      if (!files.length) return;
+      var zips = files.filter(function(f) { return /\.zip$/i.test(f.name || ''); });
+      if (zips.length) {
+        uploadArchiveBatch(zips);
+      } else {
+        var pdfs = files.filter(function(f) { return /\.pdf$/i.test(f.name || ''); });
+        if (pdfs.length && aiPdfInp) {
+          var dt = new DataTransfer();
+          dt.items.add(pdfs[0]);
+          aiPdfInp.files = dt.files;
+          processPdfWithAi(aiPdfInp);
+        }
+      }
+    });
+  }
+
+  if (queuePanel && !queuePanel.dataset.bound) {
+    queuePanel.dataset.bound = '1';
+    queuePanel.addEventListener('click', function(e) {
+      var rmBtn = e.target.closest('[data-archive-remove]');
+      if (rmBtn) {
+        e.stopPropagation();
+        var rmId = rmBtn.getAttribute('data-archive-remove');
+        fetch('/api/ai/archives/' + encodeURIComponent(rmId), {
+          method: 'DELETE',
+          headers: { 'Authorization': 'Bearer ' + (S.token || localStorage.getItem('token') || '') }
+        }).catch(function() {});
+        S.archiveJobs = (S.archiveJobs || []).filter(function(j) { return j.jobId !== rmId; });
+        if (S.activeArchiveJobId === rmId) {
+          S.activeArchiveJobId = null;
+          renderArchiveAlerts(null);
+          renderArchiveLogs(null);
+        }
+        renderArchiveQueuePanel();
+        return;
+      }
+      var selEl = e.target.closest('[data-archive-select]');
+      if (selEl) {
+        var selId = selEl.getAttribute('data-archive-select');
+        var found = (S.archiveJobs || []).find(function(j) { return j.jobId === selId; });
+        if (found) applyArchiveJobToForm(found);
+      }
+    });
+  }
+
+  if (docsCont && !docsCont.dataset.bound) {
+    docsCont.dataset.bound = '1';
+    docsCont.addEventListener('click', function(e) {
+      var tabBtn = e.target.closest('[role="tab"]');
+      if (tabBtn && tabBtn.id) {
+        var tabName = tabBtn.id.replace('tab_btn_', '');
+        switchDocTab(tabName);
+        return;
+      }
+      var pvBtn = e.target.closest('[data-archive-preview]');
+      if (pvBtn && S.activeArchiveJobId) {
+        var fk = pvBtn.getAttribute('data-archive-preview');
+        var tt = pvBtn.getAttribute('data-archive-tab');
+        var aj = (S.archiveJobs || []).find(function(x) { return x.jobId === S.activeArchiveJobId; });
+        var fo = aj && (aj.files || []).find(function(f) { return f.key === fk; });
+        if (fo) previewArchiveFileInTab(tt, aj.jobId, fo);
+      }
+    });
+  }
+
+  if (toggleDocsBtn && !toggleDocsBtn.dataset.bound) {
+    toggleDocsBtn.dataset.bound = '1';
+    toggleDocsBtn.addEventListener('click', toggleAllDocs);
+  }
+
+  // Синхронизируем очередь с сервером (например, после переключения страниц)
+  api('/ai/archives').then(function(res) {
+    if (res && Array.isArray(res.jobs)) {
+      S.archiveJobs = res.jobs;
+      renderArchiveQueuePanel();
+      if (S.activeArchiveJobId) {
+        var act = S.archiveJobs.find(function(x) { return x.jobId === S.activeArchiveJobId; });
+        if (act) renderArchiveQueuePanel();
+      }
+    }
+  }).catch(function() {});
+};
 
 // Обработчик выбора договора в Сценарии 3: автозаполнение полей заявки
 function onScenario3ContractChange(contractId) {

@@ -405,6 +405,17 @@ function initChatSocket() {
       }
     });
   });
+
+  S.socket.on('archive-job-update', function(job) {
+    if (typeof window.onArchiveJobSocketUpdate === 'function') {
+      window.onArchiveJobSocketUpdate(job);
+    }
+  });
+  S.socket.on('archive-job-log', function(data) {
+    if (typeof window.onArchiveJobSocketLog === 'function') {
+      window.onArchiveJobSocketLog(data);
+    }
+  });
 }
 
 function openGeneralChat() {

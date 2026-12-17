@@ -1,9 +1,10 @@
 FROM python:3.11-slim
 
-# Системные библиотеки для работы с картинками (OpenCV)
+# Системные библиотеки для OpenCV / ONNX Runtime
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libgl1 \
     libglib2.0-0 \
+    libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

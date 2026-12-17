@@ -14,12 +14,15 @@ services:
 
   ai:
     build: ./ai-service
+    image: ghcr.io/dzzz339/ai:latest
     container_name: stockeasy-ai
     restart: always
     expose:
       - "8000"
     environment:
-      - PDF_AI_MODEL=qwen2.5:7b
+      - PDF_AI_MODEL=${PDF_AI_MODEL:-qwen2.5:7b}
+      - OLLAMA_URL=${OLLAMA_URL:-http://host.docker.internal:11434}
+      - OLLAMA_NUM_THREAD=${OLLAMA_NUM_THREAD:-8}
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
@@ -32,9 +35,6 @@ services:
       - "127.0.0.1:3000:3000"
     volumes:
       - ./uploads:/app/uploads
-      - ./public:/app/public
-      - ./server:/app/server
-      - ./index.html:/app/index.html
     environment:
       - NODE_ENV=production
       - CORS_ORIGIN=${CORS_ORIGIN:-}
@@ -47,6 +47,11 @@ services:
       - JWT_SECRET=${JWT_SECRET}
       - DADATA_API_KEY=${DADATA_API_KEY}
       - RESEND_API_KEY=${RESEND_API_KEY}
+      - SEAFILE_URL=${SEAFILE_URL:-}
+      - SEAFILE_INTERNAL_URL=${SEAFILE_INTERNAL_URL:-}
+      - SEAFILE_API_TOKEN=${SEAFILE_API_TOKEN:-}
+      - SEAFILE_REPO_ID=${SEAFILE_REPO_ID:-}
+      - SEAFILE_ROOT_DIR=${SEAFILE_ROOT_DIR:-/Объекты}
       - PORT=3000
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -62,7 +67,7 @@ services:
       - DOCKER_API_VERSION=1.44
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-    command: --interval 60 stockeasy-web
+    command: --interval 60 stockeasy-web stockeasy-ai
 
   caddy:
     image: caddy:2-alpine

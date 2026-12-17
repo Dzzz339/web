@@ -23,9 +23,16 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push Docker image
+      - name: Build and push Docker image (web)
         uses: docker/build-push-action@v5
         with:
           context: .
           push: true
           tags: ghcr.io/dzzz339/web:latest # Прописали строго строчными буквами!
+
+      - name: Build and push Docker image (ai)
+        uses: docker/build-push-action@v5
+        with:
+          context: ./ai-service
+          push: true
+          tags: ghcr.io/dzzz339/ai:latest

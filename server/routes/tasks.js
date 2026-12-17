@@ -32,6 +32,13 @@ import { cleanAddressDaData } from '../services/dadata.js';
 import { runBackgroundGeocoding } from '../services/geoWorker.js';
 import { syncSingleTaskSubcontract } from '../scripts/sync_task_subcontracts.js';
 import { createTaskSeafileFolder, isSeafileConfigured } from '../services/seafileService.js';
+import {
+  enqueueArchiveJobs,
+  listUserArchiveJobs,
+  getUserArchiveFile,
+  commitArchiveJobToTask,
+  deleteUserArchiveJob
+} from '../services/archiveIntakeService.js';
 import { generateMaterialSpecExcel } from '../services/materialSpecExcelGenerator.js';
 import { recordProvenanceBatch, recordTaskFieldDiff } from '../services/provenanceService.js';
 
@@ -565,26 +572,31 @@ router.post('/tasks', authenticateToken, requireRole('admin', 'director', 'manag
       }
     }
 
-    if (!customerName && (cleanId.startsWith('СЗБ-') || cleanId.startsWith('ВВБ-') || cleanId.startsWith('СИБ-') || String(t.sheet || '').includes('Сбер'))) {
+    if (!customerName && (/^(СЗБ|ВВБ|СИБ|УБ|ЦА)-/i.test(cleanId) || String(t.sheet || '').includes('Сбер'))) {
       customerName = 'ПАО Сбербанк';
       if (!ownCompanyId) ownCompanyId = await resolveOwnCompanyId(pool, 'к10');
     }
     const contractLot = (t.contractLot || t.contract_lot) ? Number(t.contractLot || t.contract_lot) : null;
     const contractAgreementId = (t.contractAgreementId || t.contract_agreement_id) ? Number(t.contractAgreementId || t.contract_agreement_id) : null;
-    const effectiveCustomer = customerName || t.customer || (cleanId.startsWith('СЗБ-') || cleanId.startsWith('ВВБ-') || cleanId.startsWith('СИБ-') ? 'ПАО Сбербанк' : '—');
+    const effectiveCustomer = customerName || t.customer || (/^(СЗБ|ВВБ|СИБ|УБ|ЦА)-/i.test(cleanId) ? 'ПАО Сбербанк' : '—');
     const contractorVal = t.contractor ? String(t.contractor).trim() : null;
     const assigneeVal = t.assignee ? String(t.assignee).trim() : null;
     const initStatus = (contractorVal || assigneeVal) ? 'progress' : (t.status || 'pending');
     const initMacro = contractorVal ? 'assigned' : 'new';
     const initStageNum = contractorVal ? 1 : 0;
+    const edoVal = (t.edoNumber || t.edo_number) ? String(t.edoNumber || t.edo_number).trim() : null;
+    const obslVal = (t.obsledovanie !== undefined && t.obsledovanie !== null && String(t.obsledovanie).trim() !== '')
+      ? String(t.obsledovanie).trim()
+      : null;
+    const distVal = Math.max(0, Number(t.distanceKm ?? t.distance_km) || 0);
 
     await pool.query(`
       INSERT INTO tasks (
         id, vsp, manager, contact, region, address, work_type, amount, price_per_unit,
         in_order, fact, date_zayavki, deadline, tech_link, invoice_info, comment,
         status, priority, archived, stage, customer, contract_id, contract_lot, own_company_id, contract_agreement_id,
-        contractor, assignee, macro_status, stage_num
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'medium', false, 'request', $18, $19, $20, $21, $22, $23, $24, $25, $26)
+        contractor, assignee, macro_status, stage_num, edo_number, obsledovanie, distance_km
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'medium', false, 'request', $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29)
     `, [
       cleanId, 
       t.vsp || null, 
@@ -611,7 +623,10 @@ router.post('/tasks', authenticateToken, requireRole('admin', 'director', 'manag
       contractorVal,
       assigneeVal,
       initMacro,
-      initStageNum
+      initStageNum,
+      edoVal,
+      obslVal,
+      distVal
     ]);
 
     // Сразу после создания пробуем найти координаты в фоне
@@ -2011,6 +2026,81 @@ router.post('/ai/parse-pdf', authenticateToken, requireRole(...MGR, 'logistics')
   } catch (e) {
     console.error('[AI Parser Error]:', e.message);
     io.to(`user_${userId}`).emit('ai-parse-result', { error: `Сбой сервиса ИИ: ${e.message}` });
+  }
+});
+
+// --- ПАКЕТНАЯ ЗАГРУЗКА И РАЗБОР ZIP-АРХИВОВ ЧЕРЕЗ ИИ ---
+
+router.post('/ai/archives/upload', authenticateToken, requireRole(...MGR, 'logistics'), uploadAttachment.array('files', 30), async (req, res) => {
+  try {
+    const uploaded = Array.isArray(req.files) ? req.files : [];
+    const zipFiles = [];
+    for (const f of uploaded) {
+      const name = fixUtf8Filename(f.originalname || '');
+      if (path.extname(name).toLowerCase() === '.zip') {
+        zipFiles.push(f);
+      } else {
+        fs.unlink(f.path, () => {});
+      }
+    }
+    if (!zipFiles.length) {
+      return res.status(400).json({ error: 'Загрузите один или несколько .zip архивов' });
+    }
+    const jobs = enqueueArchiveJobs(req.user.id, zipFiles, req.app.get('io'));
+    res.json({ success: true, jobs });
+  } catch (e) {
+    sendError(res, e);
+  }
+});
+
+router.get('/ai/archives', authenticateToken, requireRole(...MGR, 'logistics'), (req, res) => {
+  try {
+    const jobs = listUserArchiveJobs(req.user.id);
+    res.json({ jobs });
+  } catch (e) {
+    sendError(res, e);
+  }
+});
+
+router.get('/ai/archives/:jobId/files/:fileKey', authenticateToken, requireRole(...MGR, 'logistics'), (req, res) => {
+  try {
+    const file = getUserArchiveFile(req.user.id, req.params.jobId, req.params.fileKey);
+    const ext = path.extname(file.originalName).toLowerCase();
+    const isInline = ['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.gif'].includes(ext);
+    const disp = isInline ? 'inline' : 'attachment';
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox;");
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.sendFile(path.resolve(file.diskPath), {
+      headers: {
+        'Content-Type': file.mimeType,
+        'Content-Disposition': `${disp}; filename*=UTF-8''${encodeURIComponent(file.originalName)}`
+      }
+    });
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    sendError(res, e);
+  }
+});
+
+router.post('/ai/archives/:jobId/commit', authenticateToken, requireRole(...MGR, 'logistics'), async (req, res) => {
+  try {
+    const taskId = String(req.body?.taskId || '').trim();
+    if (!taskId) return res.status(400).json({ error: 'Не указан номер созданной заявки' });
+    const result = await commitArchiveJobToTask(req.user.id, req.params.jobId, taskId, req.user);
+    res.json(result);
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    sendError(res, e);
+  }
+});
+
+router.delete('/ai/archives/:jobId', authenticateToken, requireRole(...MGR, 'logistics'), (req, res) => {
+  try {
+    deleteUserArchiveJob(req.user.id, req.params.jobId);
+    res.json({ success: true });
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message });
+    sendError(res, e);
   }
 });
 
