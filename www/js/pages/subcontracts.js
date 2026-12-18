@@ -2083,7 +2083,7 @@
       '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;margin-bottom:1.5rem">' +
         '<div>' +
           '<h1 class="page-title" style="margin:0;display:flex;align-items:center;gap:10px;font-size:1.45rem;font-weight:800">' +
-            '<span style="display:inline-flex;align-items:center;gap:8px">' + ICONS.warehouse + ' Прайсы Заказчиков: Генеральная тарифная сетка</span>' +
+            '<span style="display:inline-flex;align-items:center;gap:8px">' + uiIcon('warehouse', 'se-ic-lg') + ' Прайсы Заказчиков: Генеральная тарифная сетка</span>' +
           '</h1>' +
           '<div style="font-size:.84rem;color:var(--text-3);margin-top:4px">' +
             'Утвержденная сетка тарифов по регионам РФ (' + regions.length + '): эталон входного аудита смет, исключающий занижение расценок заказчиком' +

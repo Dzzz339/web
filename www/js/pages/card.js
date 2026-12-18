@@ -2108,7 +2108,7 @@ function pageCard() {
     '</a>' +
     '<a href="' + yandexUrl + '" target="_blank" class="btn btn-sm" style="background:#fc3f1d;gap:5px;color:#fff;font-weight:700" title="Построить маршрут на Яндекс.Картах (Навигатор)">' +
       '<svg width="13" height="13" viewBox="0 0 24 24" fill="white"><circle cx="12" cy="10" r="4"/><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" fill="white"/></svg>' +
-      '📍 Маршрут (Яндекс.Карты)' +
+      'Маршрут (Яндекс.Карты)' +
     '</a>' +
   '</div>';
 
@@ -2452,19 +2452,19 @@ function pageCard() {
         } else if (curStageNum === 4) {
           stageActionBtn = '<button type="button" class="btn btn-xs btn-primary carousel-card" onclick="window._takeTaskToStage(\'' + eid + '\', 5)" style="background:#16a34a;border-color:#16a34a;font-weight:700;padding:3px 10px;font-size:.76rem;display:inline-flex;align-items:center;gap:4px;flex-shrink:0" title="Завершить разработку альбома ИД и передать на согласование">' + ICONS.check + ' ИД готова</button>';
         } else if (curStageNum === 2 || (curStageNum === 1 && (Number(t.fact) > 0 || (t.rawData && t.rawData.dataVyhoda)))) {
-          stageActionBtn = '<button type="button" class="btn btn-xs btn-primary carousel-card" onclick="window._takeTaskToStage(\'' + eid + '\', 3)" style="background:#059669;border-color:#059669;font-weight:700;padding:3px 10px;font-size:.76rem;display:inline-flex;align-items:center;gap:4px;flex-shrink:0" title="Завершить СМР и перейти к закрытию и ИД">' + ICONS.check + ' Закрыть СМР</button>';
+          stageActionBtn = '<button type="button" class="btn btn-xs btn-primary carousel-card" onclick="window._takeTaskToStage(\'' + eid + '\', 3)" style="background:#059669;border-color:#059669;font-weight:700;padding:3px 10px;font-size:.76rem;display:inline-flex;align-items:center;gap:4px;flex-shrink:0" title="Завершить СМР и перейти к закрытию и ИД">' + uiIcon('check', 'se-ic-xs') + ' Закрыть СМР</button>';
         }
 
         entryActions = '<div style="display:inline-flex;gap:4px;align-items:center;flex-shrink:0">' +
           stageActionBtn +
           '<button type="button" class="btn btn-xs btn-ghost carousel-card" onclick="toggleTaskEditLock()" style="padding:2px 8px;font-size:.72rem;border:1px solid ' + (S._taskEditUnlocked === false ? '#bbf7d0' : '#fca5a5') + ';background:' + (S._taskEditUnlocked === false ? '#f0fdf4' : '#fff') + ';color:' + (S._taskEditUnlocked === false ? '#15803d' : '#b91c1c') + ';font-weight:600;display:inline-flex;align-items:center;gap:4px;flex-shrink:0" title="' + (S._taskEditUnlocked === false ? 'Разблокировать поля для редактирования' : 'Заблокировать поля от случайных изменений') + '">' +
-            (S._taskEditUnlocked === false ? (ICONS.tool + ' Разблокировать') : (ICONS.cancel + ' Заблокировать')) +
+            (S._taskEditUnlocked === false ? (uiIcon('tool', 'se-ic-xs') + ' Разблокировать') : (uiIcon('cancel', 'se-ic-xs') + ' Заблокировать')) +
           '</button>' +
         '</div>';
       }
     } else {
       if (curStageNum === 1 || curStageNum === 2) {
-        entryActions = '<button type="button" class="btn btn-xs btn-primary carousel-card" onclick="window._takeTaskToStage(\'' + eid + '\', 3)" style="background:#059669;border-color:#059669;font-weight:700;padding:3px 10px;font-size:.76rem;display:inline-flex;align-items:center;gap:4px;flex-shrink:0" title="Завершить монтаж и сдать СМР">' + ICONS.check + ' Сдать СМР куратору</button>';
+        entryActions = '<button type="button" class="btn btn-xs btn-primary carousel-card" onclick="window._takeTaskToStage(\'' + eid + '\', 3)" style="background:#059669;border-color:#059669;font-weight:700;padding:3px 10px;font-size:.76rem;display:inline-flex;align-items:center;gap:4px;flex-shrink:0" title="Завершить монтаж и сдать СМР">' + uiIcon('check', 'se-ic-xs') + ' Сдать СМР куратору</button>';
       }
     }
 
@@ -2569,18 +2569,18 @@ function pageCard() {
         '</div>' +
         '<div class="mob-card-hero-right">' +
           statusPill +
-          '<button type="button" class="mob-hero-ic-btn" onclick="openQuickRouteMapModal(\'' + eid + '\')" title="Маршрут / карта">🗺️</button>' +
+          '<button type="button" class="mob-hero-ic-btn" onclick="openQuickRouteMapModal(\'' + eid + '\')" title="Маршрут / карта">' + ICONS.map + '</button>' +
           '<button type="button" class="mob-hero-ic-btn" onclick="exportTask(\'' + eid + '\')" title="Скачать XLSX">' + ICONS.download + '</button>' +
         '</div>' +
       '</div>' +
       '<div class="mob-card-hero-title-row">' +
         '<div class="mob-card-hero-title">' + escHtml(t.workType || 'СКС') + (t.title && t.title !== t.address ? (' — ' + escHtml(t.title)) : '') + '</div>' +
-        ((!isWorker && cardMobSecCan('object')) ? '<button type="button" class="mob-hero-edit-btn" onclick="window.openCardSectionModal(\'object\', \'' + eid + '\')" title="Редактировать объект">✏️</button>' : '') +
+        ((!isWorker && cardMobSecCan('object')) ? '<button type="button" class="mob-hero-edit-btn" onclick="window.openCardSectionModal(\'object\', \'' + eid + '\')" title="Редактировать объект">' + uiIcon('edit', 'se-ic-sm') + '</button>' : '') +
       '</div>' +
       '<button type="button" class="mob-card-hero-addr" onclick="openQuickRouteMapModal(\'' + eid + '\')">' +
         '<svg class="mob-task-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>' +
         '<span>' + escHtml(t.address || 'Адрес не указан') + '</span>' +
-        '<span class="mob-card-hero-dl">' + escHtml(deadlineStr) + (overdueBadge ? ' ⚠️' : '') + '</span>' +
+        '<span class="mob-card-hero-dl">' + escHtml(deadlineStr) + (overdueBadge ? (' ' + uiIcon('alert', 'se-ic-xs')) : '') + '</span>' +
       '</button>' +
       splitLinks +
     '</section>';
@@ -3087,7 +3087,7 @@ function pageCard() {
   var itemsBlock = '<div class="card p' + (isItemsCollapsed ? ' card-section-collapsed' : '') + '" id="itemsBlock" style="margin-bottom:1rem;border:1.5px solid var(--border)">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:.75rem">' +
       '<div style="display:flex;align-items:center;gap:10px">' +
-        '<div class="sec-title" style="margin:0;font-size:1.05rem">📦 Материалы и оборудование</div>' +
+        '<div class="sec-title" style="margin:0;font-size:1.05rem;display:inline-flex;align-items:center;gap:6px">' + uiIcon('box', 'se-ic-md') + '<span>Материалы и оборудование</span></div>' +
         '<span id="cardItemsCountBadge" class="badge b-gray" style="font-size:.74rem">0 позиций</span>' +
         '<button type="button" class="btn btn-sm btn-ghost card-collapse-btn" id="btnToggleItemsBlock" aria-expanded="' + (!isItemsCollapsed) + '">' + (isItemsCollapsed ? '▾ Развернуть' : '▴ Свернуть') + '</button>' +
         ((isWorker || !cardMobCan('items_edit')) ? '<span class="badge b-gray">Только просмотр</span>' : '') +
@@ -3095,13 +3095,13 @@ function pageCard() {
       '<div id="itemsBlockToolbar" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%">' +
         (canEditItemsToolbar
           ? ('<label class="btn btn-sm btn-ghost" style="cursor:pointer" title="Загрузить перечень материалов из Excel">' +
-               '📥 Загрузить из Excel' +
+               uiIcon('download', 'se-ic-sm') + ' Загрузить из Excel' +
                '<input type="file" accept=".xlsx,.xls" style="display:none" onchange="uploadMaterialsExcel(this.files[0], \'' + eid + '\')">' +
              '</label>' +
-             '<button class="btn btn-sm btn-ghost" onclick="window.openSberTemplateModal(\'' + eid + '\')" title="Заполнить типовой спецификацией материалов (Банкомат, РМ, Wi-Fi, ВОЛС)">⚡ По типовику</button>' +
+             '<button class="btn btn-sm btn-ghost" onclick="window.openSberTemplateModal(\'' + eid + '\')" title="Заполнить типовой спецификацией материалов (Банкомат, РМ, Wi-Fi, ВОЛС)">' + uiIcon('bolt', 'se-ic-sm') + ' По типовику</button>' +
              '<button class="btn btn-sm btn-outline" onclick="window.duplicateLastTaskItem(\'' + eid + '\')" title="+С Копировать строку (дублировать выбранную или последнюю позицию для быстрого ввода)">+С Копировать</button>' +
              '<button class="btn btn-sm btn-primary" onclick="openAddItemModal(\'' + eid + '\')" title="Добавить строку в спецификацию">+ Добавить строку</button>' +
-             '<button class="btn btn-sm btn-ghost" style="border:1.5px solid #16a34a;color:#15803d;font-weight:700" onclick="window.downloadAuthFile(\'/api/tasks/\' + encodeURIComponent(\'' + eid + '\') + \'/materials/export-excel\', \'' + eid + '_Приложение_2_Спецификация_ТМЦ.xlsx\')" title="Выгрузить спецификацию материалов в Excel с разбивкой по поставщикам (Приложение №2)">📊 Экспорт в Excel (Прил. №2)</button>')
+             '<button class="btn btn-sm btn-ghost" style="border:1.5px solid #16a34a;color:#15803d;font-weight:700" onclick="window.downloadAuthFile(\'/api/tasks/\' + encodeURIComponent(\'' + eid + '\') + \'/materials/export-excel\', \'' + eid + '_Приложение_2_Спецификация_ТМЦ.xlsx\')" title="Выгрузить спецификацию материалов в Excel с разбивкой по поставщикам (Приложение №2)">' + uiIcon('chart', 'se-ic-sm') + ' Экспорт в Excel (Прил. №2)</button>')
           : '') +
       '</div>' +
     '</div>' +
@@ -3227,16 +3227,16 @@ function pageCard() {
       if (isWorker) {
         return cardMobCan('smr_field_work') ? (
           '<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);text-align:right">' +
-            '<button class="btn btn-sm btn-primary" onclick="submitSmr(\''+eid+'\')">🔧 Завершить СМР (сдать куратору)</button>' +
+            '<button class="btn btn-sm btn-primary" onclick="submitSmr(\''+eid+'\')">' + uiIcon('wrench', 'se-ic-sm') + ' Завершить СМР (сдать куратору)</button>' +
           '</div>'
         ) : '';
       }
       var inProgBtns = '';
       if (cardMobCan('smr_field_work')) {
-        inProgBtns += '<button class="btn btn-sm btn-ghost" onclick="submitSmr(\''+eid+'\')" title="Отметить готовность монтажа">🔧 Завершить СМР</button>';
+        inProgBtns += '<button class="btn btn-sm btn-ghost" onclick="submitSmr(\''+eid+'\')" title="Отметить готовность монтажа">' + uiIcon('wrench', 'se-ic-sm') + ' Завершить СМР</button>';
       }
       if (cardMobCan('smr_accept_reject')) {
-        inProgBtns += '<button class="btn btn-sm btn-primary" onclick="acceptSmr(\''+eid+'\')" title="Принять СМР сразу и разрешить оплату">🤝 Принять СМР (разрешить оплату)</button>';
+        inProgBtns += '<button class="btn btn-sm btn-primary" onclick="acceptSmr(\''+eid+'\')" title="Принять СМР сразу и разрешить оплату">' + uiIcon('handshake', 'se-ic-sm') + ' Принять СМР (разрешить оплату)</button>';
       }
       return inProgBtns ? ('<div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;max-width:100%">' + inProgBtns + '</div>') : '';
     })() +
@@ -3260,32 +3260,32 @@ function pageCard() {
     var stageTitle = (ID_STAGES[curStage] && ID_STAGES[curStage].name) || ('Этап ' + curStage);
     var smrSt = t.statusSmr || t.status_smr || 'in_progress';
     var workerSmrBadge = smrSt === 'done'
-      ? '<span class="badge b-green" style="font-size:.75rem;padding:4px 8px">✅ СМР приняты куратором</span>'
+      ? '<span class="badge b-green" style="font-size:.75rem;padding:4px 8px;display:inline-flex;align-items:center;gap:4px">' + uiIcon('checkCircle', 'se-ic-xs') + ' СМР приняты куратором</span>'
       : (smrSt === 'review'
-          ? '<span class="badge b-blue" style="font-size:.75rem;padding:4px 8px">⏳ Заявлено на приёмку</span>'
+          ? '<span class="badge b-blue" style="font-size:.75rem;padding:4px 8px;display:inline-flex;align-items:center;gap:4px">' + uiIcon('hourglass', 'se-ic-xs') + ' Заявлено на приёмку</span>'
           : (smrSt === 'issues'
-              ? '<span class="badge b-orange" style="font-size:.75rem;padding:4px 8px">⚠️ Требуются доработки</span>'
-              : '<span class="badge b-orange" style="font-size:.75rem;padding:4px 8px">🔧 СМР в работе</span>'));
+              ? '<span class="badge b-orange" style="font-size:.75rem;padding:4px 8px;display:inline-flex;align-items:center;gap:4px">' + uiIcon('alert', 'se-ic-xs') + ' Требуются доработки</span>'
+              : '<span class="badge b-orange" style="font-size:.75rem;padding:4px 8px;display:inline-flex;align-items:center;gap:4px">' + uiIcon('wrench', 'se-ic-xs') + ' СМР в работе</span>'));
 
     var officeSmrFieldsHtml = (!isWorker && cardMobCan('smr_accept_reject')) ? (
       '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(240px, 1fr));gap:12px;margin-bottom:1rem;background:var(--bg,#f8fafc);padding:10px 12px;border-radius:6px;border:1px solid var(--border)">' +
         '<div>' +
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">' +
-            '<label style="font-size:.78rem;font-weight:700;color:var(--text-2);margin:0">📅 Фактическая дата завершения СМР:</label>' +
+            '<label style="font-size:.78rem;font-weight:700;color:var(--text-2);margin:0">Фактическая дата завершения СМР:</label>' +
             (reportedDateStr ? ('<span class="badge ' + (isDateConfirmed ? 'b-green' : 'b-amber') + '" style="font-size:.7rem;padding:1px 6px">' + (isDateConfirmed ? '✓ Подтверждена' : 'Заявлена: ' + reportedDateStr.split('-').reverse().join('.')) + '</span>') : '') +
           '</div>' +
           '<input type="date" class="inp" name="smrActualEndDate" data-key="smrActualEndDate" id="cardSmrActualEndDate" value="' + escHtml(formattedDate) + '" style="padding:4px 8px;font-size:.84rem;width:100%">' +
           (reportedDateStr && !isDateConfirmed ? (
             '<div style="display:flex;gap:4px;margin-top:4px">' +
               '<button type="button" class="btn btn-xs btn-primary" onclick="window.confirmSmrDate(\'' + eid + '\', \'' + reportedDateStr + '\')" style="font-size:.7rem;padding:2px 6px">✓ Подтвердить дату</button>' +
-              '<button type="button" class="btn btn-xs btn-ghost" onclick="var inp=document.getElementById(\'cardSmrActualEndDate\');if(inp){inp.focus();}" style="font-size:.7rem;padding:2px 6px">✏️ Скорректировать</button>' +
+              '<button type="button" class="btn btn-xs btn-ghost" onclick="var inp=document.getElementById(\'cardSmrActualEndDate\');if(inp){inp.focus();}" style="font-size:.7rem;padding:2px 6px">' + uiIcon('edit', 'se-ic-xs') + ' Скорректировать</button>' +
             '</div>'
           ) : '') +
         '</div>' +
         '<div>' +
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">' +
             '<div style="display:flex;align-items:center;gap:4px">' +
-              '<label style="font-size:.78rem;font-weight:700;color:var(--text-2);margin:0">🔌 Фактически смонтировано (портов):</label>' +
+              '<label style="font-size:.78rem;font-weight:700;color:var(--text-2);margin:0;display:inline-flex;align-items:center;gap:4px">' + uiIcon('portPlug', 'se-ic-sm') + ' Фактически смонтировано (портов):</label>' +
             '</div>' +
             (reportedPorts !== null && reportedPorts !== '' ? ('<span class="badge ' + (isFactConfirmed ? 'b-green' : 'b-amber') + '" style="font-size:.7rem;padding:1px 6px">' + (isFactConfirmed ? '✓ Подтверждено' : 'Заявлено: ' + reportedPorts + ' шт.') + '</span>') : '') +
           '</div>' +
@@ -3293,17 +3293,17 @@ function pageCard() {
           (reportedPorts !== null && reportedPorts !== '' && !isFactConfirmed ? (
             '<div style="display:flex;gap:4px;margin-top:4px">' +
               '<button type="button" class="btn btn-xs btn-primary" onclick="window.confirmSmrFact(\'' + eid + '\', ' + reportedPorts + ')" style="font-size:.7rem;padding:2px 6px">✓ Подтвердить</button>' +
-              '<button type="button" class="btn btn-xs btn-ghost" onclick="var inp=document.querySelector(\'#smrClosingBlock input[name=fact]\');if(inp){inp.focus();inp.select();}" style="font-size:.7rem;padding:2px 6px">✏️ Скорректировать</button>' +
+              '<button type="button" class="btn btn-xs btn-ghost" onclick="var inp=document.querySelector(\'#smrClosingBlock input[name=fact]\');if(inp){inp.focus();inp.select();}" style="font-size:.7rem;padding:2px 6px">' + uiIcon('edit', 'se-ic-xs') + ' Скорректировать</button>' +
               '<button type="button" class="btn btn-xs btn-ghost" style="color:var(--red)" onclick="window.rejectSmrFact(\'' + eid + '\')" style="font-size:.7rem;padding:2px 6px">✗ Отклонить</button>' +
             '</div>'
           ) : '') +
         '</div>' +
         '<div>' +
-          '<label style="display:block;font-size:.78rem;font-weight:700;color:var(--text-2);margin-bottom:4px">📋 Статус монтажных работ:</label>' +
+          '<label style="font-size:.78rem;font-weight:700;color:var(--text-2);margin-bottom:4px;display:inline-flex;align-items:center;gap:4px">' + uiIcon('clipboard', 'se-ic-sm') + ' Статус монтажных работ:</label>' +
           '<select class="inp" name="statusSmr" data-key="statusSmr" style="padding:4px 8px;font-size:.84rem;width:100%">' +
-            '<option value="in_progress"' + (t.statusSmr === 'in_progress' ? ' selected' : '') + '>🔧 В процессе монтажа</option>' +
-            '<option value="done"' + (t.statusSmr === 'done' || curStage >= 2 ? ' selected' : '') + '>✅ СМР полностью завершены</option>' +
-            '<option value="issues"' + (t.statusSmr === 'issues' ? ' selected' : '') + '>⚠️ Есть замечания / доработки</option>' +
+            '<option value="in_progress"' + (t.statusSmr === 'in_progress' ? ' selected' : '') + '>В процессе монтажа</option>' +
+            '<option value="done"' + (t.statusSmr === 'done' || curStage >= 2 ? ' selected' : '') + '>СМР полностью завершены</option>' +
+            '<option value="issues"' + (t.statusSmr === 'issues' ? ' selected' : '') + '>Есть замечания / доработки</option>' +
           '</select>' +
         '</div>' +
       '</div>'
@@ -3311,9 +3311,9 @@ function pageCard() {
 
     var workerKjHintHtml = isWorker ? (
       '<div id="workerKjHintBox" style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:8px 12px;margin-bottom:8px;font-size:.76rem;color:#1e40af;line-height:1.45">' +
-        '<b>💡 Подсказка по КЖ (основной инструмент монтажника):</b> ' +
+        '<b>Подсказка по КЖ (основной инструмент монтажника):</b> ' +
         'отмечайте выполненные порты галочкой <b>«Монт.✓»</b> в таблице — количество смонтированных портов в п. 1 чек-листа обновится автоматически. ' +
-        'Для работы с Excel сначала нажмите <b>«📤 Выгрузить КЖ (Excel)»</b> (в файле уже будут текущие строки, длины и статусы проверки портов), заполните его и загрузите обратно через <b>«📥 Загрузить КЖ из Excel»</b>.' +
+        'Для работы с Excel сначала нажмите <b>«Выгрузить КЖ (Excel)»</b> (в файле уже будут текущие строки, длины и статусы проверки портов), заполните его и загрузите обратно через <b>«Загрузить КЖ из Excel»</b>.' +
       '</div>'
     ) : '';
 
@@ -3321,18 +3321,18 @@ function pageCard() {
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem;padding-bottom:.5rem;border-bottom:1.5px solid var(--border);flex-wrap:wrap;gap:8px">' +
         '<div>' +
           '<div class="sec-title" style="margin:0;font-size:1.05rem;display:flex;align-items:center;gap:6px">' +
-            '<span>🏁 Закрытие СМР и сдача объекта</span>' +
+            uiIcon('checkCircle', 'se-ic-md') + '<span>Закрытие СМР и сдача объекта</span>' +
           '</div>' +
           '<div style="font-size:.78rem;color:var(--text-3);margin-top:2px">' +
             'Фиксация факта монтажа, кабельный журнал (КЖ), результаты прозвонки портов и сдача в проектный отдел' +
           '</div>' +
         '</div>' +
         '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
-          ((!isWorker && cardMobCan('id_moderation')) ? '<button type="button" class="btn btn-sm btn-ghost" onclick="window.openIdModerationModal(\'' + eid + '\')" style="font-weight:700;color:var(--blue);border:1px solid var(--blue)">👁️ Модерация ИД</button>' : '') +
+          ((!isWorker && cardMobCan('id_moderation')) ? '<button type="button" class="btn btn-sm btn-ghost" onclick="window.openIdModerationModal(\'' + eid + '\')" style="font-weight:700;color:var(--blue);border:1px solid var(--blue)">' + uiIcon('eye', 'se-ic-sm') + ' Модерация ИД</button>' : '') +
           (isWorker
             ? workerSmrBadge
             : (curStage < 3 && cardMobCan('smr_accept_reject')
-                ? '<button type="button" class="btn btn-sm btn-primary" onclick="window._takeTaskToStage(\'' + eid + '\', 3)" style="font-weight:700">🏁 Перевести в «Закрытие СМР»</button>'
+                ? '<button type="button" class="btn btn-sm btn-primary" onclick="window._takeTaskToStage(\'' + eid + '\', 3)" style="font-weight:700">' + uiIcon('checkCircle', 'se-ic-sm') + ' Перевести в «Закрытие СМР»</button>'
                 : '<span class="badge b-green" style="font-size:.75rem;padding:4px 8px">✓ Этап: ' + escHtml(stageTitle) + '</span>'
               )
           ) +
@@ -3343,22 +3343,22 @@ function pageCard() {
       '<div id="portsBlock">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem;flex-wrap:wrap;gap:8px">' +
           '<div class="sec-title" style="margin:0;font-size:.95rem;display:flex;align-items:center;gap:6px">' +
-            '<span>📊 КЖ / Кабельный журнал и протокол измерений портов</span>' +
+            uiIcon('chart', 'se-ic-sm') + '<span>КЖ / Кабельный журнал и протокол измерений портов</span>' +
             '<span id="portsCountBadge" class="badge b-gray" style="font-size:.72rem">0 портов</span>' +
           '</div>' +
           '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
             (cardMobCan('smr_field_work') ? (
-              '<button type="button" class="btn btn-sm btn-outline" onclick="window.openCableJournalGeneratorModal(\'' + eid + '\')" title="Мастер автоматической генерации строк КЖ по шкафам и патч-панелям">⚡ Мастер генерации КЖ</button>' +
-              '<button type="button" class="btn btn-sm" style="background:#2563eb;color:#fff;font-weight:700" onclick="window.openSchemeEditor(\'' + eid + '\')" title="Графический редактор схемы СКС: нарисовать трассы, шкаф и розетки">📐 Схема трасс и розеток</button>' +
+              '<button type="button" class="btn btn-sm btn-outline" onclick="window.openCableJournalGeneratorModal(\'' + eid + '\')" title="Мастер автоматической генерации строк КЖ по шкафам и патч-панелям">' + uiIcon('bolt', 'se-ic-sm') + ' Мастер генерации КЖ</button>' +
+              '<button type="button" class="btn btn-sm" style="background:#2563eb;color:#fff;font-weight:700;--ic-accent:#FFE4D0" onclick="window.openSchemeEditor(\'' + eid + '\')" title="Графический редактор схемы СКС: нарисовать трассы, шкаф и розетки">' + uiIcon('ruler', 'se-ic-sm') + ' Схема трасс и розеток</button>' +
               '<label class="btn btn-sm btn-ghost" style="cursor:pointer" title="Загрузить заполненный кабельный журнал (Excel .xlsx) обратно в таблицу портов">' +
-                '📥 Загрузить КЖ из Excel' +
+                uiIcon('download', 'se-ic-sm') + ' Загрузить КЖ из Excel' +
                 '<input type="file" accept=".xlsx,.xls" style="display:none" onchange="uploadCableJournalExcel(this.files[0], \'' + eid + '\')">' +
               '</label>'
             ) : '') +
             (isWorker
-              ? '<button type="button" class="btn btn-sm btn-ghost" onclick="window.downloadCableJournalTemplate(\'' + eid + '\')" title="Выгрузить текущий кабельный журнал и статусы проверки портов в Excel (.xlsx). Заполните файл и загрузите обратно через «Загрузить КЖ из Excel»">📤 Выгрузить КЖ (Excel)</button>'
-              : '<button type="button" class="btn btn-sm btn-ghost" onclick="window.downloadCableJournalTemplate(\'' + eid + '\')" title="Скачать эталонный Кабельный журнал по структуре KZh.xlsx">📊 Шаблон КЖ (Excel)</button>') +
-            (!isWorker ? '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid #0f766e;color:#0f766e;font-weight:700" onclick="window.downloadFlukeProtocol(\'' + eid + '\')" title="Скачать официальный Протокол измерений Fluke MS2-100 для альбома ИД">⚡ Протокол Fluke</button>' : '') +
+              ? '<button type="button" class="btn btn-sm btn-ghost" onclick="window.downloadCableJournalTemplate(\'' + eid + '\')" title="Выгрузить текущий кабельный журнал и статусы проверки портов в Excel (.xlsx). Заполните файл и загрузите обратно через «Загрузить КЖ из Excel»">' + uiIcon('upload', 'se-ic-sm') + ' Выгрузить КЖ (Excel)</button>'
+              : '<button type="button" class="btn btn-sm btn-ghost" onclick="window.downloadCableJournalTemplate(\'' + eid + '\')" title="Скачать эталонный Кабельный журнал по структуре KZh.xlsx">' + uiIcon('chart', 'se-ic-sm') + ' Шаблон КЖ (Excel)</button>') +
+            (!isWorker ? '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid #0f766e;color:#0f766e;font-weight:700" onclick="window.downloadFlukeProtocol(\'' + eid + '\')" title="Скачать официальный Протокол измерений Fluke MS2-100 для альбома ИД">' + uiIcon('bolt', 'se-ic-sm') + ' Протокол Fluke</button>' : '') +
             (cardMobCan('smr_field_work') ? '<button type="button" class="btn btn-sm btn-primary" onclick="addPortRow(\'' + eid + '\')" title="Добавить новую строку порта в таблицу КЖ вручную">+ Добавить порт</button>' : '') +
           '</div>' +
         '</div>' +
@@ -3374,7 +3374,7 @@ function pageCard() {
   var shipmentsBlock = '<div class="card p' + (isShipmentsCollapsed ? ' card-section-collapsed' : '') + '" id="shipmentsBlock" style="margin-bottom:1rem;border:1.5px solid var(--border)">' +
     '<div class="card-collapse-head" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:.75rem">' +
       '<div style="display:flex;align-items:center;gap:10px">' +
-        '<div class="sec-title" style="margin:0;font-size:1.05rem">🚚 Отгрузки материалов</div>' +
+        '<div class="sec-title" style="margin:0;font-size:1.05rem;display:inline-flex;align-items:center;gap:6px">' + uiIcon('truck', 'se-ic-md') + '<span>Отгрузки материалов</span></div>' +
         '<span id="cardShipmentsCountBadge" class="badge b-gray" style="font-size:.74rem">0 отгрузок</span>' +
         '<button type="button" class="btn btn-sm btn-ghost card-collapse-btn" id="btnToggleShipmentsBlock" aria-expanded="' + (!isShipmentsCollapsed) + '">' + (isShipmentsCollapsed ? '▾ Развернуть' : '▴ Свернуть') + '</button>' +
       '</div>' +
@@ -3416,34 +3416,34 @@ function pageCard() {
 
   var docsRegistryToolbar = isWorker
     ? ('<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-        '<button type="button" class="btn btn-sm" id="btnDocWorkerViewOrder" title="Просмотреть Приложение № 2 / Заявку (только просмотр)">📄 Приложение № 2 / Заявка (Заказ)</button>' +
-        '<button type="button" class="btn btn-sm btn-ghost" id="btnDocWorkerViewSpec" title="Скачать / просмотреть спецификацию оборудования и материалов (только просмотр)">📊 Спецификация ТМЦ (Прил. №2)</button>' +
-        '<button type="button" class="btn btn-sm btn-ghost" id="btnDocWorkerCompletionAct" title="Создать или просмотреть Акт выполненных работ">🤝 Акт вып. работ</button>' +
+        '<button type="button" class="btn btn-sm" id="btnDocWorkerViewOrder" title="Просмотреть Приложение № 2 / Заявку (только просмотр)">' + uiIcon('document', 'se-ic-sm') + ' Приложение № 2 / Заявка (Заказ)</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" id="btnDocWorkerViewSpec" title="Скачать / просмотреть спецификацию оборудования и материалов (только просмотр)">' + uiIcon('chart', 'se-ic-sm') + ' Спецификация ТМЦ (Прил. №2)</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" id="btnDocWorkerCompletionAct" title="Создать или просмотреть Акт выполненных работ">' + uiIcon('handshake', 'se-ic-sm') + ' Акт вып. работ</button>' +
         '<button type="button" class="btn btn-sm btn-ghost" id="btnDocWorkerInvoice" title="Создать или просмотреть Счёт на оплату">💰 Счёт</button>' +
-        '<button type="button" class="btn btn-sm btn-ghost" id="btnDocWorkerTmcAct" title="Создать или просмотреть Отчет монтажника (ТМЦ)">📦 Отчет монтажника (ТМЦ)</button>' +
-        '<button type="button" class="btn btn-sm" id="btnDocWorkerScheme" title="Открыть графический редактор схемы СКС: создать или просмотреть схему">📐 Нарисовать схему СКС</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost" id="btnDocWorkerTmcAct" title="Создать или просмотреть Отчет монтажника (ТМЦ)">' + uiIcon('box', 'se-ic-sm') + ' Отчет монтажника (ТМЦ)</button>' +
+        '<button type="button" class="btn btn-sm" id="btnDocWorkerScheme" title="Открыть графический редактор схемы СКС: создать или просмотреть схему">' + uiIcon('ruler', 'se-ic-sm') + ' Нарисовать схему СКС</button>' +
         '<button type="button" class="btn btn-sm btn-ghost" id="btnDocWorkerViewAccess" title="Просмотреть оформленный Допуск на объект (только просмотр)">🪪 Допуск на объект</button>' +
       '</div>')
     : ('<div style="display:flex;gap:6px;flex-wrap:wrap">' +
-        (cardMobCan('docs_generate') ? '<button type="button" class="btn btn-sm btn-primary" onclick="generateTaskDoc(\'' + eid + '\', \'order_subcontract\')" title="Сформировать Приложение № 2 (Заявка на выполнение работ) к Договору субподряда">📄 Приложение № 2 / Заявка (Заказ)</button>' : '') +
-        '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid #2563eb;color:#1d4ed8;font-weight:700" onclick="window.downloadAuthFile(\'/api/tasks/\' + encodeURIComponent(\'' + eid + '\') + \'/materials/export-excel\', \'' + eid + '_Приложение_2_Спецификация_ТМЦ.xlsx\')" title="Скачать спецификацию оборудования и материалов (Приложение № 2) в Excel">📊 Спецификация ТМЦ (Прил. №2)</button>' +
+        (cardMobCan('docs_generate') ? '<button type="button" class="btn btn-sm btn-primary" onclick="generateTaskDoc(\'' + eid + '\', \'order_subcontract\')" title="Сформировать Приложение № 2 (Заявка на выполнение работ) к Договору субподряда">' + uiIcon('document', 'se-ic-sm') + ' Приложение № 2 / Заявка (Заказ)</button>' : '') +
+        '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid #2563eb;color:#1d4ed8;font-weight:700" onclick="window.downloadAuthFile(\'/api/tasks/\' + encodeURIComponent(\'' + eid + '\') + \'/materials/export-excel\', \'' + eid + '_Приложение_2_Спецификация_ТМЦ.xlsx\')" title="Скачать спецификацию оборудования и материалов (Приложение № 2) в Excel">' + uiIcon('chart', 'se-ic-sm') + ' Спецификация ТМЦ (Прил. №2)</button>' +
         (cardMobCan('docs_generate') ? (
-          '<button type="button" class="btn btn-sm btn-ghost" onclick="generateTaskDoc(\'' + eid + '\', \'completion_act\')" title="Акт выполненных работ к заказу на работы («Сдал/Принял»)">🤝 Акт вып. работ</button>' +
+          '<button type="button" class="btn btn-sm btn-ghost" onclick="generateTaskDoc(\'' + eid + '\', \'completion_act\')" title="Акт выполненных работ к заказу на работы («Сдал/Принял»)">' + uiIcon('handshake', 'se-ic-sm') + ' Акт вып. работ</button>' +
           '<button type="button" class="btn btn-sm btn-ghost" onclick="generateTaskDoc(\'' + eid + '\', \'invoice\')" title="Сформировать счёт на оплату">💰 Счёт</button>' +
-          '<button type="button" class="btn btn-sm btn-ghost" onclick="generateTaskDoc(\'' + eid + '\', \'tmc_act\')" title="Отчет монтажника по израсходованным материалам (Акт ТМЦ)">📦 Отчет монтажника (ТМЦ)</button>'
+          '<button type="button" class="btn btn-sm btn-ghost" onclick="generateTaskDoc(\'' + eid + '\', \'tmc_act\')" title="Отчет монтажника по израсходованным материалам (Акт ТМЦ)">' + uiIcon('box', 'se-ic-sm') + ' Отчет монтажника (ТМЦ)</button>'
         ) : '') +
-        '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid #16a34a;color:#15803d;font-weight:700" onclick="window.downloadAuthFile(\'/api/tasks/' + encodeURIComponent(t.id) + '/id-album.xlsx\', \'ID_Album_' + encodeURIComponent(t.id) + '.xlsx\')" title="Скачать альбом ИД в Excel (.xlsx) по ГОСТу">📊 Альбом ИД (.xlsx)</button>' +
-        (cardMobCan('id_moderation') ? '<button type="button" class="btn btn-sm btn-primary" onclick="window.openIdModerationModal(\'' + eid + '\')" style="background:#0f766e;font-weight:700" title="Интерактивная модерация комплекта ИД (Сплит-скрин)">👁️ Модерация ИД</button>' : '') +
-        (cardMobCan('smr_field_work') ? '<button type="button" class="btn btn-sm" style="background:#2563eb;color:#fff;font-weight:700" onclick="window.openSchemeEditor(\'' + eid + '\')" title="Открыть графический редактор схемы СКС: нарисовать трассы кабеля, розетки и шкаф или загрузить план БТИ">📐 Нарисовать схему СКС</button>' : '') +
+        '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid #16a34a;color:#15803d;font-weight:700" onclick="window.downloadAuthFile(\'/api/tasks/' + encodeURIComponent(t.id) + '/id-album.xlsx\', \'ID_Album_' + encodeURIComponent(t.id) + '.xlsx\')" title="Скачать альбом ИД в Excel (.xlsx) по ГОСТу">' + uiIcon('chart', 'se-ic-sm') + ' Альбом ИД (.xlsx)</button>' +
+        (cardMobCan('id_moderation') ? '<button type="button" class="btn btn-sm btn-primary" onclick="window.openIdModerationModal(\'' + eid + '\')" style="background:#0f766e;font-weight:700;--ic-accent:#FFE4D0" title="Интерактивная модерация комплекта ИД (Сплит-скрин)">' + uiIcon('eye', 'se-ic-sm') + ' Модерация ИД</button>' : '') +
+        (cardMobCan('smr_field_work') ? '<button type="button" class="btn btn-sm" style="background:#2563eb;color:#fff;font-weight:700;--ic-accent:#FFE4D0" onclick="window.openSchemeEditor(\'' + eid + '\')" title="Открыть графический редактор схемы СКС: нарисовать трассы кабеля, розетки и шкаф или загрузить план БТИ">' + uiIcon('ruler', 'se-ic-sm') + ' Нарисовать схему СКС</button>' : '') +
         (cardMobCan('docs_generate') ? '<button type="button" class="btn btn-sm btn-ghost" onclick="openAccessLetterModal(\'' + eid + '\')" title="Допуск на объект: Письмо на допуск, Заказ-наряд или Наряд-допуск" style="border:1px solid #fed7aa;background:#fff7ed;color:#c2410c;font-weight:700">🪪 Допуск на объект ▾</button>' : '') +
-        (cardMobCan('docs_ks2_ks3') ? '<button type="button" class="btn btn-sm btn-primary" id="btnOfficeKs2Ks3" data-task-id="' + eid + '" title="Сформировать КС-2 и КС-3 в Excel (.xlsx)">📊 КС-2 / КС-3 (.xlsx)</button>' : '') +
+        (cardMobCan('docs_ks2_ks3') ? '<button type="button" class="btn btn-sm btn-primary" id="btnOfficeKs2Ks3" data-task-id="' + eid + '" title="Сформировать КС-2 и КС-3 в Excel (.xlsx)">' + uiIcon('chart', 'se-ic-sm') + ' КС-2 / КС-3 (.xlsx)</button>' : '') +
         (cardMobCan('docs_generate') ? '<button type="button" class="btn btn-sm btn-outline" onclick="openUploadTaskDocModal(\'' + eid + '\')" title="Учесть входящий счет, акт выполненных работ или скан от контрагента" style="font-weight:700;border:1.5px dashed var(--blue);color:var(--blue)">📎 Учесть Счет / Акт контрагента</button>' : '') +
       '</div>');
 
   var docsRegistryBlock = '<div class="card p mb" style="border:1.5px solid var(--border)">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:.75rem">' +
       '<div>' +
-        '<div class="sec-title" style="margin:0;font-size:1.05rem">📑 Реестр документов по заявке</div>' +
+        '<div class="sec-title" style="margin:0;font-size:1.05rem;display:inline-flex;align-items:center;gap:6px">' + uiIcon('clipboard', 'se-ic-md') + '<span>Реестр документов по заявке</span></div>' +
         '<div style="font-size:.78rem;color:var(--text-3);margin-top:2px">' +
           (isWorker
             ? 'Документы по объекту: Заявка (Прил. №2), Спецификация ТМЦ, Допуск на объект, Схема СКС, Акты, Счёт и Отчет монтажника (ТМЦ)'
@@ -5130,13 +5130,13 @@ window.loadCardShipments = function(taskId) {
       var mobileCardsHtml = list.map(function(s) {
         var statusBadge = '';
         if (s.status === 'shipped') {
-          statusBadge = '<span class="badge b-blue" style="font-size:.68rem">🚚 В пути</span>';
+          statusBadge = '<span class="badge b-blue" style="font-size:.68rem;display:inline-flex;align-items:center;gap:3px">' + uiIcon('truck', 'se-ic-xs') + ' В пути</span>';
         } else if (s.status === 'accepted') {
           statusBadge = '<span class="badge b-green" style="font-size:.68rem">✓ Принято</span>';
         } else if (s.status === 'accepted_discrepancy') {
-          statusBadge = '<span class="badge b-amber" style="font-size:.68rem">⚠️ Расхожд.</span>';
+          statusBadge = '<span class="badge b-amber" style="font-size:.68rem;display:inline-flex;align-items:center;gap:3px">' + uiIcon('alert', 'se-ic-xs') + ' Расхожд.</span>';
         } else {
-          statusBadge = '<span class="badge b-amber" style="font-size:.68rem">📝 Черновик</span>';
+          statusBadge = '<span class="badge b-amber" style="font-size:.68rem;display:inline-flex;align-items:center;gap:3px">' + uiIcon('document', 'se-ic-xs') + ' Черновик</span>';
         }
 
         var rawD = s.shipment_date ? String(s.shipment_date).slice(0, 10) : '';
@@ -5158,16 +5158,16 @@ window.loadCardShipments = function(taskId) {
           whoLabel = 'Создал: ' + escHtml(s.created_by_name || 'Пользователь');
         }
 
-        var mobBtns = '<button type="button" class="btn btn-xs btn-outline mob-ship-btn btn-view-shipment" data-shipment-id="' + s.id + '">👁 Просмотр</button>' +
-          '<button type="button" class="btn btn-xs btn-outline mob-ship-btn btn-export-shipment" data-shipment-id="' + s.id + '" title="Скачать Excel отгрузки">📥 XLSX</button>';
+        var mobBtns = '<button type="button" class="btn btn-xs btn-outline mob-ship-btn btn-view-shipment" data-shipment-id="' + s.id + '">' + uiIcon('eye', 'se-ic-xs') + ' Просмотр</button>' +
+          '<button type="button" class="btn btn-xs btn-outline mob-ship-btn btn-export-shipment" data-shipment-id="' + s.id + '" title="Скачать Excel отгрузки">' + uiIcon('download', 'se-ic-xs') + ' XLSX</button>';
         if (s.status === 'shipped' && canAcceptShipment) {
-          mobBtns += '<button type="button" class="btn btn-xs btn-primary mob-ship-btn is-primary btn-accept-shipment" data-shipment-id="' + s.id + '">✍️ Принять</button>';
+          mobBtns += '<button type="button" class="btn btn-xs btn-primary mob-ship-btn is-primary btn-accept-shipment" data-shipment-id="' + s.id + '">' + uiIcon('edit', 'se-ic-xs') + ' Принять</button>';
         } else if (s.status === 'draft' && !isWorker && cardMobCan('shipments_edit')) {
-          mobBtns += '<button type="button" class="btn btn-xs btn-outline mob-ship-btn is-icon btn-edit-shipment" data-shipment-id="' + s.id + '" title="Редактировать">✏️</button>';
-          mobBtns += '<button type="button" class="btn btn-xs btn-outline mob-ship-btn is-icon is-danger btn-del-shipment" data-shipment-id="' + s.id + '" title="Удалить черновик">🗑️</button>';
+          mobBtns += '<button type="button" class="btn btn-xs btn-outline mob-ship-btn is-icon btn-edit-shipment" data-shipment-id="' + s.id + '" title="Редактировать">' + uiIcon('edit', 'se-ic-xs') + '</button>';
+          mobBtns += '<button type="button" class="btn btn-xs btn-outline mob-ship-btn is-icon is-danger btn-del-shipment" data-shipment-id="' + s.id + '" title="Удалить черновик">' + uiIcon('trash', 'se-ic-xs') + '</button>';
         }
         if (['admin', 'director'].includes(userRole) && ['shipped', 'accepted', 'accepted_discrepancy'].includes(s.status)) {
-          mobBtns += '<button type="button" class="btn btn-xs btn-outline mob-ship-btn is-icon is-warn btn-rollback-shipment" data-shipment-id="' + s.id + '" title="Откатить статус">↩️</button>';
+          mobBtns += '<button type="button" class="btn btn-xs btn-outline mob-ship-btn is-icon is-warn btn-rollback-shipment" data-shipment-id="' + s.id + '" title="Откатить статус">' + uiIcon('undo', 'se-ic-xs') + '</button>';
         }
 
         return '<article class="mob-ship-card' + (s.status === 'shipped' ? ' is-waiting' : '') + '">' +
@@ -9266,12 +9266,12 @@ function renderSmrChecklist(taskId) {
     }).join(' ');
     return '<div class="fo-check-row" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:5px 8px;border:1px solid #e2e8f0;border-radius:4px;background:#f8fafc">' +
       '<div class="fo-check-row-info" style="flex:1;min-width:0">' +
-        '<div style="font-size:.76rem;font-weight:600;color:var(--text)">' + (matched.length ? '✅ ' : '⬜ ') + escHtml(fo.label) + (matched.length ? (' <span class="badge b-green">' + matched.length + ' шт.</span>') : '') + '</div>' +
+        '<div style="font-size:.76rem;font-weight:600;color:var(--text)">' + (matched.length ? (uiIcon('checkCircle', 'se-ic-xs') + ' ') : '<span style="display:inline-block;width:11px;height:11px;border:1.6px solid #94A3B8;border-radius:3px;vertical-align:-1.5px;margin-right:4px"></span>') + escHtml(fo.label) + (matched.length ? (' <span class="badge b-green">' + matched.length + ' шт.</span>') : '') + '</div>' +
         (linksHtml ? ('<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">' + linksHtml + '</div>') : '') +
       '</div>' +
       '<div class="fo-check-btns" style="display:flex;gap:4px;align-items:center">' +
-        '<label class="btn btn-xs btn-ghost" title="Выбрать фото из галереи или с диска" style="cursor:pointer;margin:0">📁<span class="mob-hide-on-mobile"> Загрузить</span><input type="file" multiple accept="image/*" class="js-fo-upload-input" data-fo-key="' + escHtml(fo.key) + '" data-fo-label="' + escHtml(fo.label) + '" style="display:none"></label>' +
-        '<label class="btn btn-xs btn-outline" title="Сделать снимок с камеры телефона" style="cursor:pointer;margin:0">📷 Снять<input type="file" accept="image/*" capture="environment" class="js-fo-upload-input" data-fo-key="' + escHtml(fo.key) + '" data-fo-label="' + escHtml(fo.label) + '" style="display:none"></label>' +
+        '<label class="btn btn-xs btn-ghost" title="Выбрать фото из галереи или с диска" style="cursor:pointer;margin:0">' + uiIcon('folder', 'se-ic-xs') + '<span class="mob-hide-on-mobile"> Загрузить</span><input type="file" multiple accept="image/*" class="js-fo-upload-input" data-fo-key="' + escHtml(fo.key) + '" data-fo-label="' + escHtml(fo.label) + '" style="display:none"></label>' +
+        '<label class="btn btn-xs btn-outline" title="Сделать снимок с камеры телефона" style="cursor:pointer;margin:0">' + uiIcon('camera', 'se-ic-xs') + ' Снять<input type="file" accept="image/*" capture="environment" class="js-fo-upload-input" data-fo-key="' + escHtml(fo.key) + '" data-fo-label="' + escHtml(fo.label) + '" style="display:none"></label>' +
       '</div>' +
     '</div>';
   }).join('');
@@ -9322,7 +9322,7 @@ function renderSmrChecklist(taskId) {
       desc: photosCount > 0 ? (photosCount + ' фото загружено' + (photoReportAccepted ? ' (✓ фотоотчет принят куратором)' : ' (ожидает приемки)')) : 'Фотоотчет монтажника не прикреплен',
       passed: checkPhotos,
       extraBlock: workerPhotoChecklistHtml,
-      action: '<label class="btn btn-xs btn-ghost" style="cursor:pointer;font-size:.7rem;padding:2px 6px;margin:0" title="Загрузить фотографии объекта">📷 Загрузить фото<input type="file" multiple accept="image/*" style="display:none" onchange="handleAttachmentUpload(\'' + taskId + '\',\'photo_report\',this.files)"></label>'
+      action: '<label class="btn btn-xs btn-ghost" style="cursor:pointer;font-size:.7rem;padding:2px 6px;margin:0" title="Загрузить фотографии объекта">' + uiIcon('camera', 'se-ic-xs') + ' Загрузить фото<input type="file" multiple accept="image/*" style="display:none" onchange="handleAttachmentUpload(\'' + taskId + '\',\'photo_report\',this.files)"></label>'
     },
     {
       id: 'tmc',
@@ -9345,21 +9345,21 @@ function renderSmrChecklist(taskId) {
   var bannerBorder = allPassed ? '#86efac' : '#fde68a';
   var bannerColor = allPassed ? '#166534' : '#92400e';
   var bannerTitle = allPassed
-    ? '✅ Чек-лист готовности монтажника успешно пройден (' + passedCount + ' из ' + items.length + ')'
-    : '📋 Чек-лист готовности монтажника к закрытию СМР (' + passedCount + ' из ' + items.length + ' выполнено)';
+    ? (uiIcon('checkCircle', 'se-ic-sm') + ' Чек-лист готовности монтажника успешно пройден (' + passedCount + ' из ' + items.length + ')')
+    : (uiIcon('clipboard', 'se-ic-sm') + ' Чек-лист готовности монтажника к закрытию СМР (' + passedCount + ' из ' + items.length + ' выполнено)');
   var bannerSubtitle = allPassed
     ? 'Все обязательные данные СМР зафиксированы: объем портов, дата выхода, кабельный журнал, фотоотчет и отчет ТМЦ. Объект готов к сдаче на приёмку.'
     : 'Для сдачи объекта заполните пункты чек-листа ниже:';
 
   var itemsHtml = items.map(function(item) {
-    var icon = item.passed ? '✅' : '⏳';
+    var icon = item.passed ? uiIcon('checkCircle', 'se-ic-sm') : uiIcon('hourglass', 'se-ic-sm');
     var badgeClass = item.passed ? 'badge b-green' : 'badge b-orange';
     var badgeText = item.passed ? '✓ Выполнено' : 'Требуется';
     var hasCtrls = Boolean(item.inlineControl || (!item.passed && item.action));
     return '<div class="smr-chk-row" style="display:flex;flex-direction:column;padding:6px 8px;border-bottom:1px solid #f1f5f9;gap:4px;background:#ffffff;border-radius:4px;margin-bottom:3px">' +
       '<div class="smr-chk-row-top" style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%">' +
         '<div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1">' +
-          '<span class="smr-chk-ic" style="font-size:1rem;line-height:1;flex-shrink:0">' + icon + '</span>' +
+          '<span class="smr-chk-ic" style="display:inline-flex;align-items:center;line-height:1;flex-shrink:0">' + icon + '</span>' +
           '<div class="smr-chk-row-title" style="font-size:.8rem;font-weight:700;color:var(--text);min-width:0">' + item.title + '</div>' +
         '</div>' +
         '<span class="' + badgeClass + ' smr-chk-badge" style="font-size:.7rem;padding:2px 6px;flex-shrink:0;white-space:nowrap">' + badgeText + '</span>' +
@@ -9375,11 +9375,11 @@ function renderSmrChecklist(taskId) {
   var checklistHeaderRightHtml = '';
   if (isWorker) {
     if (smrSt === 'done') {
-      checklistHeaderRightHtml = '<span class="badge b-green" style="font-weight:700;font-size:.75rem;padding:3px 8px">✅ СМР приняты куратором</span>';
+      checklistHeaderRightHtml = '<span class="badge b-green" style="font-weight:700;font-size:.75rem;padding:3px 8px;display:inline-flex;align-items:center;gap:4px">' + uiIcon('checkCircle', 'se-ic-xs') + ' СМР приняты куратором</span>';
     } else if (smrSt === 'review') {
-      checklistHeaderRightHtml = '<span class="badge b-blue" style="font-weight:700;font-size:.75rem;padding:3px 8px">⏳ Заявлено на приёмку</span>';
+      checklistHeaderRightHtml = '<span class="badge b-blue" style="font-weight:700;font-size:.75rem;padding:3px 8px;display:inline-flex;align-items:center;gap:4px">' + uiIcon('hourglass', 'se-ic-xs') + ' Заявлено на приёмку</span>';
     } else {
-      checklistHeaderRightHtml = '<button type="button" class="btn btn-sm btn-primary" id="btnWorkerSubmitSmr" title="Заявить выполненные СМР, КЖ, фотоотчёт и отчёт по ТМЦ на проверку куратору">📤 Заявить на приёмку</button>';
+      checklistHeaderRightHtml = '<button type="button" class="btn btn-sm btn-primary" id="btnWorkerSubmitSmr" title="Заявить выполненные СМР, КЖ, фотоотчёт и отчёт по ТМЦ на проверку куратору">' + uiIcon('upload', 'se-ic-sm') + ' Заявить на приёмку</button>';
     }
   } else {
     checklistHeaderRightHtml = allPassed

@@ -1445,7 +1445,7 @@ function buildMobileTaskCardHtml(ctx) {
         '<span>' + highlight(addrText, q) + '</span>' +
       '</div>' +
       '<button type="button" class="mob-task-map-btn" onclick="openQuickRouteMapModal(\'' + tid + '\')" title="Открыть карту">' +
-        '<span>🗺️</span><span>' + (realKm ? (realKm + ' км') : 'Карта') + '</span>' +
+        uiIcon('map', 'se-ic-sm') + '<span>' + (realKm ? (realKm + ' км') : 'Карта') + '</span>' +
       '</button>' +
     '</div>' +
     '<div class="mob-task-meta">' +

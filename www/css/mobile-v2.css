@@ -170,6 +170,9 @@ body.mobile-layout-active .mob-hub-dl {
   background: #F1F5F9;
   padding: 3px 6px;
   border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   white-space: nowrap;
   min-width: 0;
   overflow: hidden;
@@ -192,12 +195,17 @@ body.mobile-layout-active .mob-hub-ic {
   border-radius: 8px;
   border: 1px solid #E6EAF2;
   background: #F8FAFC;
+  color: #18181B;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 12.5px;
   text-decoration: none;
   cursor: pointer;
+}
+body.mobile-layout-active .mob-hub-ic svg {
+  width: 15px;
+  height: 15px;
 }
 body.mobile-layout-active .mob-hub-doc-ic {
   background: #FFF7ED;
@@ -210,7 +218,11 @@ body.mobile-layout-active .mob-hub-doc-btn {
   border-radius: 8px;
   border: 1px solid #E6EAF2;
   background: #F8FAFC;
-  color: #334155;
+  color: #1E293B;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   font-size: 10.5px;
   font-weight: 700;
   white-space: nowrap;
@@ -242,11 +254,16 @@ body.mobile-layout-active .mob-hub-order-ic {
   height: 24px;
   border-radius: 7px;
   background: #FFF7ED;
+  color: #18181B;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 13px;
   flex-shrink: 0;
+}
+body.mobile-layout-active .mob-hub-order-ic svg {
+  width: 15px;
+  height: 15px;
 }
 body.mobile-layout-active .mob-hub-order-info {
   flex: 1;
@@ -295,6 +312,10 @@ body.mobile-layout-active .mob-hub-addr {
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+}
+body.mobile-layout-active .mob-hub-addr .se-ic {
+  margin-right: 4px;
+  color: #18181B;
 }
 body.mobile-layout-active .mob-hub-tag {
   font-size: 11px;
@@ -423,15 +444,15 @@ body.mobile-layout-active .mob-tile-ic {
   justify-content: center;
 }
 body.mobile-layout-active .mob-tile-ic svg {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
-body.mobile-layout-active .mob-tile-ic.is-orange { background: #FFF7ED; color: #EA580C; }
-body.mobile-layout-active .mob-tile-ic.is-blue   { background: #EFF6FF; color: #2563EB; }
-body.mobile-layout-active .mob-tile-ic.is-green  { background: #F0FDF4; color: #16A34A; }
-body.mobile-layout-active .mob-tile-ic.is-amber  { background: #FFFBEB; color: #D97706; }
-body.mobile-layout-active .mob-tile-ic.is-red    { background: #FEF2F2; color: #DC2626; }
-body.mobile-layout-active .mob-tile-ic.is-slate  { background: #F1F5F9; color: #334155; }
+body.mobile-layout-active .mob-tile-ic.is-orange { background: #FFF7ED; color: #18181B; --ic-accent: #FF6200; }
+body.mobile-layout-active .mob-tile-ic.is-blue   { background: #EFF6FF; color: #1E3A8A; --ic-accent: #FF6200; }
+body.mobile-layout-active .mob-tile-ic.is-green  { background: #F0FDF4; color: #14532D; --ic-accent: #FF6200; }
+body.mobile-layout-active .mob-tile-ic.is-amber  { background: #FFFBEB; color: #78350F; --ic-accent: #FF6200; }
+body.mobile-layout-active .mob-tile-ic.is-red    { background: #FEF2F2; color: #7F1D1D; --ic-accent: #FF6200; }
+body.mobile-layout-active .mob-tile-ic.is-slate  { background: #F1F5F9; color: #1E293B; --ic-accent: #FF6200; }
 
 body.mobile-layout-active .mob-tile-chev {
   color: #94A3B8;
@@ -526,11 +547,17 @@ body.mobile-layout-active .mob-hub-cta {
   justify-content: space-between;
   cursor: pointer;
 }
+body.mobile-layout-active .mob-hub-cta > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 body.mobile-layout-active .mob-hub-cta.is-ready {
   border-style: solid;
   border-color: #16A34A;
   background: #16A34A;
   color: #FFFFFF;
+  --ic-accent: #FFE4D0;
 }
 body.mobile-layout-active .mob-hub-cta-tag {
   font-size: 11.5px;
@@ -738,6 +765,10 @@ body.mobile-layout-active .mob-dash-qbtn {
   cursor: pointer;
 }
 body.mobile-layout-active .mob-dash-qbtn span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #18181B;
   font-size: 18px;
   line-height: 1;
 }
@@ -919,6 +950,7 @@ body.mobile-layout-active .mob-sh-ic-btn {
   border-radius: 8px;
   border: 1px solid #E2E8F0;
   background: #F8FAFC;
+  color: #18181B;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -931,6 +963,9 @@ body.mobile-layout-active .mob-sh-cam-btn {
   font-weight: 700;
   padding: 6px 10px;
   border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -1040,11 +1075,17 @@ body.mobile-layout-active .mob-sh-scheme-row {
   border-radius: 12px;
   padding: 10px 12px;
   display: flex;
+  align-items: center;
   justify-content: space-between;
   font-size: 12.5px;
   font-weight: 700;
   color: #0F172A;
   cursor: pointer;
+}
+body.mobile-layout-active .mob-sh-scheme-row > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 body.mobile-layout-active .mob-sh-doc-row {
   border: 1px solid #E6EAF2;
@@ -1153,6 +1194,10 @@ body.mobile-layout-active .mob-sh-pri-btn {
   border: none;
   background: #F97316;
   color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   font-size: 13px;
   font-weight: 800;
   cursor: pointer;
@@ -1164,6 +1209,10 @@ body.mobile-layout-active .mob-sh-sec-btn {
   border: 1px solid #E2E8F0;
   background: #F8FAFC;
   color: #1E293B;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
@@ -1269,7 +1318,11 @@ body.mobile-layout-active .mob-scheme-dock-btn {
   border-radius: 10px;
   border: 1px solid #E2E8F0;
   background: #F8FAFC;
-  color: #334155;
+  color: #18181B;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   font-size: 11px;
   font-weight: 700;
   text-align: center;
@@ -1597,6 +1650,9 @@ body.mobile-layout-active #smrClosingBlock #portsBlock .btn {
   font-size: 19px;
   font-weight: 800;
   color: #0F172A;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
 }
 .ch-sub {
   font-size: 12px;
@@ -1609,6 +1665,10 @@ body.mobile-layout-active #smrClosingBlock #portsBlock .btn {
   border-radius: 10px;
   border: 1px solid #CBD5E1;
   background: #FFFFFF;
+  color: #18181B;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-size: 15px;
   cursor: pointer;
   flex-shrink: 0;
@@ -1639,9 +1699,13 @@ body.mobile-layout-active #smrClosingBlock #portsBlock .btn {
   min-width: 0;
 }
 .ch-tab span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   font-size: 11px;
   font-weight: 700;
-  color: #475569;
+  color: #1E293B;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1655,6 +1719,7 @@ body.mobile-layout-active #smrClosingBlock #portsBlock .btn {
 .ch-tab.active {
   background: #0F172A;
   border-color: #0F172A;
+  --ic-accent: #FF6200;
 }
 .ch-tab.active span,
 .ch-tab.active b {
@@ -1752,6 +1817,10 @@ body.mobile-layout-active #smrClosingBlock #portsBlock .btn {
   border: 1px solid #CBD5E1;
   background: #FFFFFF;
   color: #1E293B;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   font-size: 11.5px;
   font-weight: 700;
   cursor: pointer;
@@ -2030,7 +2099,7 @@ body.mobile-layout-active .fo-check-btns label.btn {
   border-radius: 50%;
   background: #F0FDF4;
   border: 1px solid #BBF7D0;
-  color: #16A34A;
+  color: #18181B;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2045,6 +2114,7 @@ body.mobile-layout-active .fo-check-btns label.btn {
   border-radius: 999px !important;
   border: 1px solid #E2E8F0 !important;
   background: #FFFFFF !important;
+  color: #18181B !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -2081,6 +2151,9 @@ body.mobile-layout-active .fo-check-btns label.btn {
   font-size: 15.5px;
   font-weight: 800;
   color: #0F172A;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .chat-picker-search {
   width: 100%;
@@ -2138,6 +2211,9 @@ body.mobile-layout-active .fo-check-btns label.btn {
   border-radius: 9px;
   background: #16A34A;
   color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 12px;
   font-weight: 700;
   text-decoration: none;

@@ -13,9 +13,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://app.stockeasy.ru/socket.io/socket.io.js" onerror="console.warn('Socket.io unavailable in offline')"></script>
-  <link rel="stylesheet" href="css/style.css?v=3.0" />
+  <link rel="stylesheet" href="css/style.css?v=3.1" />
   <link rel="stylesheet" href="css/mobile-okdesk.css?v=3.7" />
-  <link rel="stylesheet" href="css/mobile-v2.css?v=2.2" />
+  <link rel="stylesheet" href="css/mobile-v2.css?v=2.3" />
   <script src="xlsx.full.min.js"></script>
 </head>
 <body>
@@ -72,7 +72,7 @@
       <div class="topbar-right">
         <!-- Кнопка обновления приложения при новом пуше в Git -->
         <div id="update-btn-container"></div>
-        <button type="button" id="topbar-provenance-btn" class="btn btn-sm btn-ghost prov-xray-btn prov-topbar-hidden" title="Режим «Рентген данных»: показать источники и историю полей (Esc — выключить)">🔍 Рентген</button>
+        <button type="button" id="topbar-provenance-btn" class="btn btn-sm btn-ghost prov-xray-btn prov-topbar-hidden" title="Режим «Рентген данных»: показать источники и историю полей (Esc — выключить)"><span class="se-ic se-ic-sm" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.8" cy="10.8" r="6.3"/><line x1="15.5" y1="15.5" x2="20" y2="20"/><path d="M7.6 9.8a3.4 3.4 0 0 1 3.2-2.4" stroke="var(--ic-accent,#FF6200)"/></svg></span><span>Рентген</span></button>
 
         <!-- Статус сети / оффлайн индикатор -->
         <div id="network-status-pill" style="display:none; align-items:center; gap:6px; font-size:.78rem; font-weight:600; padding:4px 10px; border-radius:12px; background:rgba(34,197,94,0.12); color:#16a34a; margin-right:8px; cursor:pointer;" onclick="manualSync()" title="Нажмите для проверки связи и ручной синхронизации">
@@ -102,7 +102,7 @@
     <!-- Предупреждающий баннер при оффлайн режиме или наличии неотправленных изменений -->
     <div id="offline-banner" class="offline-banner" style="display:none">
       <div class="offline-banner-main">
-        <span class="offline-banner-icon">⚡</span>
+        <span class="offline-banner-icon se-ic se-ic-md" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="13.5 3.5 6 13.2 11.5 13.2 10.5 20.5 18 10.8 12.5 10.8 13.5 3.5"/><circle cx="12" cy="12" r="1.1" fill="var(--ic-accent,#FF6200)" stroke="none"/></svg></span>
         <span id="offline-banner-text"><strong>Автономный режим:</strong> Связь с сервером прервана. Вы можете продолжать работу — все действия сохранятся на устройстве.</span>
       </div>
       <div class="offline-banner-actions">
@@ -123,25 +123,25 @@
       </button>
       <button type="button" class="mob-nav-item" onclick="go('tasks')" data-tab="tasks">
         <span class="mob-nav-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="3.5" rx="1"/><line x1="8.5" y1="11" x2="15.5" y2="11"/><line x1="8.5" y1="14.5" x2="13.2" y2="14.5"/><line x1="13.5" y1="17.5" x2="15.8" y2="17.5" stroke="var(--ic-accent,#FF6200)"/></svg>
         </span>
         <span class="mob-nav-label">Заявки</span>
       </button>
       <button type="button" class="mob-nav-item" onclick="go('company_hub')" data-tab="company_hub">
         <span class="mob-nav-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="20.5" x2="21" y2="20.5"/><path d="M5 20.5V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v15.5"/><path d="M15 9.5l4 1.5v9.5"/><rect x="7.5" y="7" width="1.6" height="1.6" rx="0.2"/><rect x="11" y="7" width="1.6" height="1.6" rx="0.2"/><rect x="7.5" y="11" width="1.6" height="1.6" rx="0.2"/><rect x="11" y="11" width="1.6" height="1.6" rx="0.2"/><path d="M8.5 20.5v-4.5h3v4.5" stroke="var(--ic-accent,#FF6200)"/></svg>
         </span>
         <span class="mob-nav-label">Компания</span>
       </button>
       <button type="button" class="mob-nav-item" onclick="go('chat')" data-tab="chat">
         <span class="mob-nav-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 11.5a7.5 7.5 0 0 1-11.2 6.5L4.5 19.2l1.2-3.5A7.5 7.5 0 1 1 14.8 5"/><circle cx="18.2" cy="6.8" r="1.6" fill="var(--ic-accent,#FF6200)" stroke="none"/></svg>
         </span>
         <span class="mob-nav-label">Чаты</span>
       </button>
       <button type="button" class="mob-nav-item" onclick="go('profile')" data-tab="profile">
         <span class="mob-nav-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4.5"/><path d="M5.5 20.5a6.5 6.5 0 0 1 13 0"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="3.6"/><path d="M5.5 20a6.5 6.5 0 0 1 9.6-5.7"/><path d="M18.2 18.2a6.4 6.4 0 0 1 .3 1.8"/><circle cx="17.2" cy="15.8" r="1.2" fill="var(--ic-accent,#FF6200)" stroke="none"/></svg>
           <span id="profile-update-badge" class="profile-update-badge" style="display:none">!</span>
         </span>
         <span class="mob-nav-label">Профиль</span>
@@ -151,10 +151,10 @@
 </div>
 
   <!-- МОДУЛЬНАЯ АРХИТЕКТУРА JAVASCRIPT (с версионированием кэша) -->
-  <script src="js/state.js?v=3.0"></script>
+  <script src="js/state.js?v=3.1"></script>
   <script src="js/helpers.js?v=3.0"></script>
   <script src="js/mobile-policy.js?v=3.1"></script>
-  <script src="js/mobile-hub.js?v=2.2"></script>
+  <script src="js/mobile-hub.js?v=2.3"></script>
   <script src="js/provenance.js?v=1.0"></script>
   <script src="js/hints.js?v=2.2"></script>
   <script src="js/windowManager.js?v=2.4"></script>
@@ -165,28 +165,28 @@
   <script src="js/mobile-gestures.js?v=1.1"></script>
   <script src="js/api.js?v=2.8"></script>
   <script src="js/pages/dashboard.js?v=2.7"></script>
-  <script src="js/pages/tasks.js?v=3.5"></script>
+  <script src="js/pages/tasks.js?v=3.6"></script>
   <script src="js/pages/kanban.js?v=2.7"></script>
   <script src="js/subcontractWizard.js?v=3.2"></script>
-  <script src="js/pages/card.js?v=5.8"></script>
+  <script src="js/pages/card.js?v=5.9"></script>
   <script src="js/idModeration.js?v=2.0"></script>
   <script src="js/pages/marches.js?v=2.6"></script>
   <script src="js/pages/contracts.js?v=3.7"></script>
-  <script src="js/pages/subcontracts.js?v=2.2"></script>
+  <script src="js/pages/subcontracts.js?v=2.3"></script>
   <script src="js/pages/contractors.js?v=4.2"></script>
-  <script src="js/pages/company-hub.js?v=1.0"></script>
+  <script src="js/pages/company-hub.js?v=1.1"></script>
   <script src="js/documentEditor.js?v=2.1"></script>
-  <script src="js/schemeEditor.js?v=2.1"></script>
+  <script src="js/schemeEditor.js?v=2.2"></script>
   <script src="js/pages/templates.js?v=2.2"></script>
   <script src="js/pages/users.js?v=3.2"></script>
-  <script src="js/pages/data.js?v=2.6"></script>
-  <script src="js/pages/chat.js?v=3.0"></script>
-  <script src="js/pages/profile.js?v=2.7"></script>
+  <script src="js/pages/data.js?v=2.7"></script>
+  <script src="js/pages/chat.js?v=3.1"></script>
+  <script src="js/pages/profile.js?v=2.8"></script>
   <script src="js/pages/supply.js?v=2.6"></script>
   <script src="js/pages/logs.js?v=2.5"></script>
   <script src="js/pages/help.js?v=2.5"></script>
   <script src="js/app.js?v=4.0"></script>
   <script src="js/mobile-ui.js?v=1.4"></script>
-  <script src="js/updater.js?v=3.1"></script>
+  <script src="js/updater.js?v=3.2"></script>
 </body>
 </html>

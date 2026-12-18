@@ -52,6 +52,14 @@
     return (typeof ICONS !== 'undefined' && ICONS[name]) ? ICONS[name] : (fallback || '');
   }
 
+  function hIc(name, cls) {
+    if (typeof window !== 'undefined' && typeof window.uiIcon === 'function') {
+      return window.uiIcon(name, cls);
+    }
+    var svg = hIcon(name, '');
+    return svg ? ('<span class="se-ic' + (cls ? (' ' + cls) : '') + '" aria-hidden="true">' + svg + '</span>') : '';
+  }
+
   function getTaskById(taskId) {
     if (typeof S === 'undefined' || !Array.isArray(S.tasks)) return null;
     for (var i = 0; i < S.tasks.length; i++) {
@@ -260,10 +268,10 @@
 
     var userRole = (typeof S !== 'undefined' && S.user && S.user.role) ? S.user.role : '';
     var quickDefs = [
-      { page: 'contracts', icon: '📑', label: 'Договоры' },
-      { page: 'sub_contracts', icon: '🤝', label: 'Субподряд' },
-      { page: 'supply', icon: '⛓️', label: 'Цепи' },
-      { page: 'dash-customers', icon: '🏛️', label: 'Заказчики' }
+      { page: 'contracts', icon: hIc('document', 'se-ic-xl'), label: 'Договоры' },
+      { page: 'sub_contracts', icon: hIc('handshake', 'se-ic-xl'), label: 'Субподряд' },
+      { page: 'supply', icon: hIc('chain', 'se-ic-xl'), label: 'Цепи' },
+      { page: 'dash-customers', icon: hIc('bank', 'se-ic-xl'), label: 'Заказчики' }
     ].filter(function(q) {
       return !userRole || typeof isPageAllowedForRole !== 'function' || isPageAllowedForRole(q.page, userRole);
     });
@@ -283,7 +291,7 @@
             '<div class="mob-dash-hero-sum">' + hMoney(revenue) + '</div>' +
           '</div>' +
           '<button type="button" class="mob-dash-ovd-pill' + (overdue > 0 ? ' has-ovd' : '') + '" onclick="filterAndGoTasks({ovd:\'yes\'})">' +
-            (overdue > 0 ? ('⚠ Просрочено: ' + overdue) : '✓ В графике') +
+            (overdue > 0 ? (hIc('alert', 'se-ic-xs') + ' Просрочено: ' + overdue) : (hIc('checkCircle', 'se-ic-xs') + ' В графике')) +
           '</button>' +
         '</div>' +
         '<div class="mob-dash-hero-kpis">' +
@@ -518,25 +526,25 @@
       : '<span class="mob-hub-st-pill st-' + hEsc(effSt) + '">' + hEsc(stLbl) + '</span>';
 
     var hdrRightBtns = isWorker
-      ? '<button type="button" class="mob-hub-doc-btn" onclick="window.openMobileOrderDocument(\'' + eid + '\')" title="Лист заявки (документ)">📄 Бланк</button>'
-      : ('<button type="button" class="mob-hub-ic mob-hub-doc-ic" onclick="window.openMobileOrderDocument(\'' + eid + '\')" title="Лист заявки (документ)">📄</button>' +
+      ? '<button type="button" class="mob-hub-doc-btn" onclick="window.openMobileOrderDocument(\'' + eid + '\')" title="Лист заявки (документ)">' + hIc('document', 'se-ic-xs') + '<span>Бланк</span></button>'
+      : ('<button type="button" class="mob-hub-ic mob-hub-doc-ic" onclick="window.openMobileOrderDocument(\'' + eid + '\')" title="Лист заявки (документ)">' + hIc('document', 'se-ic-sm') + '</button>' +
          '<button type="button" class="mob-hub-full-btn" onclick="window.toggleMobileCardFullMode(true)" title="Полная форма">⊞ Полная</button>');
 
     var hdrHtml = '<div class="mob-hub-hdr">' +
       '<div class="mob-hub-hdr-l">' +
         statusHtml +
-        '<span class="mob-hub-dl' + (hasOvd ? ' is-ovd' : '') + '">' + hEsc(deadlineStr) + (hasOvd ? ' ⚠' : '') + '</span>' +
+        '<span class="mob-hub-dl' + (hasOvd ? ' is-ovd' : '') + '">' + hEsc(deadlineStr) + (hasOvd ? (' ' + hIc('alert', 'se-ic-xs')) : '') + '</span>' +
       '</div>' +
       '<div class="mob-hub-hdr-r">' +
-        '<button type="button" class="mob-hub-ic" onclick="openQuickRouteMapModal(\'' + eid + '\')" title="Карта и маршрут">📍</button>' +
+        '<button type="button" class="mob-hub-ic" onclick="openQuickRouteMapModal(\'' + eid + '\')" title="Карта и маршрут">' + hIc('mapPin', 'se-ic-sm') + '</button>' +
         (cleanPhone
-          ? '<a class="mob-hub-ic" href="tel:' + hEsc(cleanPhone) + '" title="Позвонить">📞</a>'
-          : '<button type="button" class="mob-hub-ic" onclick="setCardTab(\'chat\')" title="Чат">💬</button>') +
+          ? '<a class="mob-hub-ic" href="tel:' + hEsc(cleanPhone) + '" title="Позвонить">' + hIc('phone', 'se-ic-sm') + '</a>'
+          : '<button type="button" class="mob-hub-ic" onclick="setCardTab(\'chat\')" title="Чат">' + hIc('chat', 'se-ic-sm') + '</button>') +
         hdrRightBtns +
       '</div>' +
     '</div>' +
     '<div class="mob-hub-obj-strip">' +
-      '<span class="mob-hub-addr">🏠 ' + hEsc(t.address || t.title || 'Адрес не указан') + '</span>' +
+      '<span class="mob-hub-addr">' + hIc('home', 'se-ic-xs') + hEsc(t.address || t.title || 'Адрес не указан') + '</span>' +
       '<span class="mob-hub-tag">' + hEsc(isWorker ? (sum.photo.typeLabel + ' · ' + sum.kjPlan + ' п.') : (t.customer || 'Объект')) + '</span>' +
     '</div>';
 
@@ -552,7 +560,7 @@
       orderSubParts.push('Допы');
     }
     var orderBtnHtml = '<button type="button" class="mob-hub-order-strip" id="mobHubOrderBtn" onclick="window.openMobileHubSheet(\'order\', \'' + eid + '\')">' +
-      '<span class="mob-hub-order-ic">📋</span>' +
+      '<span class="mob-hub-order-ic">' + hIcon('clipboard', '') + '</span>' +
       '<div class="mob-hub-order-info">' +
         '<b>Заявка и условия</b>' +
         '<span>' + hEsc(orderSubParts.join(' · ')) + '</span>' +
@@ -608,7 +616,7 @@
 
         '<button type="button" class="mob-hub-tile" data-tile-key="scheme" onclick="window.openSchemeEditor(\'' + eid + '\')">' +
           '<div class="mob-tile-top">' +
-            '<span class="mob-tile-ic is-slate">' + hIcon('marches', '🗺️') + '</span>' +
+            '<span class="mob-tile-ic is-slate">' + hIcon('map', '') + '</span>' +
             '<span class="mob-tile-chev">›</span>' +
           '</div>' +
           '<div class="mob-tile-lbl">4 · Схема трасс</div>' +
@@ -625,7 +633,7 @@
 
         '<button type="button" class="mob-hub-tile" data-tile-key="kj" onclick="window.openMobileHubSheet(\'kj\', \'' + eid + '\')">' +
           '<div class="mob-tile-top">' +
-            '<span class="mob-tile-ic is-blue">' + hIcon('tasks', '🔌') + '</span>' +
+            '<span class="mob-tile-ic is-blue">' + hIcon('portPlug', '') + '</span>' +
             kjBadge +
           '</div>' +
           '<div class="mob-tile-lbl">5 · Кабельный ж-л</div>' +
@@ -636,7 +644,7 @@
 
         '<button type="button" class="mob-hub-tile' + (sum.photo.left > 0 ? ' is-alert' : '') + '" data-tile-key="photo" onclick="window.openMobileHubSheet(\'photo\', \'' + eid + '\')">' +
           '<div class="mob-tile-top">' +
-            '<span class="mob-tile-ic is-orange">' + hIcon('camera', '📷') + '</span>' +
+            '<span class="mob-tile-ic is-orange">' + hIcon('camera', '') + '</span>' +
             '<span class="mob-tile-badge ' + (sum.photo.left > 0 ? 'is-orange' : 'is-green') + '">' + (sum.photo.left > 0 ? ('+' + sum.photo.left + ' фото') : 'Готово') + '</span>' +
           '</div>' +
           '<div class="mob-tile-lbl">6 · Фотоотчёт · ' + hEsc(sum.photo.typeLabel) + '</div>' +
@@ -646,7 +654,7 @@
         '</button>' +
       '</div>' +
       '<button type="button" class="mob-hub-cta' + (ctaReady ? ' is-ready' : '') + '" onclick="' + (ctaReady ? ('window.submitSmr(\'' + eid + '\')') : ('window.openMobileHubSheet(\'photo\', \'' + eid + '\')')) + '">' +
-        '<span>' + (ctaReady ? '✓ Завершить СМР' : '🔒 Завершить СМР') + '</span>' +
+        '<span>' + (ctaReady ? (hIc('checkCircle', 'se-ic-sm') + ' Завершить СМР') : (hIc('lock', 'se-ic-sm') + ' Завершить СМР')) + '</span>' +
         '<span class="mob-hub-cta-tag">' + (ctaReady ? 'Сдать сейчас →' : ('доснять ' + sum.photo.left + ' фото')) + '</span>' +
       '</button>';
     } else {
@@ -690,7 +698,7 @@
           '</button>'
         : '<button type="button" class="mob-hub-tile" data-tile-key="scheme" onclick="window.openSchemeEditor(\'' + eid + '\')">' +
             '<div class="mob-tile-top">' +
-              '<span class="mob-tile-ic is-slate">' + hIcon('marches', '🗺️') + '</span>' +
+              '<span class="mob-tile-ic is-slate">' + hIcon('map', '') + '</span>' +
               '<span class="mob-tile-chev">›</span>' +
             '</div>' +
             '<div class="mob-tile-lbl">Схема трасс</div>' +
@@ -743,7 +751,7 @@
 
           '<button type="button" class="mob-hub-tile" data-tile-key="photo" onclick="window.openMobileHubSheet(\'photo\', \'' + eid + '\')">' +
             '<div class="mob-tile-top">' +
-              '<span class="mob-tile-ic is-slate">' + hIcon('camera', '📷') + '</span>' +
+              '<span class="mob-tile-ic is-slate">' + hIcon('camera', '') + '</span>' +
               '<span class="mob-tile-badge is-blue">Поле</span>' +
             '</div>' +
             '<div class="mob-tile-lbl">ФО · КЖ · Схема</div>' +
@@ -1019,9 +1027,9 @@
           '<div class="mob-sh-card-sub">В течение ' + hEsc(pDays) + ' календарных дней после приёмки работ</div>' +
         '</div>' +
         '<div class="mob-sh-foot-actions">' +
-          (sum.orderDoc ? '<button type="button" class="mob-sh-pri-btn" onclick="window.closeMobileHubSheet(); if(window.openDocumentEditor)window.openDocumentEditor({ documentId:' + Number(sum.orderDoc.id) + ', taskId:\'' + eid + '\' })">📄 Открыть Заказ-наряд (А4)</button>' : '') +
-          '<button type="button" class="' + (sum.orderDoc ? 'mob-sh-sec-btn' : 'mob-sh-pri-btn') + '" onclick="window.closeMobileHubSheet(); window.openMobileOrderDocument(\'' + eid + '\')">📄 Лист заявки (документ)</button>' +
-          (!isWorker ? '<button type="button" class="mob-sh-sec-btn" onclick="window._mobHubJumpTab(\'items\')">⚙️ Редактировать в СМР</button>' : '') +
+          (sum.orderDoc ? '<button type="button" class="mob-sh-pri-btn" onclick="window.closeMobileHubSheet(); if(window.openDocumentEditor)window.openDocumentEditor({ documentId:' + Number(sum.orderDoc.id) + ', taskId:\'' + eid + '\' })">' + hIc('document', 'se-ic-sm') + ' Открыть Заказ-наряд (А4)</button>' : '') +
+          '<button type="button" class="' + (sum.orderDoc ? 'mob-sh-sec-btn' : 'mob-sh-pri-btn') + '" onclick="window.closeMobileHubSheet(); window.openMobileOrderDocument(\'' + eid + '\')">' + hIc('document', 'se-ic-sm') + ' Лист заявки (документ)</button>' +
+          (!isWorker ? '<button type="button" class="mob-sh-sec-btn" onclick="window._mobHubJumpTab(\'items\')">' + hIc('settings', 'se-ic-sm') + ' Редактировать в СМР</button>' : '') +
         '</div>';
     } else if (kind === 'photo') {
       title = 'Фотоотчёт';
@@ -1043,8 +1051,8 @@
             '</div>' +
             '<div class="mob-sh-fo-r">' +
               (thumbUrl ? '<img src="' + hEsc(thumbUrl) + '" class="mob-sh-thumb" alt="" onerror="this.style.display=\'none\'">' : '') +
-              '<label class="mob-sh-ic-btn" title="Файл">📁<input type="file" multiple accept="image/*" style="display:none" data-fo-key="' + hEsc(r.key) + '" data-fo-label="' + hEsc(r.label) + '" onchange="window._mobHubUploadFo(this,\'' + eid + '\')"></label>' +
-              '<label class="mob-sh-cam-btn">📷 Снять<input type="file" accept="image/*" capture="environment" style="display:none" data-fo-key="' + hEsc(r.key) + '" data-fo-label="' + hEsc(r.label) + '" onchange="window._mobHubUploadFo(this,\'' + eid + '\')"></label>' +
+              '<label class="mob-sh-ic-btn" title="Файл">' + hIc('folder', 'se-ic-sm') + '<input type="file" multiple accept="image/*" style="display:none" data-fo-key="' + hEsc(r.key) + '" data-fo-label="' + hEsc(r.label) + '" onchange="window._mobHubUploadFo(this,\'' + eid + '\')"></label>' +
+              '<label class="mob-sh-cam-btn">' + hIc('camera', 'se-ic-sm') + ' Снять<input type="file" accept="image/*" capture="environment" style="display:none" data-fo-key="' + hEsc(r.key) + '" data-fo-label="' + hEsc(r.label) + '" onchange="window._mobHubUploadFo(this,\'' + eid + '\')"></label>' +
             '</div>' +
           '</div>';
         }).join('') +
@@ -1078,7 +1086,7 @@
       }).join('') : '<div class="mob-sh-empty">Нет строк КЖ по фильтру</div>';
 
       body = (sum.shipmentsPending > 0
-          ? '<div class="mob-sh-warn-note">🚚 В пути <b>' + sum.shipmentsPending + '</b> непринятых отгрузок. Рекомендуется сначала принять груз.</div>'
+          ? '<div class="mob-sh-warn-note">' + hIc('truck', 'se-ic-sm') + ' В пути <b>' + sum.shipmentsPending + '</b> непринятых отгрузок. Рекомендуется сначала принять груз.</div>'
           : '') +
         '<div class="mob-sh-chips-row">' +
           '<div class="mob-sh-chips">' +
@@ -1089,11 +1097,11 @@
         '</div>' +
         portsHtml +
         '<button type="button" class="mob-sh-scheme-row" onclick="window.closeMobileHubSheet(); window.openSchemeEditor(\'' + eid + '\')">' +
-          '<span>🗺️ Схема трасс на объекте</span><span>Открыть →</span>' +
+          '<span>' + hIc('map', 'se-ic-sm') + ' Схема трасс на объекте</span><span>Открыть →</span>' +
         '</button>' +
         '<div class="mob-sh-foot-actions">' +
           (isWorker
-            ? '<button type="button" class="mob-sh-pri-btn" id="mobSheetKjBuildBtn" onclick="if(typeof window.downloadCableJournalTemplate===\'function\')window.downloadCableJournalTemplate(\'' + eid + '\')">📤 Выгрузить КЖ (Excel) · ' + sum.kjTotalLen + ' м</button>'
+            ? '<button type="button" class="mob-sh-pri-btn" id="mobSheetKjBuildBtn" onclick="if(typeof window.downloadCableJournalTemplate===\'function\')window.downloadCableJournalTemplate(\'' + eid + '\')">' + hIc('upload', 'se-ic-sm') + ' Выгрузить КЖ (Excel) · ' + sum.kjTotalLen + ' м</button>'
             : '<button type="button" class="mob-sh-pri-btn" id="mobSheetKjBuildBtn" onclick="window._mobHubJumpTab(\'items\')">Полный КЖ / Таблица · ' + sum.kjTotalLen + ' м</button>') +
         '</div>';
     } else if (kind === 'tmc') {
@@ -1124,7 +1132,7 @@
         '<div class="mob-sh-foot-actions">' +
           (canFact && sum.materials.length ? '<button type="button" class="mob-sh-pri-btn" onclick="window._mobHubSaveTmcFact(\'' + eid + '\')">Сохранить факт ТМЦ</button>' : '') +
           (isWorker
-            ? '<button type="button" class="mob-sh-sec-btn" onclick="window.downloadAuthFile && window.downloadAuthFile(\'/api/tasks/\'+encodeURIComponent(\'' + eid + '\')+\'/materials/export-excel\', \'' + eid + '_Спецификация_ТМЦ.xlsx\')">📥 Скачать спецификацию (XLSX)</button>'
+            ? '<button type="button" class="mob-sh-sec-btn" onclick="window.downloadAuthFile && window.downloadAuthFile(\'/api/tasks/\'+encodeURIComponent(\'' + eid + '\')+\'/materials/export-excel\', \'' + eid + '_Спецификация_ТМЦ.xlsx\')">' + hIc('download', 'se-ic-sm') + ' Скачать спецификацию (XLSX)</button>'
             : '<button type="button" class="mob-sh-sec-btn" onclick="window._mobHubJumpTab(\'supply\')">Excel / По типовику / Полная спека →</button>') +
         '</div>';
     } else if (kind === 'shipments') {
@@ -1134,17 +1142,18 @@
       var canAccept = hCan('shipments_accept');
       var canEditShip = !isWorker && hCan('shipments_edit');
       var shipsHtml = sum.shipments.length ? sum.shipments.map(function(s) {
-        var stText = s.status === 'accepted' ? '✓ Принята' : (s.status === 'shipped' ? '🚚 В пути' : (s.status || 'Черновик'));
+        var stText = s.status === 'accepted' ? '✓ Принята' : (s.status === 'shipped' ? 'В пути' : (s.status || 'Черновик'));
+        var stIcon = s.status === 'shipped' ? (hIc('truck', 'se-ic-xs') + ' ') : '';
         var isWait = s.status === 'shipped';
         var rawD = s.shipment_date ? String(s.shipment_date).slice(0, 10) : '';
         var dt = (rawD && rawD.indexOf('-') !== -1) ? (rawD.slice(8, 10) + '.' + rawD.slice(5, 7) + '.' + rawD.slice(2, 4)) : (rawD || '—');
         return '<div class="mob-sh-card' + (isWait ? ' is-pending' : '') + '">' +
-          '<div class="mob-sh-card-top"><b>' + hEsc(s.shipment_number || ('#' + s.id)) + '</b><span class="mob-tile-badge ' + (isWait ? 'is-warn' : 'is-green') + '">' + hEsc(stText) + '</span></div>' +
+          '<div class="mob-sh-card-top"><b>' + hEsc(s.shipment_number || ('#' + s.id)) + '</b><span class="mob-tile-badge ' + (isWait ? 'is-warn' : 'is-green') + '">' + stIcon + hEsc(stText) + '</span></div>' +
           '<div class="mob-sh-card-sub">ТТН ' + hEsc(s.waybill_number || '—') + ' · ' + hEsc(dt) + (s.items_count != null ? (' · ' + s.items_count + ' поз.') : '') + (s.carrier ? (' · ' + hEsc(s.carrier)) : '') + '</div>' +
           '<div class="mob-sh-card-btns">' +
-            '<button type="button" class="mob-ship-btn" onclick="window.closeMobileHubSheet(); if(window.openViewShipmentModal)window.openViewShipmentModal(\'' + eid + '\',' + Number(s.id) + ',false)">👁 Просмотр</button>' +
-            '<button type="button" class="mob-ship-btn" onclick="if(window.exportShipmentExcel)window.exportShipmentExcel(\'' + eid + '\',' + Number(s.id) + ')">📥 XLSX</button>' +
-            (isWait && canAccept ? '<button type="button" class="mob-ship-btn is-primary" onclick="window.closeMobileHubSheet(); if(window.openAcceptShipmentModal)window.openAcceptShipmentModal(\'' + eid + '\',' + Number(s.id) + ')">✍️ Принять</button>' : '') +
+            '<button type="button" class="mob-ship-btn" onclick="window.closeMobileHubSheet(); if(window.openViewShipmentModal)window.openViewShipmentModal(\'' + eid + '\',' + Number(s.id) + ',false)">' + hIc('eye', 'se-ic-xs') + ' Просмотр</button>' +
+            '<button type="button" class="mob-ship-btn" onclick="if(window.exportShipmentExcel)window.exportShipmentExcel(\'' + eid + '\',' + Number(s.id) + ')">' + hIc('download', 'se-ic-xs') + ' XLSX</button>' +
+            (isWait && canAccept ? '<button type="button" class="mob-ship-btn is-primary" onclick="window.closeMobileHubSheet(); if(window.openAcceptShipmentModal)window.openAcceptShipmentModal(\'' + eid + '\',' + Number(s.id) + ')">' + hIc('edit', 'se-ic-xs') + ' Принять</button>' : '') +
           '</div>' +
         '</div>';
       }).join('') : '<div class="mob-sh-empty">Отгрузки пока не формировались</div>';
@@ -1194,13 +1203,13 @@
         return '<button type="button" class="mob-sh-doc-row" onclick="' + d.onOpen + '">' +
           '<span class="mob-sh-ext ' + d.cls + '">' + hEsc(d.ext) + '</span>' +
           '<div class="mob-sh-doc-info"><b>' + hEsc(d.name) + '</b><span>' + hEsc(d.meta) + '</span></div>' +
-          '<span class="mob-sh-doc-go">👁️</span>' +
+          '<span class="mob-sh-doc-go">' + hIc('eye', 'se-ic-sm') + '</span>' +
         '</button>';
       }).join('') : '<div class="mob-sh-empty">Нет прикреплённых документов</div>';
 
       body = docsHtml +
         '<div class="mob-sh-foot-actions">' +
-          '<button type="button" class="mob-sh-sec-btn" onclick="window.closeMobileHubSheet(); window.openMobileOrderDocument(\'' + eid + '\')">📄 Лист заявки (документ)</button>' +
+          '<button type="button" class="mob-sh-sec-btn" onclick="window.closeMobileHubSheet(); window.openMobileOrderDocument(\'' + eid + '\')">' + hIc('document', 'se-ic-sm') + ' Лист заявки (документ)</button>' +
           (hCan('docs_generate') ? '<button type="button" class="mob-sh-pri-btn" onclick="window._mobHubJumpTab(\'files\')">+ Заказ-наряд / Письмо / Все файлы</button>' : '<button type="button" class="mob-sh-sec-btn" onclick="window._mobHubJumpTab(\'files\')">Все файлы объекта →</button>') +
         '</div>';
     } else if (kind === 'smr') {
@@ -1219,7 +1228,7 @@
 
       body = specHtml +
         '<div class="mob-sh-foot-actions">' +
-          '<button type="button" class="mob-sh-pri-btn" onclick="window._mobHubJumpTab(\'items\')">⚙️ Полный калькулятор / Разделить</button>' +
+          '<button type="button" class="mob-sh-pri-btn" onclick="window._mobHubJumpTab(\'items\')">' + hIc('settings', 'se-ic-sm') + ' Полный калькулятор / Разделить</button>' +
         '</div>';
     } else if (kind === 'balance' || kind === 'payments') {
       title = kind === 'balance' ? 'Финансовый баланс' : 'Счета и оплаты';
@@ -1237,7 +1246,7 @@
           '<div class="mob-sh-kv"><span>Остаток к оплате</span><b style="color:#EA580C">' + hMoney(sum.balanceLeft) + '</b></div>' +
         '</div>' +
         '<div class="mob-sh-foot-actions">' +
-          '<button type="button" class="mob-sh-pri-btn" onclick="window._mobHubJumpTab(\'finance\')">📊 Полная вкладка Экономика</button>' +
+          '<button type="button" class="mob-sh-pri-btn" onclick="window._mobHubJumpTab(\'finance\')">' + hIc('chart', 'se-ic-sm') + ' Полная вкладка Экономика</button>' +
         '</div>';
     }
 
@@ -1363,7 +1372,7 @@
         '</div>' +
       '</div>' +
       '<div class="mob-doc-actions">' +
-        '<button type="button" class="mob-sh-sec-btn" onclick="window.copyMobileOrderText(\'' + eid + '\')">📋 Копировать</button>' +
+        '<button type="button" class="mob-sh-sec-btn" onclick="window.copyMobileOrderText(\'' + eid + '\')">' + hIc('clipboard', 'se-ic-sm') + ' Копировать</button>' +
         '<button type="button" class="mob-sh-pri-btn" onclick="window.closeMobileOrderDocument()">Закрыть</button>' +
       '</div>' +
     '</div>';
@@ -1390,7 +1399,7 @@
           '<div class="mob-wrk-order-k">Условия заявки № ' + hEsc(t.id || id) + '</div>' +
           '<div class="mob-wrk-order-sum">' + (sum.orderTotal > 0 ? hMoney(sum.orderTotal) : 'По согласованию') + '</div>' +
         '</div>' +
-        '<button type="button" class="mob-hub-doc-btn" onclick="window.openMobileOrderDocument(\'' + eid + '\')">📄 Лист заявки</button>' +
+        '<button type="button" class="mob-hub-doc-btn" onclick="window.openMobileOrderDocument(\'' + eid + '\')">' + hIc('document', 'se-ic-xs') + '<span>Лист заявки</span></button>' +
       '</div>' +
       '<div class="mob-wrk-order-meta">' +
         '<span>Работы: <b>' + hMoney(sum.orderWorksSum) + '</b></span>' +
@@ -1398,10 +1407,10 @@
         '<span>Допы: <b>' + hMoney(sum.orderExtrasSum) + '</b></span>' +
       '</div>' +
       '<div class="mob-wrk-order-pills">' +
-        '<button type="button" class="mob-sh-chip" onclick="window.openMobileHubSheet(\'order\', \'' + eid + '\')">📋 Подробнее</button>' +
-        '<button type="button" class="mob-sh-chip" onclick="window.openMobileHubSheet(\'tmc\', \'' + eid + '\')">📦 Сверка ТМЦ</button>' +
-        '<button type="button" class="mob-sh-chip" onclick="window.openMobileHubSheet(\'kj\', \'' + eid + '\')">🔌 КЖ</button>' +
-        '<button type="button" class="mob-sh-chip" onclick="window.openMobileHubSheet(\'photo\', \'' + eid + '\')">📷 ФО</button>' +
+        '<button type="button" class="mob-sh-chip" onclick="window.openMobileHubSheet(\'order\', \'' + eid + '\')">' + hIc('clipboard', 'se-ic-xs') + ' Подробнее</button>' +
+        '<button type="button" class="mob-sh-chip" onclick="window.openMobileHubSheet(\'tmc\', \'' + eid + '\')">' + hIc('box', 'se-ic-xs') + ' Сверка ТМЦ</button>' +
+        '<button type="button" class="mob-sh-chip" onclick="window.openMobileHubSheet(\'kj\', \'' + eid + '\')">' + hIc('portPlug', 'se-ic-xs') + ' КЖ</button>' +
+        '<button type="button" class="mob-sh-chip" onclick="window.openMobileHubSheet(\'photo\', \'' + eid + '\')">' + hIc('camera', 'se-ic-xs') + ' ФО</button>' +
       '</div>' +
     '</div>';
   };

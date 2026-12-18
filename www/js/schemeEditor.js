@@ -5,6 +5,14 @@
 (function() {
   'use strict';
 
+  function seIc(name, cls) {
+    if (typeof window !== 'undefined' && typeof window.uiIcon === 'function') {
+      return window.uiIcon(name, cls);
+    }
+    var svg = (typeof ICONS !== 'undefined' && ICONS[name]) ? ICONS[name] : '';
+    return svg ? ('<span class="se-ic' + (cls ? (' ' + cls) : '') + '" aria-hidden="true">' + svg + '</span>') : '';
+  }
+
   var _state = {
     taskId: null,
     canvas: null,
@@ -309,21 +317,21 @@
         // 1. Верхний заголовок и основные кнопки
         '<header class="mob-scheme-hdr" style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#0f172a;color:#fff;border-bottom:1px solid #334155;flex-wrap:wrap;gap:8px">' +
           '<div class="mob-scheme-hdr-title" style="display:flex;align-items:center;gap:8px;min-width:0;max-width:100%">' +
-            '<span style="font-size:1.15rem;flex-shrink:0">📐</span>' +
+            seIc('ruler', 'se-ic-lg') +
             '<div style="min-width:0">' +
               '<div style="font-weight:700;font-size:.95rem;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Схема · № ' + escHtml(taskId) + '</div>' +
               '<div class="scheme-desk-only" style="font-size:.76rem;color:#94a3b8">' + escHtml((_state.taskData && _state.taskData.address) || 'Чертеж помещения, трасс кабеля и розеток') + '</div>' +
             '</div>' +
           '</div>' +
           '<div class="mob-scheme-hdr-actions" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%">' +
-            '<button type="button" class="btn btn-sm scheme-desk-only" id="_scheme_task_bg_btn" style="background:#334155;color:#fff;cursor:pointer;font-size:.82rem;font-weight:600;display:inline-flex;align-items:center;gap:5px" title="Выбрать план/схему из вложений заявки">📂 Из заявки</button>' +
+            '<button type="button" class="btn btn-sm scheme-desk-only" id="_scheme_task_bg_btn" style="background:#334155;color:#fff;cursor:pointer;font-size:.82rem;font-weight:600;display:inline-flex;align-items:center;gap:5px" title="Выбрать план/схему из вложений заявки">' + seIc('folder', 'se-ic-sm') + ' Из заявки</button>' +
             '<label class="btn btn-sm scheme-desk-only" style="background:#334155;color:#fff;cursor:pointer;font-size:.82rem;font-weight:600;display:inline-flex;align-items:center;gap:5px" title="Загрузить фото/план помещения (БТИ, план эвакуации) в качестве подложки">' +
-              '<span>🖼️ Подложка (план БТИ)</span>' +
+              '<span style="display:inline-flex;align-items:center;gap:5px">' + seIc('image', 'se-ic-sm') + ' Подложка (план БТИ)</span>' +
               '<input type="file" id="_scheme_backdrop_input" accept="image/*,application/pdf,.pdf" style="display:none">' +
             '</label>' +
-            '<button type="button" class="btn btn-sm" id="_scheme_undo_btn" style="background:#334155;color:#fff;font-size:.82rem" title="Отменить последнее действие (Ctrl+Z)">↩️</button>' +
-            '<button type="button" class="btn btn-sm scheme-desk-only" id="_scheme_clear_btn" style="background:#475569;color:#fff;font-size:.82rem" title="Очистить холст">🗑️ Очистить</button>' +
-            '<button type="button" class="btn btn-sm" id="_scheme_save_btn" style="background:#16a34a;color:#fff;font-weight:700;font-size:.82rem;padding:6px 12px;box-shadow:0 2px 8px rgba(22,163,74,0.4)" title="Сохранить схему в заявку (будет вшита в Альбом ИД)">💾 Сохранить</button>' +
+            '<button type="button" class="btn btn-sm" id="_scheme_undo_btn" style="background:#334155;color:#fff;font-size:.82rem" title="Отменить последнее действие (Ctrl+Z)">' + seIc('undo', 'se-ic-sm') + '</button>' +
+            '<button type="button" class="btn btn-sm scheme-desk-only" id="_scheme_clear_btn" style="background:#475569;color:#fff;font-size:.82rem" title="Очистить холст">' + seIc('trash', 'se-ic-sm') + ' Очистить</button>' +
+            '<button type="button" class="btn btn-sm" id="_scheme_save_btn" style="background:#16a34a;color:#fff;font-weight:700;font-size:.82rem;padding:6px 12px;box-shadow:0 2px 8px rgba(22,163,74,0.4);--ic-accent:#FFE4D0" title="Сохранить схему в заявку (будет вшита в Альбом ИД)">' + seIc('save', 'se-ic-sm') + ' Сохранить</button>' +
             '<button type="button" class="btn btn-sm btn-ghost" id="_scheme_close_btn" style="color:#94a3b8;font-size:1.2rem;padding:2px 8px;line-height:1" title="Закрыть редактор">✕</button>' +
           '</div>' +
         '</header>' +
@@ -333,10 +341,10 @@
           // Режимы рисования
           '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%">' +
             '<span style="font-size:.76rem;font-weight:700;color:#64748b;text-transform:uppercase;margin-right:4px">Инструменты:</span>' +
-            '<button type="button" class="btn btn-sm _scheme_tool_btn" data-mode="line" style="font-size:.8rem;padding:4px 10px;font-weight:600" title="Прямая линия (ровная трасса СКС)">📏 Линия</button>' +
-            '<button type="button" class="btn btn-sm _scheme_tool_btn" data-mode="pencil" style="font-size:.8rem;padding:4px 10px;font-weight:600" title="Карандаш (свободная трасса кабеля)">✏️ Карандаш</button>' +
+            '<button type="button" class="btn btn-sm _scheme_tool_btn" data-mode="line" style="font-size:.8rem;padding:4px 10px;font-weight:600" title="Прямая линия (ровная трасса СКС)">' + seIc('ruler', 'se-ic-xs') + ' Линия</button>' +
+            '<button type="button" class="btn btn-sm _scheme_tool_btn" data-mode="pencil" style="font-size:.8rem;padding:4px 10px;font-weight:600" title="Карандаш (свободная трасса кабеля)">' + seIc('edit', 'se-ic-xs') + ' Карандаш</button>' +
             '<button type="button" class="btn btn-sm _scheme_tool_btn" data-mode="rect" style="font-size:.8rem;padding:4px 10px;font-weight:600" title="Комната / стена / стол">⬜ Комната</button>' +
-            '<button type="button" class="btn btn-sm _scheme_tool_btn" data-mode="outlet" style="font-size:.8rem;padding:4px 10px;font-weight:600" title="Штамп информационной розетки 2xRJ45">🔌 Розетка RJ-45</button>' +
+            '<button type="button" class="btn btn-sm _scheme_tool_btn" data-mode="outlet" style="font-size:.8rem;padding:4px 10px;font-weight:600" title="Штамп информационной розетки 2xRJ45">' + seIc('portPlug', 'se-ic-xs') + ' Розетка RJ-45</button>' +
             '<button type="button" class="btn btn-sm _scheme_tool_btn" data-mode="cabinet" style="font-size:.8rem;padding:4px 10px;font-weight:600" title="Штамп телеком-шкафа (ТКШ)">🗄️ Шкаф ТКШ</button>' +
             '<button type="button" class="btn btn-sm _scheme_tool_btn" data-mode="text" style="font-size:.8rem;padding:4px 10px;font-weight:600" title="Подписать помещение / кабинет">🔤 Текст</button>' +
             '<button type="button" class="btn btn-sm _scheme_tool_btn" data-mode="eraser" style="font-size:.8rem;padding:4px 10px;font-weight:600" title="Ластик">🧹 Ластик</button>' +
@@ -387,10 +395,10 @@
         '</div>' +
         // 4. Мобильная компактная нижняя панель инструментов (Этап 1: трассы + порты + подложка)
         '<div class="mob-scheme-dock" id="_mob_scheme_dock">' +
-          '<button type="button" class="mob-scheme-dock-btn active" data-mob-mode="line">📏 Трасса</button>' +
-          '<button type="button" class="mob-scheme-dock-btn" data-mob-mode="outlet" id="_mob_scheme_port_btn">🔌 Порт #1</button>' +
-          '<button type="button" class="mob-scheme-dock-btn" id="_mob_scheme_bg_btn">🖼️ План</button>' +
-          '<button type="button" class="mob-scheme-dock-btn" id="_mob_scheme_color_btn">🎨 Цвет</button>' +
+          '<button type="button" class="mob-scheme-dock-btn active" data-mob-mode="line">' + seIc('ruler', 'se-ic-xs') + ' Трасса</button>' +
+          '<button type="button" class="mob-scheme-dock-btn" data-mob-mode="outlet" id="_mob_scheme_port_btn">' + seIc('portPlug', 'se-ic-xs') + ' Порт #1</button>' +
+          '<button type="button" class="mob-scheme-dock-btn" id="_mob_scheme_bg_btn">' + seIc('image', 'se-ic-xs') + ' План</button>' +
+          '<button type="button" class="mob-scheme-dock-btn" id="_mob_scheme_color_btn">' + seIc('palette', 'se-ic-xs') + ' Цвет</button>' +
           '<button type="button" class="mob-scheme-dock-btn" id="_mob_scheme_more_btn">⋯ Ещё</button>' +
         '</div>' +
       '</div>';
@@ -593,13 +601,13 @@
       sh.id = '_mob_scheme_bg_sheet';
       sh.className = 'mob-scheme-backdrop-sheet';
       var clearBtnHtml = _state.backgroundImage
-        ? '<button type="button" class="mob-sh-sec-btn" id="_mob_scheme_clear_bg_btn">🗑️ Убрать подложку (чистый лист)</button>'
+        ? '<button type="button" class="mob-sh-sec-btn" id="_mob_scheme_clear_bg_btn">' + seIc('trash', 'se-ic-sm') + ' Убрать подложку (чистый лист)</button>'
         : '';
       sh.innerHTML = '<div class="mob-v2-sheet" style="transform:none">' +
         '<div class="mob-sh-handle"><span></span></div>' +
         '<div class="mob-sh-hdr"><div class="mob-sh-title"><h3>Подложка схемы</h3></div><button type="button" class="mob-sh-close" onclick="document.getElementById(\'_mob_scheme_bg_sheet\').remove()">✕</button></div>' +
         '<div class="mob-sh-body">' +
-          '<button type="button" class="mob-sh-pri-btn" id="_mob_scheme_pick_file_btn">📷 Выбрать фото / PDF с телефона</button>' +
+          '<button type="button" class="mob-sh-pri-btn" id="_mob_scheme_pick_file_btn">' + seIc('camera', 'se-ic-sm') + ' Выбрать фото / PDF с телефона</button>' +
           clearBtnHtml +
           '<div class="mob-sh-sec-lbl">Планы и файлы из заявки</div>' +
           '<div id="_mob_scheme_att_list" class="mob-sh-empty">Загрузка файлов заявки…</div>' +
@@ -965,7 +973,7 @@
     if (label === null) return;
     _state.outletCounter++;
     var mobPortBtn = document.getElementById('_mob_scheme_port_btn');
-    if (mobPortBtn) mobPortBtn.textContent = '🔌 Порт #' + _state.outletCounter;
+    if (mobPortBtn) mobPortBtn.innerHTML = seIc('portPlug', 'se-ic-xs') + ' Порт #' + _state.outletCounter;
 
     ctx.save();
     // Корпус розетки (квадрат)
@@ -1056,11 +1064,11 @@
 
       var mobBgBtn = document.getElementById('_mob_scheme_bg_btn');
       if (mobBgBtn) {
-        mobBgBtn.textContent = candidates.length ? ('🖼️ План (' + candidates.length + ')') : '🖼️ План';
+        mobBgBtn.innerHTML = seIc('image', 'se-ic-xs') + (candidates.length ? (' План (' + candidates.length + ')') : ' План');
       }
       var deskBtn = document.getElementById('_scheme_task_bg_btn');
       if (deskBtn) {
-        deskBtn.textContent = candidates.length ? ('📂 Из заявки (' + candidates.length + ')') : '📂 Из заявки';
+        deskBtn.innerHTML = seIc('folder', 'se-ic-sm') + (candidates.length ? (' Из заявки (' + candidates.length + ')') : ' Из заявки');
       }
 
       var primary = candidates.find(function(a) { return a._backdropTier <= 2; });
@@ -1088,7 +1096,7 @@
     var saveBtn = document.getElementById('_scheme_save_btn');
     if (saveBtn) {
       saveBtn.disabled = true;
-      saveBtn.innerHTML = '⏳...';
+      saveBtn.innerHTML = seIc('hourglass', 'se-ic-sm') + '...';
     }
 
     // Впечатываем угловой штамп в результирующий холст
@@ -1134,7 +1142,7 @@
     finalCanvas.toBlob(function(blob) {
       if (!blob) {
         alert('Ошибка создания файла схемы');
-        if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = '💾 Сохранить'; }
+        if (saveBtn) { saveBtn.disabled = false; saveBtn.innerHTML = seIc('save', 'se-ic-sm') + ' Сохранить'; }
         return;
       }
 
@@ -1172,7 +1180,7 @@
         alert('Ошибка сохранения схемы: ' + err.message);
         if (saveBtn) {
           saveBtn.disabled = false;
-          saveBtn.innerHTML = '💾 Сохранить';
+          saveBtn.innerHTML = seIc('save', 'se-ic-sm') + ' Сохранить';
         }
       });
     }, 'image/jpeg', 0.85);

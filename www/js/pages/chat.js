@@ -60,7 +60,7 @@ function openChatCallSheet(contacts, title) {
   modal.onclick = function(e) { if (e.target === modal) modal.remove(); };
   modal.innerHTML = '<div class="modal-box chat-picker-modal">' +
     '<div class="chat-picker-hdr">' +
-      '<h3>📞 ' + escHtml(title || 'Позвонить') + '</h3>' +
+      '<h3>' + uiIcon('phone', 'se-ic-sm') + ' ' + escHtml(title || 'Позвонить') + '</h3>' +
       '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_chat_call_sheet\').remove()">✕</button>' +
     '</div>' +
     '<div class="chat-picker-list">' +
@@ -70,7 +70,7 @@ function openChatCallSheet(contacts, title) {
             '<b>' + escHtml(c.name) + '</b>' +
             '<span>' + escHtml((c.roleLabel ? (c.roleLabel + ' · ') : '') + c.phone) + '</span>' +
           '</div>' +
-          '<a href="tel:' + escHtml(c.tel) + '" class="chat-call-sheet-btn">📞 Позвонить</a>' +
+          '<a href="tel:' + escHtml(c.tel) + '" class="chat-call-sheet-btn">' + uiIcon('phone', 'se-ic-xs') + ' Позвонить</a>' +
         '</div>';
       }).join('') +
     '</div>' +
@@ -161,7 +161,7 @@ function renderDirectUsersList(users, query) {
   if (!list.length) {
     sidebar.innerHTML = '<div class="chat-empty-state">' +
       '<div>' + (q ? 'По запросу собеседники не найдены' : 'Нет доступных собеседников') + '</div>' +
-      (!q ? '<button type="button" class="btn btn-sm btn-ghost" onclick="reloadChatList()" style="margin-top:8px">🔄 Обновить</button>' : '') +
+      (!q ? '<button type="button" class="btn btn-sm btn-ghost" onclick="reloadChatList()" style="margin-top:8px">' + uiIcon('refresh', 'se-ic-sm') + ' Обновить</button>' : '') +
     '</div>';
     return;
   }
@@ -195,7 +195,7 @@ function renderDirectUsersList(users, query) {
         '<div class="chat-user-role"><span class="chat-role-icon">' + roleInfo.icon + '</span> ' + escHtml(roleInfo.name) + '</div>' +
         preview +
       '</div>' +
-      (tel ? '<a href="tel:' + escHtml(tel) + '" class="chat-row-call-btn" onclick="event.stopPropagation()" title="Позвонить ' + escHtml(rawPhone) + '">📞</a>' : '') +
+      (tel ? '<a href="tel:' + escHtml(tel) + '" class="chat-row-call-btn" onclick="event.stopPropagation()" title="Позвонить ' + escHtml(rawPhone) + '">' + uiIcon('phone', 'se-ic-sm') + '</a>' : '') +
     '</div>';
   }).join('');
 }
@@ -214,10 +214,10 @@ window.openNewChatPickerModal = function() {
   modal.onclick = function(e) { if (e.target === modal) modal.remove(); };
   modal.innerHTML = '<div class="modal-box chat-picker-modal">' +
     '<div class="chat-picker-hdr">' +
-      '<h3>💬 Начать диалог</h3>' +
+      '<h3>' + uiIcon('chat', 'se-ic-sm') + ' Начать диалог</h3>' +
       '<button type="button" class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_new_chat_picker_modal\').remove()">✕</button>' +
     '</div>' +
-    '<input type="text" id="newChatPickerSearch" class="input chat-picker-search" placeholder="🔍 Поиск по имени или роли..." oninput="window.filterNewChatPicker(this.value)">' +
+    '<input type="text" id="newChatPickerSearch" class="input chat-picker-search" placeholder="Поиск по имени или роли..." oninput="window.filterNewChatPicker(this.value)">' +
     '<div id="_new_chat_picker_list" class="chat-picker-list">Загрузка сотрудников…</div>' +
   '</div>';
   document.body.appendChild(modal);
@@ -250,8 +250,8 @@ window.openNewChatPickerModal = function() {
           '<span><span class="chat-role-icon">' + r.icon + '</span> ' + escHtml(r.name) + '</span>' +
         '</div>' +
         '<div class="chat-picker-acts">' +
-          (tel ? '<a href="tel:' + escHtml(tel) + '" class="chat-row-call-btn" title="Позвонить">📞</a>' : '') +
-          '<button type="button" class="btn btn-xs btn-primary" onclick="document.getElementById(\'_new_chat_picker_modal\').remove();openDirectChat(' + Number(u.id) + ',\'' + nmAttr + '\',\'' + avAttr + '\',\'' + phAttr + '\')">💬 Написать</button>' +
+          (tel ? '<a href="tel:' + escHtml(tel) + '" class="chat-row-call-btn" title="Позвонить">' + uiIcon('phone', 'se-ic-sm') + '</a>' : '') +
+          '<button type="button" class="btn btn-xs btn-primary" onclick="document.getElementById(\'_new_chat_picker_modal\').remove();openDirectChat(' + Number(u.id) + ',\'' + nmAttr + '\',\'' + avAttr + '\',\'' + phAttr + '\')">' + uiIcon('chat', 'se-ic-xs') + ' Написать</button>' +
         '</div>' +
       '</div>';
     }).join('');
@@ -351,7 +351,7 @@ function pageChat() {
           </div>
           ` : ''}
           <div class="chat-direct-toolbar">
-            <input type="text" id="directChatSearchInput" class="chat-direct-search" placeholder="🔍 Найти сотрудника..." value="${escHtml(S._directChatQuery || '')}" oninput="handleDirectChatSearch(this.value)">
+            <input type="text" id="directChatSearchInput" class="chat-direct-search" placeholder="Найти сотрудника..." value="${escHtml(S._directChatQuery || '')}" oninput="handleDirectChatSearch(this.value)">
             <button type="button" id="btnNewDirectChat" class="chat-new-btn" onclick="openNewChatPickerModal()">+ Новый</button>
           </div>
           <div style="padding:6px 14px; font-size:.7rem; font-weight:700; color:var(--text-3); text-transform:uppercase;">Личные сообщения</div>
@@ -361,7 +361,7 @@ function pageChat() {
         <!-- Секция: Чаты по заявкам -->
         <div id="chat-section-tasks" style="flex:1; display:${isTasksTab ? 'flex' : 'none'}; flex-direction:column; min-height:0; overflow:hidden">
           <div style="padding:8px 10px; border-bottom:1px solid var(--border); background:#fff; flex-shrink:0">
-            <input type="text" id="taskChatSearchInput" placeholder="🔍 Номер, адрес, регион..."
+            <input type="text" id="taskChatSearchInput" placeholder="Номер, адрес, регион..."
               oninput="handleTaskChatSidebarSearch(this.value)"
               style="width:100%; padding:6px 10px; border:1px solid var(--border); border-radius:6px; font-size:.8rem; outline:none">
           </div>
@@ -408,7 +408,7 @@ function pageChat() {
                   <span class="clear-btn" onclick="clearAiSelectedTask()" title="Снять выбор заявки">✕</span>
                 </div>
               </div>
-              <input type="text" id="ai-task-search-input" class="ai-task-search-input" placeholder="🔍 Поиск заявки для контекста (номер, адрес, регион...)" oninput="handleAiTaskSearch(this.value)" onfocus="handleAiTaskSearch(this.value)" autocomplete="off">
+              <input type="text" id="ai-task-search-input" class="ai-task-search-input" placeholder="Поиск заявки для контекста (номер, адрес, регион...)" oninput="handleAiTaskSearch(this.value)" onfocus="handleAiTaskSearch(this.value)" autocomplete="off">
               <div id="ai-task-dropdown" class="ai-task-dropdown"></div>
               <select id="ai-task-select" style="display:none;"></select>
             </div>
@@ -434,7 +434,7 @@ function pageChat() {
         <div id="ai-image-preview-container" class="ai-image-preview-container" style="display:none"></div>
         <div id="ai-input-area" style="padding:10px 16px; border-top:1px solid var(--border); display:flex; gap:10px; background:#fff; align-items:center;">
           <input type="file" id="ai-file-input-chat" accept="image/*" style="display:none" onchange="handleAiImageFileSelect(this.files)">
-          <button type="button" class="btn btn-sm btn-ghost" onclick="triggerAiImageUpload()" title="Прикрепить фото или план БТИ (Ctrl+V)" style="padding:6px 10px; font-size:1.1rem;">📷</button>
+          <button type="button" class="btn btn-sm btn-ghost" onclick="triggerAiImageUpload()" title="Прикрепить фото или план БТИ (Ctrl+V)" style="padding:6px 10px;">${uiIcon('camera', 'se-ic-md')}</button>
           <input id="ai_text_input" type="text" placeholder="Задайте вопрос Стоки или прикрепите фото (Ctrl+V)..." style="flex:1" onkeydown="if(event.key==='Enter') sendAiMessage(); if(event.key==='Escape') stopAiGeneration();">
           <button class="btn" id="ai-send-btn" onclick="sendAiMessage()">Отправить ➔</button>
         </div>
@@ -448,7 +448,7 @@ function pageChat() {
             <div style="font-weight:700; font-size:1rem; display:flex; align-items:center; gap:10px; flex:1; min-width:0; overflow:hidden" id="chat-title">
               <span>Выберите чат слева</span>
             </div>
-            <a id="mainChatCallBtn" href="#" class="btn btn-xs btn-ghost mob-chat-call-btn" style="display:none;text-decoration:none" onclick="return window._onMainChatCallClick(event)" title="Позвонить">📞</a>
+            <a id="mainChatCallBtn" href="#" class="btn btn-xs btn-ghost mob-chat-call-btn" style="display:none;text-decoration:none" onclick="return window._onMainChatCallClick(event)" title="Позвонить">${uiIcon('phone', 'se-ic-sm')}</a>
             <button type="button" id="mainChatFilesFilterBtn" class="btn btn-xs btn-ghost mob-chat-files-btn${S._mainChatOnlyFiles ? ' is-active' : ''}" onclick="window.toggleMainChatFilesFilter()" title="Показать только сообщения с файлами">Файлы</button>
           </div>
         </div>
@@ -711,7 +711,7 @@ function openGeneralChat() {
   if (!S.chatList || !S.chatList.generalChat) return;
   S.activeTaskChatId = null;
   S.activeDirectPeer = null;
-  openChatRoom(S.chatList.generalChat.id, '📢 Общий чат компании');
+  openChatRoom(S.chatList.generalChat.id, 'Общий чат компании', 'megaphone');
 }
 
 function updateMainChatCallBtn() {
@@ -773,7 +773,7 @@ function openDirectChat(targetUserId, targetName, targetAvatar, targetPhone) {
     body: JSON.stringify({ targetUserId: targetUserId })
   }).then(function(res) {
     if (res && res.roomId) {
-      openChatRoom(res.roomId, '💬 ' + targetName);
+      openChatRoom(res.roomId, targetName, 'chat');
     }
   }).catch(function(err) {
     alert((err && err.message) || 'Не удалось открыть диалог');
@@ -786,7 +786,7 @@ function closeMobileChat() {
 }
 window.closeMobileChat = closeMobileChat;
 
-function openChatRoom(roomId, title) {
+function openChatRoom(roomId, title, iconKey) {
   var wasAi = S.aiActive;
   S.aiActive = false;
   S.activeTaskChatId = null;
@@ -799,7 +799,7 @@ function openChatRoom(roomId, title) {
   if (cont) cont.classList.add('chat-open-mobile');
 
   var titleEl = document.getElementById('chat-title');
-  if (titleEl) titleEl.innerHTML = '<span>' + escHtml(title) + '</span>';
+  if (titleEl) titleEl.innerHTML = (iconKey ? uiIcon(iconKey, 'se-ic-md') : '') + '<span>' + escHtml(title) + '</span>';
   var inputArea = document.getElementById('chat-input-area');
   if (inputArea) inputArea.style.display = 'flex';
   updateMainChatCallBtn();
@@ -1354,11 +1354,11 @@ function renderChatMembersModalDOM(roomId, taskId, members) {
       ? '<img src="' + escHtml(m.avatar_url) + '" style="width:32px;height:32px;border-radius:50%;object-fit:cover" alt="">'
       : '<div style="width:32px;height:32px;border-radius:50%;background:var(--orange);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.8rem">' + initial + '</div>';
 
-    var roleInfo = (typeof getUserRoleInfo === 'function') ? getUserRoleInfo(m.role) : { name: m.role || '', icon: '👤' };
+    var roleInfo = (typeof getUserRoleInfo === 'function') ? getUserRoleInfo(m.role) : { name: m.role || '', icon: ICONS.profile };
     var memberName = getChatUserDisplayName(m);
     var memberTel = cleanPhoneForTel(m.phone || lookupUserPhone(m.id, memberName));
     var callBtn = memberTel
-      ? '<a href="tel:' + escHtml(memberTel) + '" class="chat-row-call-btn" title="Позвонить ' + escHtml(m.phone || '') + '">📞</a>'
+      ? '<a href="tel:' + escHtml(memberTel) + '" class="chat-row-call-btn" title="Позвонить ' + escHtml(m.phone || '') + '">' + uiIcon('phone', 'se-ic-sm') + '</a>'
       : '';
 
     var removeBtn = (canManage && m.id !== currentUserId)

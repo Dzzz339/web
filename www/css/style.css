@@ -1,5 +1,6 @@
     :root {
       --orange: #FF6200;
+      --ic-accent: #FF6200;
       --orange-dark: #CC4E00;
       --orange-bg: #FFF4EE;
       --green: #22C55E;
@@ -4406,6 +4407,45 @@ body.in-phone-frame .unsaved-bar,
   stroke: currentColor;
   stroke-width: 2;
   fill: none;
+}
+
+.se-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  vertical-align: -2.5px;
+  flex-shrink: 0;
+  line-height: 1;
+}
+.se-ic svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.se-ic-xs { width: 13px; height: 13px; vertical-align: -2px; }
+.se-ic-sm { width: 14px; height: 14px; vertical-align: -2px; }
+.se-ic-md { width: 16px; height: 16px; vertical-align: -3px; }
+.se-ic-lg { width: 18px; height: 18px; vertical-align: -3px; }
+.se-ic-xl { width: 20px; height: 20px; vertical-align: -4px; }
+
+.btn:not(.btn-ghost):not(.btn-outline):not(.btn-secondary):not(.mob-card-btn):not(.mob-ship-btn):not(.mob-hero-ic-btn):not(.mob-hero-edit-btn):not(.card-collapse-btn):not(.topbar-icon-btn):not(.chat-back-btn),
+.btn-primary,
+.mob-sh-pri-btn,
+.mob-sh-cam-btn,
+.ch-act-btn.is-primary,
+.mob-card-btn.is-primary,
+.mob-ship-btn.is-primary,
+.mob-tile-badge.is-warn,
+.mob-nav-item.active .mob-nav-icon,
+.mob-card-bnav-btn.active .mob-card-bnav-ic,
+.mob-hub-cta.is-ready,
+.chat-call-sheet-btn {
+  --ic-accent: #FFE4D0;
+}
+.mob-card-bnav-btn.is-center-chat:not(.active) .mob-card-bnav-ic {
+  --ic-accent: #18181B;
 }
 
 

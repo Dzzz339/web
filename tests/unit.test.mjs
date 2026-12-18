@@ -648,7 +648,9 @@ test('mobile-hub.js provides dynamic photo checklists, stage pipeline summary, a
   const installerHubHtml = context.renderMobileCardHub(subOrderTask, { isWorker: true });
   assert.equal(installerHubHtml.includes('id="mobHubOrderBtn"'), true, 'Top order params button must be present');
   assert.equal(installerHubHtml.includes('mob-hub-full-btn'), false, 'Installer hub must not show ⊞ Полная button');
-  assert.equal(installerHubHtml.includes('📄 Бланк'), true, 'Installer hub must show 📄 Бланк button');
+  assert.equal(installerHubHtml.includes('mob-hub-doc-btn'), true, 'Installer hub must show Бланк button');
+  assert.equal(installerHubHtml.includes('Бланк'), true, 'Installer hub Бланк label must be present');
+  assert.equal(installerHubHtml.includes('<svg'), true, 'Installer hub must render SVG icons');
   const tileOrder = Array.from(installerHubHtml.matchAll(/data-tile-key="([^"]+)"/g)).map((m) => m[1]);
   assert.deepEqual(tileOrder, ['docs', 'shipments', 'tmc', 'scheme', 'kj', 'photo'], 'Installer tiles must follow logical field sequence');
   assert.equal(installerHubHtml.includes('сначала груз'), true, 'KJ tile must show hint when shipments are still pending');
@@ -824,4 +826,97 @@ test('v2.1.1 chat helpers, scheme attachment ranking, and compressed SMR checkli
   assert.match(cardSrc, /smr-chk-row-top/);
   assert.match(cardSrc, /smr-chk-row-bottom/);
   assert.doesNotMatch(cardSrc, /'\/api\/attachments\/' \+ Number\(a\.id\) \)/, 'Thumb URLs must end with /file');
+});
+
+test('v2.1.2 designer two-tone SVG icon set replaces emojis on key mobile views', () => {
+  const ctx = {
+    console,
+    Date,
+    Math,
+    JSON,
+    Promise,
+    Array,
+    Object,
+    String,
+    Number,
+    Boolean,
+    RegExp,
+    Error,
+    parseFloat,
+    parseInt,
+    isNaN,
+    navigator: { onLine: true, userAgent: 'Mozilla/5.0 Android' },
+    innerWidth: 390,
+    innerHeight: 844,
+    localStorage: makeStorage(),
+    sessionStorage: makeStorage(),
+    matchMedia: () => ({ matches: true, addEventListener() {}, addListener() {} }),
+    document: {
+      visibilityState: 'visible',
+      readyState: 'complete',
+      body: { classList: { contains: () => true, toggle() {}, remove() {} } },
+      getElementById: () => null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: () => ({ style: {}, addEventListener() {}, classList: { add() {}, remove() {}, toggle() {} } }),
+    },
+    S: {
+      tasks: [
+        {
+          id: '1126-01',
+          address: 'г. Москва, ул. Вавилова 19',
+          customer: 'ПАО Сбербанк',
+          workType: 'СКС',
+          amount: 100000,
+          smrTotal: 40000,
+          status: 'progress',
+          stageNum: 1,
+          deadline: '2026-12-25',
+        },
+      ],
+      ownCompanies: [{ id: 1, name_short: 'ООО ИнвестСтрой', inn: '7701234567' }],
+      user: { role: 'installer' },
+    },
+  };
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+
+  for (const rel of ['www/js/state.js', 'www/js/helpers.js', 'www/js/mobile-policy.js', 'www/js/mobile-hub.js', 'www/js/pages/company-hub.js']) {
+    const code = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    vm.runInContext(code, ctx, { filename: rel });
+  }
+
+  const designerKeys = [
+    'camera', 'phone', 'mapPin', 'map', 'home', 'clipboard', 'document', 'folder',
+    'scroll', 'building', 'bank', 'handshake', 'chain', 'truck', 'box', 'worker',
+    'wrench', 'ruler', 'portPlug', 'palette', 'image', 'download', 'upload', 'eye',
+    'edit', 'save', 'trash', 'undo', 'refresh', 'search', 'lock', 'key', 'alert',
+    'checkCircle', 'hourglass', 'chat', 'megaphone', 'car', 'bolt', 'settings', 'user', 'chart',
+  ];
+  assert.equal(designerKeys.length, 42);
+  for (const k of designerKeys) {
+    const svg = ctx.ICONS[k];
+    assert.ok(svg && svg.startsWith('<svg viewBox="0 0 24 24"'), `ICONS.${k} must be a 24x24 SVG`);
+    assert.equal(svg.includes('--ic-accent'), true, `ICONS.${k} must use --ic-accent two-tone highlight`);
+  }
+
+  const wrapped = ctx.uiIcon('camera', 'se-ic-sm');
+  assert.ok(wrapped.startsWith('<span class="se-ic se-ic-sm" aria-hidden="true"><svg'));
+
+  const emojiRe = /[\p{Extended_Pictographic}]/u;
+  const dashHtml = ctx.renderMobileDashboardV2({ total: 1, pend: 1, done: 0, overdue: 0, revenue: 100000 });
+  assert.equal(dashHtml.includes('<svg'), true, 'Dashboard v2 must render SVG icons');
+  assert.equal(emojiRe.test(dashHtml), false, 'Dashboard v2 must not render raw emojis');
+
+  const instHub = ctx.renderMobileCardHub(ctx.S.tasks[0], { isWorker: true });
+  assert.equal(emojiRe.test(instHub), false, 'Installer mobile hub must not render raw emojis');
+
+  ctx.S.user = { role: 'director' };
+  const dirHub = ctx.renderMobileCardHub(ctx.S.tasks[0], { isWorker: false });
+  assert.equal(emojiRe.test(dirHub), false, 'Director mobile hub must not render raw emojis');
+
+  const companyHtml = ctx.pageCompanyHub();
+  assert.equal(companyHtml.includes('<svg'), true, 'Company hub must render SVG icons');
+  assert.equal(emojiRe.test(companyHtml), false, 'Company hub must not render raw emojis');
 });

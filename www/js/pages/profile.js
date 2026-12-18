@@ -54,7 +54,7 @@ function pageProfile() {
         <!-- КАРТОЧКА 1: ЛИЧНЫЕ ДАННЫЕ И АВАТАР -->
         <div class="card p" style="display:flex; flex-direction:column; gap:1.25rem;">
           <div style="font-weight:700; font-size:1.05rem; border-bottom:1px solid var(--border); padding-bottom:0.75rem; display:flex; align-items:center; gap:8px;">
-            <span>👤</span> Личные данные
+            ${uiIcon('user', 'se-ic-md')}<span>Личные данные</span>
           </div>
 
           <!-- Секция аватара -->
@@ -66,7 +66,7 @@ function pageProfile() {
               <div style="display:flex; gap:8px; flex-wrap:wrap;">
                 <input type="file" id="avatar_file_input" accept="image/png, image/jpeg, image/webp" style="display:none;" onchange="handleAvatarSelected(this)">
                 <button type="button" class="btn btn-sm" onclick="document.getElementById('avatar_file_input').click()">
-                  📷 Загрузить фото
+                  ${uiIcon('camera', 'se-ic-sm')} Загрузить фото
                 </button>
                 <button type="button" id="btn_delete_avatar" class="btn btn-sm btn-ghost" style="color:var(--red); border-color:var(--border); ${u.avatarUrl ? '' : 'display:none;'}" onclick="deleteAvatar()">
                   ✕ Удалить
@@ -112,14 +112,14 @@ function pageProfile() {
 
           <div style="display:flex; align-items:center; justify-content:space-between; margin-top:0.5rem; flex-wrap:wrap; gap:8px;">
             <div id="profile_info_status" style="font-size:0.82rem;"></div>
-            <button type="button" class="btn" onclick="saveProfileData()">💾 Сохранить изменения</button>
+            <button type="button" class="btn" onclick="saveProfileData()">${uiIcon('save', 'se-ic-sm')} Сохранить изменения</button>
           </div>
         </div>
 
         <!-- КАРТОЧКА 2: БЕЗОПАСНОСТЬ (СМЕНА ПАРОЛЯ) -->
         <div class="card p" style="display:flex; flex-direction:column; gap:1.25rem;">
           <div style="font-weight:700; font-size:1.05rem; border-bottom:1px solid var(--border); padding-bottom:0.75rem; display:flex; align-items:center; gap:8px;">
-            <span>🔒</span> Безопасность и пароль
+            ${uiIcon('lock', 'se-ic-md')}<span>Безопасность и пароль</span>
           </div>
 
           <div style="font-size:0.82rem; color:var(--text-2);">
@@ -146,7 +146,7 @@ function pageProfile() {
           <div style="display:flex; align-items:center; justify-content:space-between; margin-top:0.5rem; flex-wrap:wrap; gap:8px;">
             <div id="profile_pass_status" style="font-size:0.82rem;"></div>
             <button type="button" class="btn" style="background:#27272A;" onmouseover="this.style.background='#3F3F46'" onmouseout="this.style.background='#27272A'" onclick="changeProfilePassword()">
-              🔑 Обновить пароль
+              ${uiIcon('key', 'se-ic-sm')} Обновить пароль
             </button>
           </div>
         </div>

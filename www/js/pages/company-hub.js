@@ -12,6 +12,14 @@
       .replace(/'/g, '&#39;');
   }
 
+  function chIc(name, cls) {
+    if (typeof window !== 'undefined' && typeof window.uiIcon === 'function') {
+      return window.uiIcon(name, cls);
+    }
+    var svg = (typeof ICONS !== 'undefined' && ICONS[name]) ? ICONS[name] : '';
+    return svg ? ('<span class="se-ic' + (cls ? (' ' + cls) : '') + '" aria-hidden="true">' + svg + '</span>') : '';
+  }
+
   function chIsStaff(role) {
     if (typeof isWorkerRole === 'function') return !isWorkerRole(role);
     var r = String(role || '').toLowerCase();
@@ -230,7 +238,7 @@
         '</div>' +
       '</div>' +
       '<div class="mob-doc-actions">' +
-        '<button type="button" class="mob-sh-sec-btn" onclick="window.copyCompanyCardText(' + Number(c.id) + ')">📋 Копировать всё</button>' +
+        '<button type="button" class="mob-sh-sec-btn" onclick="window.copyCompanyCardText(' + Number(c.id) + ')">' + chIc('clipboard', 'se-ic-sm') + ' Копировать всё</button>' +
         '<button type="button" class="mob-sh-pri-btn" onclick="window.closeCompanyCardDocument()">Закрыть</button>' +
       '</div>' +
     '</div>';
@@ -270,10 +278,10 @@
     var permits = data.permitLetters || [];
 
     var tabHtml = '<div class="ch-tabs">' +
-      '<button type="button" class="ch-tab' + (curTab === 'companies' ? ' active' : '') + '" data-ch-tab="companies" onclick="window.setCompanyHubTab(\'companies\')"><span>🏢 Конторы</span><b>' + ownList.length + '</b></button>' +
-      '<button type="button" class="ch-tab' + (curTab === 'poas' ? ' active' : '') + '" data-ch-tab="poas" onclick="window.setCompanyHubTab(\'poas\')"><span>📜 Довер.</span><b>' + poas.length + '</b></button>' +
-      '<button type="button" class="ch-tab' + (curTab === 'team' ? ' active' : '') + '" data-ch-tab="team" onclick="window.setCompanyHubTab(\'team\')"><span>👷 Бригада</span><b>' + specs.length + '</b></button>' +
-      '<button type="button" class="ch-tab' + (curTab === 'permits' ? ' active' : '') + '" data-ch-tab="permits" onclick="window.setCompanyHubTab(\'permits\')"><span>📄 Допуски</span><b>' + permits.length + '</b></button>' +
+      '<button type="button" class="ch-tab' + (curTab === 'companies' ? ' active' : '') + '" data-ch-tab="companies" onclick="window.setCompanyHubTab(\'companies\')"><span>' + chIc('building', 'se-ic-xs') + ' Конторы</span><b>' + ownList.length + '</b></button>' +
+      '<button type="button" class="ch-tab' + (curTab === 'poas' ? ' active' : '') + '" data-ch-tab="poas" onclick="window.setCompanyHubTab(\'poas\')"><span>' + chIc('scroll', 'se-ic-xs') + ' Довер.</span><b>' + poas.length + '</b></button>' +
+      '<button type="button" class="ch-tab' + (curTab === 'team' ? ' active' : '') + '" data-ch-tab="team" onclick="window.setCompanyHubTab(\'team\')"><span>' + chIc('worker', 'se-ic-xs') + ' Бригада</span><b>' + specs.length + '</b></button>' +
+      '<button type="button" class="ch-tab' + (curTab === 'permits' ? ' active' : '') + '" data-ch-tab="permits" onclick="window.setCompanyHubTab(\'permits\')"><span>' + chIc('document', 'se-ic-xs') + ' Допуски</span><b>' + permits.length + '</b></button>' +
     '</div>';
 
     var bodyHtml = '';
@@ -299,9 +307,9 @@
             (c.phone ? '<div class="ch-kv"><span>Телефон</span><a href="tel:' + chEsc(String(c.phone).replace(/[^\d+]/g, '')) + '">' + chEsc(c.phone) + '</a></div>' : '') +
           '</div>' +
           '<div class="ch-card-actions">' +
-            '<button type="button" class="ch-act-btn is-primary" onclick="window.copyCompanyCardText(' + Number(c.id) + ')">📋 Копировать</button>' +
+            '<button type="button" class="ch-act-btn is-primary" onclick="window.copyCompanyCardText(' + Number(c.id) + ')">' + chIc('clipboard', 'se-ic-xs') + ' Копировать</button>' +
             (c.inn ? '<button type="button" class="ch-act-btn" onclick="window.copyCompanyInn(' + Number(c.id) + ')">ИНН</button>' : '') +
-            '<button type="button" class="ch-act-btn" onclick="window.openCompanyCardDocument(' + Number(c.id) + ')">📄 Карточка</button>' +
+            '<button type="button" class="ch-act-btn" onclick="window.openCompanyCardDocument(' + Number(c.id) + ')">' + chIc('document', 'se-ic-xs') + ' Карточка</button>' +
           '</div>' +
         '</article>';
       }).join('') : '<div class="ch-empty">Список собственных организаций группы пока пуст</div>';
@@ -337,8 +345,8 @@
           '</div>' +
           ((p.scan_url || p.document_id) ? (
             '<div class="ch-card-actions">' +
-              (p.scan_url ? '<button type="button" class="ch-act-btn is-primary" onclick="if(window.downloadAuthFile)window.downloadAuthFile(\'' + chEsc(String(p.scan_url).replace(/'/g, "\\'")) + '\', \'Доверенность_' + chEsc(String(p.number || p.id)) + '.pdf\')">📥 Скан М-2</button>' : '') +
-              (p.document_id ? '<button type="button" class="ch-act-btn" onclick="if(window.openDocumentEditor)window.openDocumentEditor({ documentId:' + Number(p.document_id) + ' })">👁️ Документ</button>' : '') +
+              (p.scan_url ? '<button type="button" class="ch-act-btn is-primary" onclick="if(window.downloadAuthFile)window.downloadAuthFile(\'' + chEsc(String(p.scan_url).replace(/'/g, "\\'")) + '\', \'Доверенность_' + chEsc(String(p.number || p.id)) + '.pdf\')">' + chIc('download', 'se-ic-xs') + ' Скан М-2</button>' : '') +
+              (p.document_id ? '<button type="button" class="ch-act-btn" onclick="if(window.openDocumentEditor)window.openDocumentEditor({ documentId:' + Number(p.document_id) + ' })">' + chIc('eye', 'se-ic-xs') + ' Документ</button>' : '') +
             '</div>'
           ) : '') +
         '</article>';
@@ -367,18 +375,18 @@
               '<b class="ch-card-title">' + chEsc(s.full_name || 'Сотрудник') + '</b>' +
               '<span class="ch-card-sub">' + chEsc(s.position || 'Монтажник СКС') + '</span>' +
             '</div>' +
-            (activePoas.length ? '<span class="badge b-blue">📜 ДОВ: ' + activePoas.length + '</span>' : '<span class="badge b-gray">Штат</span>') +
+            (activePoas.length ? '<span class="badge b-blue">' + chIc('scroll', 'se-ic-xs') + ' ДОВ: ' + activePoas.length + '</span>' : '<span class="badge b-gray">Штат</span>') +
           '</div>' +
           '<div class="ch-kv-grid">' +
             (s.phone ? '<div class="ch-kv"><span>Телефон</span><a href="tel:' + chEsc(String(s.phone).replace(/[^\d+]/g, '')) + '">' + chEsc(s.phone) + '</a></div>' : '') +
-            (s.auto_number ? '<div class="ch-kv"><span>Автомобиль</span><b>🚗 ' + chEsc(s.auto_number) + '</b></div>' : '') +
+            (s.auto_number ? '<div class="ch-kv"><span>Автомобиль</span><b>' + chIc('car', 'se-ic-xs') + ' ' + chEsc(s.auto_number) + '</b></div>' : '') +
             (passStr ? '<div class="ch-kv is-full"><span>Паспорт для допуска</span><b>' + chEsc(passStr) + '</b></div>' : '') +
             (activePoas.length ? '<div class="ch-kv is-full"><span>Доверенности</span><b>' + chEsc(activePoas.map(function(p) { return '№' + p.number + (p.contractor ? (' (' + p.contractor + ')') : ''); }).join(', ')) + '</b></div>' : '') +
             (s.user_username ? '<div class="ch-kv is-full"><span>ЛК в приложении</span><b style="color:#16A34A">' + chEsc(s.user_username) + '</b></div>' : '') +
           '</div>' +
           '<div class="ch-card-actions">' +
-            '<button type="button" class="ch-act-btn" onclick="window.copySpecialistPassport(' + Number(s.id) + ')">📋 Данные / Паспорт</button>' +
-            (canManageTeam ? '<button type="button" class="ch-act-btn is-primary" onclick="window._chOpenSpecAccount(' + Number(s.id) + ')">🔑 ' + (s.user_username ? 'ЛК' : 'Выдать ЛК') + '</button>' : '') +
+            '<button type="button" class="ch-act-btn" onclick="window.copySpecialistPassport(' + Number(s.id) + ')">' + chIc('clipboard', 'se-ic-xs') + ' Данные / Паспорт</button>' +
+            (canManageTeam ? '<button type="button" class="ch-act-btn is-primary" onclick="window._chOpenSpecAccount(' + Number(s.id) + ')">' + chIc('key', 'se-ic-xs') + ' ' + (s.user_username ? 'ЛК' : 'Выдать ЛК') + '</button>' : '') +
           '</div>' +
         '</article>';
       }).join('') : '<div class="ch-empty">Список сотрудников бригады пуст</div>';
@@ -405,7 +413,7 @@
             (p.task_address ? (' · ' + chEsc(p.task_address)) : '') +
           '</div>' +
           '<div class="ch-card-actions">' +
-            '<button type="button" class="ch-act-btn is-primary" onclick="window.openHandbookPermit(\'' + chEsc(p.source || 'document') + '\',' + Number(p.id) + ',\'' + tidEsc + '\',\'' + nmEsc + '\')">👁️ Открыть</button>' +
+            '<button type="button" class="ch-act-btn is-primary" onclick="window.openHandbookPermit(\'' + chEsc(p.source || 'document') + '\',' + Number(p.id) + ',\'' + tidEsc + '\',\'' + nmEsc + '\')">' + chIc('eye', 'se-ic-xs') + ' Открыть</button>' +
             (p.task_id ? '<button type="button" class="ch-act-btn" onclick="openCard(\'' + tidEsc + '\')">К заявке →</button>' : '') +
           '</div>' +
         '</article>';
@@ -415,10 +423,10 @@
     return '<section class="ch-root" id="companyHubRoot">' +
       '<div class="ch-hdr">' +
         '<div>' +
-          '<h1 class="ch-title">🏢 Компания</h1>' +
+          '<h1 class="ch-title">' + chIc('building', 'se-ic-xl') + '<span>Компания</span></h1>' +
           '<div class="ch-sub">Реквизиты контор, доверенности, бригада и допуски</div>' +
         '</div>' +
-        '<button type="button" class="ch-refresh-btn" onclick="window.loadCompanyHandbook(true)" title="Обновить справочник">🔄</button>' +
+        '<button type="button" class="ch-refresh-btn" onclick="window.loadCompanyHandbook(true)" title="Обновить справочник">' + chIc('refresh', 'se-ic-md') + '</button>' +
       '</div>' +
       (data._partialFallback ? '<div class="ch-sync-note">Показаны базовые данные: после обновления сервера появятся все доверенности и письма на допуск.</div>' : '') +
       tabHtml +

@@ -1,8 +1,8 @@
 {
-  "version": "2.1.1",
+  "version": "2.1.2",
   "branch": "phone-master",
-  "commit": "2.1.1-scheme-smr-chat",
-  "updatedAt": "2026-12-17T09:15:00Z",
-  "message": "v2.1.1: автоподложка схемы из заявки и сжатие, компактный чек-лист СМР, чаты со звонком и новым диалогом",
+  "commit": "2.1.2-designer-icons",
+  "updatedAt": "2026-12-19T00:40:00Z",
+  "message": "v2.1.2: единый набор из 42 дизайнерских двухтоновых SVG-иконок вместо системных эмодзи на мобильных экранах",
   "apkUrl": "https://github.com/Dzzz339/web/releases/download/latest/app-release.apk"
 }

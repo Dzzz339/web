@@ -93,16 +93,16 @@ function pageData() {
       // ПРАВАЯ КОЛОНКА: СЦЕНАРИЙ 3 (ОДИНОЧНАЯ ЗАЯВКА И ИИ)
       '<div class="card p">' +
         '<div class="fw7 mb" style="font-size:1.05rem; display:flex; align-items:center; justify-content:space-between">' +
-          '<span style="display:inline-flex; align-items:center; gap:6px;">' + ICONS.fileText + ' Сценарий 3: Одиночная заявка / ИИ</span>' +
+          '<span style="display:inline-flex; align-items:center; gap:6px;">' + uiIcon('fileText', 'se-ic-sm') + ' Сценарий 3: Одиночная заявка / ИИ</span>' +
           '<span class="badge b-orange" style="font-size:.7rem">Ручной ввод</span>' +
         '</div>' +
 
         // ПАНЕЛЬ ЗАГРУЗКИ ДОКУМЕНТОВ
         '<div style="display:flex; gap:.4rem; margin-bottom:12px; flex-wrap:wrap">' +
           '<input type="file" id="ai_pdf_upload" accept=".pdf" style="display:none" onchange="processPdfWithAi(this)">' +
-          '<button type="button" class="btn btn-sm btn-ghost" style="color:var(--blue); border-color:var(--blue); display:inline-flex; align-items:center; gap:5px;" onclick="document.getElementById(\'ai_pdf_upload\').click()" title="Извлечь данные из PDF заказа Заказчика">' + ICONS.spark + ' Заполнить через ИИ</button>' +
+          '<button type="button" class="btn btn-sm btn-ghost" style="color:var(--blue); border-color:var(--blue); display:inline-flex; align-items:center; gap:5px;" onclick="document.getElementById(\'ai_pdf_upload\').click()" title="Извлечь данные из PDF заказа Заказчика">' + uiIcon('spark', 'se-ic-sm') + ' Заполнить через ИИ</button>' +
           '<input type="file" id="nt_scheme_upload" multiple accept="image/*,.pdf,.dwg" style="display:none" onchange="handlePendingFiles(\'scheme\', this)">' +
-          '<button type="button" class="btn btn-sm btn-ghost" style="display:inline-flex; align-items:center; gap:5px;" onclick="document.getElementById(\'nt_scheme_upload\').click()" title="Прикрепить схему объекта">' + ICONS.link + ' Схема</button>' +
+          '<button type="button" class="btn btn-sm btn-ghost" style="display:inline-flex; align-items:center; gap:5px;" onclick="document.getElementById(\'nt_scheme_upload\').click()" title="Прикрепить схему объекта">' + uiIcon('link', 'se-ic-sm') + ' Схема</button>' +
           '<input type="file" id="nt_checklist_upload" multiple accept="image/*,.pdf,.xlsx,.xls,.docx" style="display:none" onchange="handlePendingFiles(\'checklist\', this)">' +
           '<button type="button" class="btn btn-sm btn-ghost" style="display:inline-flex; align-items:center; gap:5px;" onclick="document.getElementById(\'nt_checklist_upload\').click()" title="Прикрепить чек-лист обследования">' + ICONS.tasks + ' Чек-лист</button>' +
         '</div>' +
