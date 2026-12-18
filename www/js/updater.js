@@ -10,8 +10,8 @@
   var MIN_CHECK_GAP_MS = 60 * 1000;      // Не чаще раза в минуту на focus / visibilitychange
 
   // Текущая встроенная версия и детерминированный ключ релиза (совпадает с www/version.json)
-  var EMBEDDED_VERSION = '2.1.2';
-  var EMBEDDED_BUILD_ID = '2.1.2-designer-icons';
+  var EMBEDDED_VERSION = '2.1.3';
+  var EMBEDDED_BUILD_ID = '2.1.3-designer-icons-fix';
   var EMBEDDED_RELEASE_KEY = EMBEDDED_VERSION + '@' + EMBEDDED_BUILD_ID;
   var RELEASE_STORAGE_KEY = 'app_installed_release';
   var COMMIT_STORAGE_KEY = 'app_installed_commit_sha';
@@ -21,6 +21,11 @@
   var isUpdatePending = false;
   var latestUpdateData = null;
   var lastCheckAt = 0;
+
+  function isNativeCapacitor() {
+    return typeof window.Capacitor !== 'undefined' &&
+      Boolean(window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  }
 
   function notifyUpdateStatus(msg, type) {
     if (typeof window.showToast === 'function') {
@@ -66,7 +71,7 @@
     var existing = document.getElementById('app_update_modal');
     if (existing) existing.remove();
 
-    var isNative = typeof window.Capacitor !== 'undefined' && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
+    var isNative = isNativeCapacitor();
     var modal = document.createElement('div');
     modal.id = 'app_update_modal';
     modal.className = 'update-modal-backdrop';
@@ -113,22 +118,20 @@
   }
 
   function applyAppUpdate() {
+    var isNative = isNativeCapacitor();
+    if (isNative) {
+      var apkUrl = (latestUpdateData && latestUpdateData.apkUrl) || 'https://github.com/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/releases/download/latest/app-release.apk';
+      dismissUpdateModal();
+      window.open(apkUrl, '_system');
+      return;
+    }
+
     if (latestUpdateData) {
       if (latestUpdateData.source === 'manifest' && latestUpdateData.key) {
         localStorage.setItem(RELEASE_STORAGE_KEY, latestUpdateData.key);
       } else if (latestUpdateData.source === 'commit' && latestUpdateData.commitSha) {
         localStorage.setItem(COMMIT_STORAGE_KEY, latestUpdateData.commitSha);
       }
-    }
-
-    var isNative = typeof window.Capacitor !== 'undefined' && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
-    if (isNative) {
-      var apkUrl = (latestUpdateData && latestUpdateData.apkUrl) || 'https://github.com/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/releases/download/latest/app-release.apk';
-      window.open(apkUrl, '_system');
-      setTimeout(function() {
-        window.location.reload(true);
-      }, 1000);
-      return;
     }
 
     if ('caches' in window) {
@@ -165,7 +168,7 @@
       return;
     }
 
-    if (savedRelease === remoteKey) {
+    if (!isNativeCapacitor() && savedRelease === remoteKey) {
       isUpdatePending = false;
       latestUpdateData = null;
       renderUpdateTopbarButton(null);

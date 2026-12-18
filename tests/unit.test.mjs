@@ -920,3 +920,67 @@ test('v2.1.2 designer two-tone SVG icon set replaces emojis on key mobile views'
   assert.equal(companyHtml.includes('<svg'), true, 'Company hub must render SVG icons');
   assert.equal(emojiRe.test(companyHtml), false, 'Company hub must not render raw emojis');
 });
+
+test('updater.js native Android check is never suppressed by stale localStorage and opens APK URL without writing app_installed_release', async () => {
+  const opened = [];
+  const appended = [];
+  const storage = makeStorage();
+  const session = makeStorage();
+  // Simulate stale localStorage from an earlier update tap on an old APK
+  storage.setItem('app_installed_release', '9.9.9@future');
+
+  const ctx = {
+    console,
+    Date,
+    Promise,
+    String,
+    Boolean,
+    setTimeout: () => 0,
+    setInterval: () => 0,
+    localStorage: storage,
+    sessionStorage: session,
+    navigator: { userAgent: 'Android' },
+    Capacitor: { isNativePlatform: () => true },
+    matchMedia: () => ({ matches: true }),
+    addEventListener() {},
+    open: (url, target) => opened.push({ url, target }),
+    fetch: async () => ({
+      ok: true,
+      json: async () => ({
+        version: '9.9.9',
+        commit: 'future',
+        message: 'Future release',
+        apkUrl: 'https://example.com/stockeasy-v999.apk',
+      }),
+    }),
+    document: {
+      visibilityState: 'visible',
+      addEventListener() {},
+      getElementById: () => null,
+      querySelector: () => null,
+      createElement: () => ({ id: '', className: '', innerHTML: '', remove() {} }),
+      body: {
+        classList: { contains: () => true },
+        appendChild: (el) => appended.push(el),
+      },
+    },
+  };
+  ctx.window = ctx;
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+
+  const code = fs.readFileSync(path.join(ROOT, 'www/js/updater.js'), 'utf8');
+  vm.runInContext(code, ctx, { filename: 'www/js/updater.js' });
+
+  ctx.checkForAppUpdate(false);
+  await new Promise((r) => setTimeout(r, 20));
+
+  assert.equal(appended.length, 1, 'Native APK check must still open update modal even when localStorage has remote release key');
+  assert.equal(appended[0].innerHTML.includes('Скачать обновление (APK)'), true);
+
+  storage.removeItem('app_installed_release');
+  ctx.applyAppUpdate();
+
+  assert.equal(storage.getItem('app_installed_release'), null, 'Native applyAppUpdate must NOT mark release installed before APK finishes installing');
+  assert.deepEqual(opened, [{ url: 'https://example.com/stockeasy-v999.apk', target: '_system' }]);
+});
