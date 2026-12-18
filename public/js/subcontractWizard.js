@@ -1894,10 +1894,22 @@
     }
 
     // Расчет финансового баланса:
-    // Заказчик (платят нам) → Расход: Подрядчик (СМР) → Расход: Доп. расходы → Нам (Операционный остаток)
+    // Заказчик (платят нам) → Расход: Подрядчик (СМР) → Расход: Доп. расходы → Расход: ТМЦ + доставка → Операционный остаток
+    var getSmrTmcBalanceData = function(tid, taskObj) {
+      if (String(window._cardItemsTaskId || '') === String(tid)) {
+        var itSum = Number(window._cardItemsTotal || 0);
+        var delSum = Number(window._cardDeliveryCost || 0);
+        return { items: itSum, delivery: delSum, total: Math.round((itSum + delSum) * 100) / 100 };
+      }
+      var fallbackTmc = Number(taskObj && taskObj.tmc || 0);
+      return { items: fallbackTmc, delivery: 0, total: fallbackTmc };
+    };
+    window._getSmrTmcBalanceData = getSmrTmcBalanceData;
+
     var custAmount = Number(t.amount || 0);
     var taxCalc = window._calculateSmrTaxes(totalSubAmount, curTaxMode, isTaxIncluded, taskId);
-    var totalOutflow = taxCalc.totalWithTax + totalThirdPartyAmount;
+    var tmcBal = getSmrTmcBalanceData(taskId, t);
+    var totalOutflow = Math.round((taxCalc.totalWithTax + totalThirdPartyAmount + tmcBal.total) * 100) / 100;
     var netMargin = custAmount > 0 ? (custAmount - totalOutflow) : 0;
     var netMarginPct = custAmount > 0 ? Math.round((netMargin / custAmount) * 100) : 0;
     var curOwnObj = ownList.find(function(oc){ return oc.id === curOwnId; }) || {};
@@ -2289,10 +2301,17 @@
             '<div id="smr_balance_tp_' + escHtml(taskId) + '" style="font-size:1.1rem;font-weight:800;color:#6b21a8;margin-top:2px">' + window.fmtMoneyPrecise(totalThirdPartyAmount) + '</div>' +
             '<div id="smr_balance_tp_note_' + escHtml(taskId) + '" style="font-size:.7rem;color:var(--text-2);margin-top:1px">' + escHtml(thirdPartyPaymentNote) + '</div>' +
           '</div>' +
+          '<div style="background:#fff;border:1.5px solid var(--border);border-radius:6px;padding:8px 12px">' +
+            '<div style="font-size:.72rem;color:#1d4ed8;font-weight:600">📦 РАСХОД: ТМЦ + ДОСТАВКА</div>' +
+            '<div id="smr_balance_tmc_' + escHtml(taskId) + '" style="font-size:1.1rem;font-weight:800;color:#1d4ed8;margin-top:2px">' + window.fmtMoneyPrecise(tmcBal.total) + '</div>' +
+            '<div id="smr_balance_tmc_note_' + escHtml(taskId) + '" style="font-size:.7rem;color:var(--text-2);margin-top:1px">' +
+              (tmcBal.total > 0 ? ('ТМЦ: ' + window.fmtMoneyPrecise(tmcBal.items) + ' · Доставка: ' + window.fmtMoneyPrecise(tmcBal.delivery)) : 'Нет затрат ТМЦ') +
+            '</div>' +
+          '</div>' +
           '<div id="smr_balance_margin_box_' + escHtml(taskId) + '" style="background:' + (netMargin >= 0 ? '#f0fdf4' : '#fef2f2') + ';border:1.5px solid ' + (netMargin >= 0 ? '#86efac' : '#fca5a5') + ';border-radius:6px;padding:8px 12px">' +
-            '<div style="font-size:.72rem;color:' + (netMargin >= 0 ? '#166534' : '#991b1b') + ';font-weight:700">💰 ОПЕРАЦИОННЫЙ ОСТАТОК (ДО ВЫЧЕТА ТМЦ)</div>' +
+            '<div style="font-size:.72rem;color:' + (netMargin >= 0 ? '#166534' : '#991b1b') + ';font-weight:700">💰 ОПЕРАЦИОННЫЙ ОСТАТОК</div>' +
             '<div id="smr_balance_margin_' + escHtml(taskId) + '" style="font-size:1.15rem;font-weight:900;color:' + (netMargin >= 0 ? '#16a34a' : '#dc2626') + ';margin-top:2px">' + window.fmtMoneyPrecise(netMargin) + ' <span style="font-size:.8rem;font-weight:700">(' + netMarginPct + '%)</span></div>' +
-            '<div style="font-size:.7rem;color:' + (netMargin >= 0 ? '#15803d' : '#b91c1c') + ';margin-top:1px">' + escHtml(curOwnName) + '</div>' +
+            '<div style="font-size:.7rem;color:' + (netMargin >= 0 ? '#15803d' : '#b91c1c') + ';margin-top:1px">Заказчик − СМР − Допы − ТМЦ (' + escHtml(curOwnName) + ')</div>' +
           '</div>' +
         '</div>' +
         '<div style="display:flex;justify-content:flex-end;align-items:center">' +
@@ -2417,7 +2436,10 @@
     var taxCalc = window._calculateSmrTaxes(totalSubAmount, taxCfg.mode, taxCfg.included, taskId);
 
     var custAmount = Number(t.amount || 0);
-    var totalOutflow = Math.round((taxCalc.totalWithTax + totalThirdPartyAmount) * 100) / 100;
+    var tmcBal = (typeof window._getSmrTmcBalanceData === 'function')
+      ? window._getSmrTmcBalanceData(taskId, t)
+      : { items: Number(t.tmc || 0), delivery: 0, total: Number(t.tmc || 0) };
+    var totalOutflow = Math.round((taxCalc.totalWithTax + totalThirdPartyAmount + tmcBal.total) * 100) / 100;
     var netMargin = custAmount > 0 ? (Math.round((custAmount - totalOutflow) * 100) / 100) : 0;
     var netMarginPct = custAmount > 0 ? Math.round((netMargin / custAmount) * 100) : 0;
 
@@ -2466,6 +2488,16 @@
         : 'Нет затрат';
     }
 
+    var elBalTmc = document.getElementById('smr_balance_tmc_' + taskId);
+    if (elBalTmc) elBalTmc.textContent = window.fmtMoneyPrecise(tmcBal.total);
+
+    var elBalTmcNote = document.getElementById('smr_balance_tmc_note_' + taskId);
+    if (elBalTmcNote) {
+      elBalTmcNote.textContent = tmcBal.total > 0
+        ? ('ТМЦ: ' + window.fmtMoneyPrecise(tmcBal.items) + ' · Доставка: ' + window.fmtMoneyPrecise(tmcBal.delivery))
+        : 'Нет затрат ТМЦ';
+    }
+
     var elBalMargin = document.getElementById('smr_balance_margin_' + taskId);
     if (elBalMargin) {
       elBalMargin.innerHTML = window.fmtMoneyPrecise(netMargin) + ' <span style="font-size:.8rem;font-weight:700">(' + netMarginPct + '%)</span>';
@@ -2494,8 +2526,13 @@
     if (typeof window._updateSubOrderFinalLabels === 'function') {
       window._updateSubOrderFinalLabels(taskId);
     }
+  };
 
-
+  window.syncSmrFinancialBalanceTmc = function(taskId) {
+    if (!taskId) return;
+    if (document.getElementById('smr_financial_balance_box_' + taskId) && typeof window._refreshSmrCalculations === 'function') {
+      window._refreshSmrCalculations(taskId);
+    }
   };
 
   window._toggleSmrAddMenu = function(taskId) {

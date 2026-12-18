@@ -4429,3 +4429,29 @@ body.prov-xray-active [data-prov]:not(.prov-has-data):not(input):not(select):not
     max-height: 440px;
   }
 }
+
+.tmc-summary-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: .8rem;
+  color: var(--text-2);
+}
+.shipments-summary-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  padding: 7px 12px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: .8rem;
+  color: var(--text-2);
+}

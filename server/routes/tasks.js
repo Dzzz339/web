@@ -13,15 +13,9 @@ import { appendHistory, patchRawData } from '../services/taskState.js';
 const escHtml = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 async function recalcTaskAmount(db, taskId) {
-  await db.query(`
-    UPDATE tasks t SET amount = s.total
-    FROM (
-      SELECT SUM(amount_customer) AS total
-      FROM task_items
-      WHERE task_id = $1 AND COALESCE(price_customer, 0) > 0
-    ) s
-    WHERE t.id = $1 AND COALESCE(s.total, 0) > 0
-  `, [taskId]);
+  // task_items используется как таблица закупки ТМЦ и оборудования:
+  // изменение закупочных цен не должно перезаписывать сумму контракта с Заказчиком (tasks.amount).
+  return;
 }
 import { getOrCreateTaskRoom } from '../services/chatAccess.js';
 import { uploadAttachment, UPLOADS_DIR, fixUtf8Filename } from '../middleware/upload.js';

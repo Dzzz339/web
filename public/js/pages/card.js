@@ -1124,6 +1124,13 @@ function openCard(id) {
   }
   S.cardId = id;
   S.lastOpenedTaskId = id;
+  if (String(window._cardItemsTaskId || '') !== String(id)) {
+    window._cardItemsTaskId = String(id);
+    window._cardItemsTotal = 0;
+    window._cardDeliveryCost = 0;
+    window._cardShippedTmcTotal = 0;
+    window._cardShippedCount = 0;
+  }
   if (!S.cardTab) S.cardTab = 'main';
   S.cardDraft = {};
   S.cardConfirmOpen = false;
@@ -2539,14 +2546,18 @@ function pageCard() {
       '</div>' +
     '</div>' +
     (!isWorker ? (
-      '<div id="cardItemsSummaryBar" style="display:flex;gap:18px;background:var(--bg);padding:10px 14px;border-radius:8px;border:1px solid var(--border);margin-bottom:.75rem;font-size:.82rem;flex-wrap:wrap;align-items:center">' +
-        '<div>Сумма ТМЦ: <b id="cardSummaryCont" style="font-size:1.15rem;font-weight:800;color:var(--text)">0 ₽</b></div>' +
-        '<div>Стоимость доставок: <b id="cardSummaryDelivery" style="font-size:1.0rem;font-weight:700;color:var(--text-2)">0 ₽</b></div>' +
+      '<div id="cardItemsSummaryBar" style="display:flex;gap:14px;background:var(--bg);padding:10px 14px;border-radius:8px;border:1px solid var(--border);margin-bottom:.75rem;font-size:.82rem;flex-wrap:wrap;align-items:center">' +
+        '<div>Все ТМЦ: <b id="cardSummaryCont" style="font-size:1.1rem;font-weight:800;color:var(--text)">0 ₽</b></div>' +
+        '<div>Доставки: <b id="cardSummaryDelivery" style="font-size:1.0rem;font-weight:700;color:var(--text-2)">0 ₽</b></div>' +
         '<div style="background:#eff6ff;padding:4px 10px;border-radius:6px;border:1px solid #bfdbfe">' +
-          'ИТОГО ТМЦ + доставка: <b id="cardSummaryTotalWithDelivery" style="font-size:1.15rem;font-weight:800;color:#1e40af">0 ₽</b>' +
+          'ИТОГО ТМЦ + доставка: <b id="cardSummaryTotalWithDelivery" style="font-size:1.1rem;font-weight:800;color:#1e40af">0 ₽</b>' +
         '</div>' +
-        '<div>В т.ч. для Заказчика: <b id="cardSummaryCust" style="color:var(--text-2)">0 ₽</b></div>' +
-        '<div>Маржа по ТМЦ: <b id="cardSummaryMargin" style="color:var(--green)">0 ₽</b></div>' +
+        '<div id="cardSummarySelectedWrap" class="tmc-summary-pill" style="display:none">' +
+          'Отмечено (<span id="cardSummarySelectedCount">0</span>): <b id="cardSummarySelectedSum">0 ₽</b>' +
+        '</div>' +
+        '<div id="cardSummaryShippedWrap" class="tmc-summary-pill">' +
+          'В отгрузках (<span id="cardSummaryShippedCount">0</span>): <b id="cardSummaryShippedSum">0 ₽</b>' +
+        '</div>' +
       '</div>' +
       '<div id="itemsBlockBody" class="card-collapsible-body">' +
       '<div id="materialsGroupActionBar" style="display:none;background:#f8fafc;border:1.5px solid #cbd5e1;border-radius:8px;padding:8px 12px;margin-bottom:.75rem;align-items:center;gap:10px;flex-wrap:wrap">' +
@@ -2613,10 +2624,10 @@ function pageCard() {
   var subcontractsBlock = '<div class="card p" style="margin-bottom:1rem;border:1.5px solid var(--border)">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:.75rem">' +
       '<div>' +
-        '<div class="sec-title" style="margin:0;font-size:1.05rem">🤝 Исходящие поручения субподрядчикам</div>' +
-        '<div style="font-size:.78rem;color:var(--text-3);margin-top:2px">Назначение подрядчиков (СКС, ВОЛС, ПНР), формирование Заказ-нарядов и Писем на допуск</div>' +
+        '<div class="sec-title" style="margin:0;font-size:1.05rem">🤝 Поручения и документы субподряда</div>' +
+        '<div style="font-size:.78rem;color:var(--text-3);margin-top:2px">Назначенные подрядчики, документы (Договор, Приложение №2, Акты, Счёт, Допуск, Доверенность) и приёмка СМР</div>' +
       '</div>' +
-      (!isLocked ? '<button class="btn btn-sm btn-primary" onclick="openSubcontractWizardModal(\'' + eid + '\')">🪄 Мастер назначения субподряда</button>' : '') +
+      (!isLocked ? '<button id="btnSubcontractWizardTop" class="btn btn-sm btn-primary" onclick="openSubcontractWizardModal(\'' + eid + '\')">🪄 Мастер назначения субподряда</button>' : '') +
     '</div>' +
     '<div id="cardSubcontractsContainer" class="t3">Загрузка субподрядов…</div>' +
     (function() {
@@ -3900,6 +3911,9 @@ window.onTaskItemCheckChange = function() {
   var countEl = document.getElementById('batchSelectedCount');
   var allChks = document.querySelectorAll('.task-item-chk');
   var selectAllEl = document.getElementById('selectAllTaskItems');
+  var selWrap = document.getElementById('cardSummarySelectedWrap');
+  var selCountEl = document.getElementById('cardSummarySelectedCount');
+  var selSumEl = document.getElementById('cardSummarySelectedSum');
 
   if (countEl) countEl.textContent = String(chks.length);
   if (bar) {
@@ -3907,6 +3921,29 @@ window.onTaskItemCheckChange = function() {
   }
   if (selectAllEl) {
     selectAllEl.checked = (allChks.length > 0 && chks.length === allChks.length);
+  }
+
+  var selSum = 0;
+  chks.forEach(function(cb) {
+    var itemId = String(cb.value || '');
+    var it = (window._currentTaskItems || []).find(function(x) { return String(x.id) === itemId; });
+    if (it) {
+      var unitPrice = Number(it.price_contractor || it.price_customer || 0);
+      var qtyVal = (it.quantity !== null && it.quantity !== undefined && it.quantity !== '') ? Number(it.quantity) : null;
+      var lineSum = qtyVal !== null ? (qtyVal * unitPrice) : Number(it.amount_contractor || it.amount_customer || 0);
+      selSum += (Number(lineSum) || 0);
+    }
+  });
+  if (selWrap && selCountEl && selSumEl) {
+    if (chks.length > 0) {
+      selWrap.style.display = 'inline-flex';
+      selCountEl.textContent = String(chks.length);
+      selSumEl.textContent = fmtMoney(selSum);
+    } else {
+      selWrap.style.display = 'none';
+      selCountEl.textContent = '0';
+      selSumEl.textContent = '0 ₽';
+    }
   }
 };
 
@@ -4080,6 +4117,9 @@ window.updateTotalWithDelivery = function() {
     footEl.textContent = fmtMoney(tot);
     footEl.setAttribute('data-prov-calc', 'ИТОГО = ТМЦ (' + fmtMoney(tmc) + ') + Доставка (' + fmtMoney(del) + ')');
   }
+  if (typeof window.syncSmrFinancialBalanceTmc === 'function' && typeof S !== 'undefined' && S.cardId) {
+    window.syncSmrFinancialBalanceTmc(S.cardId);
+  }
   if (typeof window.applyProvenanceMarkers === 'function' && typeof S !== 'undefined' && S.cardId) {
     window.applyProvenanceMarkers(S.cardId);
   }
@@ -4162,6 +4202,7 @@ window.applyItemsTableFilters = function() {
 };
 
 function updateItemsSummary(taskId, items) {
+  window._cardItemsTaskId = String(taskId);
   var countBadge = document.getElementById('cardItemsCountBadge');
   if (countBadge) countBadge.textContent = (items ? items.length : 0) + ' позиций';
   var tabBadge = document.getElementById('cardTabItemsBadge');
@@ -4170,12 +4211,15 @@ function updateItemsSummary(taskId, items) {
   var t = (S.tasks || []).find(function(x){ return String(x.id) === String(taskId); });
   var defaultContr = t ? (t.contractor || (t.subcontract && t.subcontract.contractor_name) || '') : '';
 
-  var totalCust = 0, totalCont = 0;
+  var totalCont = 0;
   var contractorsMap = {};
 
   (items || []).forEach(function(it) {
-    totalCust += Number(it.amount_customer) || 0;
-    totalCont += Number(it.amount_contractor) || 0;
+    var lineSum = Number(it.amount_contractor || it.amount_customer || 0);
+    if (!lineSum && it.quantity !== null && it.quantity !== undefined && it.quantity !== '') {
+      lineSum = (Number(it.quantity) || 0) * Number(it.price_contractor || it.price_customer || 0);
+    }
+    totalCont += lineSum;
     var cName = it.contractor_name || defaultContr;
     if (!cName && it.contractor_id) {
       var found = (S.contractors || []).find(function(c) { return c.id === it.contractor_id; });
@@ -4186,27 +4230,14 @@ function updateItemsSummary(taskId, items) {
     }
   });
 
-  window._cardItemsTotal = totalCont;
+  window._cardItemsTotal = Math.round(totalCont * 100) / 100;
   window.updateTotalWithDelivery();
-
-  var margin = totalCust - totalCont;
-  var marginPct = totalCust > 0 ? Math.round((margin / totalCust) * 100) : 0;
-
-  var custEl = document.getElementById('cardSummaryCust');
-  if (custEl) {
-    custEl.textContent = fmtMoney(totalCust);
-    custEl.setAttribute('data-prov-calc', 'Сумма для Заказчика по позициям спецификации = ' + fmtMoney(totalCust));
+  if (typeof window.onTaskItemCheckChange === 'function') {
+    window.onTaskItemCheckChange();
   }
 
   var contEl = document.getElementById('cardSummaryCont');
   if (contEl) contEl.textContent = fmtMoney(totalCont);
-
-  var marginEl = document.getElementById('cardSummaryMargin');
-  if (marginEl) {
-    marginEl.textContent = fmtMoney(margin) + ' (' + marginPct + '%)';
-    marginEl.style.color = margin >= 0 ? 'var(--green)' : 'var(--red)';
-    marginEl.setAttribute('data-prov-calc', 'Маржа ТМЦ = Заказчик (' + fmtMoney(totalCust) + ') − Себестоимость (' + fmtMoney(totalCont) + ')');
-  }
   if (typeof window.applyProvenanceMarkers === 'function') {
     window.applyProvenanceMarkers(taskId);
   }
@@ -4430,13 +4461,35 @@ window.loadCardShipments = function(taskId) {
       if (!Array.isArray(list)) list = [];
       if (badge) badge.textContent = list.length + ' отгрузок';
 
+      window._cardItemsTaskId = String(taskId);
       var totalDelivery = 0;
+      var totalShippedTmc = 0;
+      var activeShipmentsCount = 0;
+      var draftShippedTmc = 0;
       list.forEach(function(s) {
         if (s.status !== 'cancelled') {
+          activeShipmentsCount++;
           totalDelivery += Number(s.delivery_cost) || 0;
+          var sAmt = Number(s.items_amount) || 0;
+          totalShippedTmc += sAmt;
+          if (s.status === 'draft') draftShippedTmc += sAmt;
         }
       });
-      window._cardDeliveryCost = totalDelivery;
+      window._cardDeliveryCost = Math.round(totalDelivery * 100) / 100;
+      window._cardShippedTmcTotal = Math.round(totalShippedTmc * 100) / 100;
+      window._cardShippedCount = activeShipmentsCount;
+
+      var shipCountEl = document.getElementById('cardSummaryShippedCount');
+      var shipSumEl = document.getElementById('cardSummaryShippedSum');
+      var shipWrapEl = document.getElementById('cardSummaryShippedWrap');
+      if (shipCountEl) shipCountEl.textContent = String(activeShipmentsCount);
+      if (shipSumEl) shipSumEl.textContent = fmtMoney(totalShippedTmc);
+      if (shipWrapEl) {
+        shipWrapEl.title = draftShippedTmc > 0
+          ? ('В т.ч. в черновиках: ' + fmtMoney(draftShippedTmc) + ', отправлено/принято: ' + fmtMoney(totalShippedTmc - draftShippedTmc))
+          : 'Сумма ТМЦ по всем активным отгрузкам';
+      }
+
       if (typeof window.updateTotalWithDelivery === 'function') {
         window.updateTotalWithDelivery();
       }
@@ -4506,6 +4559,7 @@ window.loadCardShipments = function(taskId) {
         '</tr>';
       }).join('');
 
+      var totalShippedAll = totalShippedTmc + totalDelivery;
       container.innerHTML = '<div style="overflow-x:auto;max-width:100%">' +
         '<table style="width:100%;border-collapse:collapse;text-align:left;line-height:1.25">' +
           '<thead><tr style="background:var(--bg);font-size:.72rem;color:var(--text-3);border-bottom:1.5px solid var(--border)">' +
@@ -4521,7 +4575,14 @@ window.loadCardShipments = function(taskId) {
             '<th style="padding:5px 6px;width:130px;text-align:right">Действия</th>' +
           '</tr></thead>' +
           '<tbody>' + rowsHtml + '</tbody>' +
-        '</table></div>';
+        '</table></div>' +
+        (!isWorker
+          ? ('<div class="shipments-summary-footer">' +
+               '<span>Итого по отгрузкам (' + activeShipmentsCount + '):</span> ' +
+               '<b>ТМЦ ' + fmtMoney(totalShippedTmc) + '</b> + <b>Доставка ' + fmtMoney(totalDelivery) + '</b> = ' +
+               '<b style="color:#1e40af">' + fmtMoney(totalShippedAll) + '</b>' +
+             '</div>')
+          : '');
 
       // Навешивание слушателей событий
       container.querySelectorAll('.btn-view-shipment').forEach(function(btn) {
@@ -7741,35 +7802,70 @@ function loadCardMaterials(taskId) {
           ? '<span style="color:var(--green);font-weight:600">' + (remainder % 1 === 0 ? remainder : remainder.toFixed(1)) + ' ' + (m.unit || 'шт') + '</span>'
           : '<span style="color:var(--red);font-weight:600">Перерасход (+' + Math.abs(remainder % 1 === 0 ? remainder : remainder.toFixed(1)) + ' ' + (m.unit || 'шт') + ')</span>');
 
-      var isCable = (m.name && m.name.toLowerCase().includes('кабель')) || (m.code && m.code.includes('CABLE')) || (m.unit === 'м' && m.name && m.name.toLowerCase().includes('витая'));
+      var cableInfo = (typeof window._classifyCableForKj === 'function')
+        ? window._classifyCableForKj(m.name, m.code, m.unit)
+        : { isCable: false };
       var kjTotalCableLen = (window._curTaskTotalCableLen && window._curTaskTotalCableLen[taskId] !== undefined)
         ? window._curTaskTotalCableLen[taskId]
         : (window._curTotalCableLen || 0);
 
       var cableMatchHtml = '';
-      if (isCable && curQty !== null) {
+      if (cableInfo.isCable) {
         if (kjTotalCableLen > 0) {
-          var diffPct = Math.round(((curQty - kjTotalCableLen) / kjTotalCableLen) * 100);
-          var badgeText = (diffPct > 0 ? ('+' + diffPct + '%') : (diffPct === 0 ? '0% чистый' : (diffPct + '%')));
-          var isStandard = diffPct >= 0 && diffPct <= 15;
-          cableMatchHtml = '<div style="margin-top:4px;background:#f8fafc;border:1px solid #e2e8f0;padding:4px 6px;border-radius:4px;font-size:.7rem;text-align:left">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">' +
-              '<span style="font-weight:600;color:#2563eb">📏 По КЖ: ' + kjTotalCableLen.toFixed(1) + ' м</span>' +
-              '<span class="badge ' + (isStandard ? 'b-green' : 'b-amber') + '" style="font-size:.65rem;padding:1px 4px">' + badgeText + '</span>' +
-            '</div>' +
-            (!isDone && !isLogistAccepted ? (
-              '<div style="display:flex;align-items:center;gap:3px">' +
-                '<select class="inp" id="reserve_sel_' + rowKey + '" style="font-size:.7rem;padding:1px 3px;height:22px" onchange="window._applyCableReserve(\'' + encodeURIComponent(taskId) + '\', \'' + rowKey + '\', this.value, ' + kjTotalCableLen + ')">' +
-                  '<option value="">Запас...</option>' +
-                  '<option value="0">0% (' + Math.round(kjTotalCableLen) + ' м)</option>' +
-                  '<option value="5">+5% (' + Math.round(kjTotalCableLen * 1.05) + ' м)</option>' +
-                  '<option value="7"' + (diffPct === 7 ? ' selected' : '') + '>+7% (' + Math.round(kjTotalCableLen * 1.07) + ' м, стандарт)</option>' +
-                  '<option value="10">+10% (' + Math.round(kjTotalCableLen * 1.10) + ' м)</option>' +
+          if (cableInfo.isMeters && curQty !== null) {
+            var diffPct = Math.round(((curQty - kjTotalCableLen) / kjTotalCableLen) * 100);
+            var badgeText = (diffPct > 0 ? ('+' + diffPct + '%') : (diffPct === 0 ? '0% чистый' : (diffPct + '%')));
+            var isStandard = diffPct >= 0 && diffPct <= 15;
+            cableMatchHtml = '<div style="margin-top:4px;background:#f8fafc;border:1px solid #e2e8f0;padding:4px 6px;border-radius:4px;font-size:.7rem;text-align:left">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">' +
+                '<span style="font-weight:600;color:#2563eb">📏 По КЖ: ' + kjTotalCableLen.toFixed(1) + ' м</span>' +
+                '<span class="badge ' + (isStandard ? 'b-green' : 'b-amber') + '" style="font-size:.65rem;padding:1px 4px">' + badgeText + '</span>' +
+              '</div>' +
+              (!isDone && !isLogistAccepted ? (
+                '<div style="display:flex;align-items:center;gap:3px">' +
+                  '<select class="select" id="reserve_sel_' + rowKey + '" onchange="window._applyCableReserve(\'' + encodeURIComponent(taskId) + '\', \'' + rowKey + '\', this.value, ' + kjTotalCableLen + ')">' +
+                    '<option value="">Запас...</option>' +
+                    '<option value="0">0% (' + Math.round(kjTotalCableLen) + ' м)</option>' +
+                    '<option value="5">+5% (' + Math.round(kjTotalCableLen * 1.05) + ' м)</option>' +
+                    '<option value="7"' + (diffPct === 7 ? ' selected' : '') + '>+7% (' + Math.round(kjTotalCableLen * 1.07) + ' м, стандарт)</option>' +
+                    '<option value="10">+10% (' + Math.round(kjTotalCableLen * 1.10) + ' м)</option>' +
+                  '</select>' +
+                  '<button type="button" class="btn btn-xs btn-outline" style="font-size:.66rem;padding:1px 4px;height:22px;white-space:nowrap" onclick="window._applyCableReserve(\'' + encodeURIComponent(taskId) + '\', \'' + rowKey + '\', \'7\', ' + kjTotalCableLen + ')" title="Подставить стандартный запас +7%">⚡ +7%</button>' +
+                '</div>'
+              ) : '') +
+            '</div>';
+          } else if (!cableInfo.isMeters) {
+            window._cableCoilLenMap = window._cableCoilLenMap || {};
+            var coilLen = Number(window._cableCoilLenMap[rowKey] || cableInfo.detectedCoilLen || 305);
+            var neededCoils = (kjTotalCableLen / coilLen).toFixed(2);
+            var factMeters = curQty !== null ? (curQty * coilLen) : null;
+            var coilBadgeCls = 'b-gray';
+            var coilBadgeTxt = '≈ ' + neededCoils + ' бухт';
+            if (factMeters !== null) {
+              if (factMeters >= kjTotalCableLen) {
+                coilBadgeCls = 'b-green';
+                coilBadgeTxt = 'хватает (' + Math.round(factMeters) + ' м из ' + coilLen + ' м)';
+              } else {
+                coilBadgeCls = 'b-amber';
+                coilBadgeTxt = 'не хватает (' + Math.round(factMeters) + ' м < ' + Math.round(kjTotalCableLen) + ' м)';
+              }
+            }
+            cableMatchHtml = '<div id="kj_coil_box_' + rowKey + '" style="margin-top:4px;background:#f8fafc;border:1px solid #e2e8f0;padding:4px 6px;border-radius:4px;font-size:.7rem;text-align:left">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;margin-bottom:3px">' +
+                '<span style="font-weight:600;color:#2563eb">📏 По КЖ: ' + kjTotalCableLen.toFixed(1) + ' м (≈ ' + neededCoils + ' шт)</span>' +
+                '<span class="badge ' + coilBadgeCls + ' js-coil-badge" style="font-size:.65rem;padding:1px 4px">' + coilBadgeTxt + '</span>' +
+              '</div>' +
+              '<div style="display:flex;align-items:center;gap:4px">' +
+                '<select class="select js-cable-coil-sel" data-row-key="' + escHtml(String(rowKey)) + '" data-kj-len="' + kjTotalCableLen + '" data-cur-qty="' + (curQty !== null ? curQty : '') + '" aria-label="Метраж бухты/катушки">' +
+                  '<option value="305"' + (coilLen === 305 ? ' selected' : '') + '>305 м (бухта UTP)</option>' +
+                  '<option value="500"' + (coilLen === 500 ? ' selected' : '') + '>500 м (катушка)</option>' +
+                  '<option value="100"' + (coilLen === 100 ? ' selected' : '') + '>100 м</option>' +
+                  '<option value="200"' + (coilLen === 200 ? ' selected' : '') + '>200 м</option>' +
+                  '<option value="1000"' + (coilLen === 1000 ? ' selected' : '') + '>1000 м</option>' +
                 '</select>' +
-                '<button type="button" class="btn btn-xs btn-outline" style="font-size:.66rem;padding:1px 4px;height:22px;white-space:nowrap" onclick="window._applyCableReserve(\'' + encodeURIComponent(taskId) + '\', \'' + rowKey + '\', \'7\', ' + kjTotalCableLen + ')" title="Подставить стандартный запас +7%">⚡ +7%</button>' +
-              '</div>'
-            ) : '') +
-          '</div>';
+              '</div>' +
+            '</div>';
+          }
         } else {
           cableMatchHtml = '<div style="font-size:.68rem;color:var(--text-3);margin-top:2px">📏 Длины в КЖ пока не заполнены</div>';
         }
@@ -7870,6 +7966,39 @@ function loadCardMaterials(taskId) {
     cont.querySelectorAll('.tmc-equip-input').forEach(function(inp) {
       inp.addEventListener('input', function() {
         window._onTmcFactChange(taskId);
+      });
+    });
+
+    cont.querySelectorAll('.js-cable-coil-sel').forEach(function(sel) {
+      sel.addEventListener('change', function() {
+        var rKey = sel.getAttribute('data-row-key');
+        var kjLen = Number(sel.getAttribute('data-kj-len') || 0);
+        var qRaw = sel.getAttribute('data-cur-qty');
+        var qInput = document.getElementById('fact_mat_' + rKey);
+        var qtyNum = qInput && qInput.value !== '' ? Number(qInput.value) : (qRaw !== '' ? Number(qRaw) : null);
+        var newCoil = Number(sel.value) || 305;
+        window._cableCoilLenMap = window._cableCoilLenMap || {};
+        window._cableCoilLenMap[rKey] = newCoil;
+
+        var boxEl = document.getElementById('kj_coil_box_' + rKey);
+        if (boxEl && kjLen > 0) {
+          var badgeEl = boxEl.querySelector('.js-coil-badge');
+          if (badgeEl) {
+            if (qtyNum !== null && !isNaN(qtyNum)) {
+              var factM = qtyNum * newCoil;
+              var ok = factM >= kjLen;
+              badgeEl.className = 'badge js-coil-badge ' + (ok ? 'b-green' : 'b-amber');
+              badgeEl.textContent = ok
+                ? ('хватает (' + Math.round(factM) + ' м из ' + newCoil + ' м)')
+                : ('не хватает (' + Math.round(factM) + ' м < ' + Math.round(kjLen) + ' м)');
+            } else {
+              badgeEl.className = 'badge js-coil-badge b-gray';
+              badgeEl.textContent = '≈ ' + (kjLen / newCoil).toFixed(2) + ' бухт';
+            }
+          }
+          var headSpan = boxEl.querySelector('span');
+          if (headSpan) headSpan.textContent = '📏 По КЖ: ' + kjLen.toFixed(1) + ' м (≈ ' + (kjLen / newCoil).toFixed(2) + ' шт)';
+        }
       });
     });
 
@@ -7980,6 +8109,25 @@ window._onTmcFactRowChange = function(taskId, rowKey) {
   if (totalEl) totalEl.textContent = totalAll === null ? 'Не заполнено' : totalAll.toLocaleString('ru-RU') + ' ₽';
 
   window._onTmcFactChange(taskId);
+};
+
+window._classifyCableForKj = function(name, code, unit) {
+  var low = String(name || '').toLowerCase();
+  var codeUp = String(code || '').toUpperCase();
+  var nonCableRe = /(кабель[\s-]*канал|короб|стяжк|хомут|орган|лоток|ввод|держател|клипс|угол|поворот|соединител|заглушк|тройник|патч[\s-]*корд|шнур|муфт|розетк|коннектор|разъ[её]м)/i;
+  if (nonCableRe.test(low)) {
+    return { isCable: false, isMeters: false, detectedCoilLen: null };
+  }
+  var cableRe = /(кабел|витая\s*пара|\butp\b|\bftp\b|\bsftp\b|оптич.*волокн|волоконно)/i;
+  var isCable = cableRe.test(low) || codeUp.indexOf('CABLE') !== -1;
+  if (!isCable) {
+    return { isCable: false, isMeters: false, detectedCoilLen: null };
+  }
+  var unitClean = String(unit || '').trim();
+  var isMeters = /^(м|м\.|п\.?м\.?|метр[а-я]*)$/i.test(unitClean);
+  var coilMatch = low.match(/\b(100|200|305|500|1000)\s*м(?![а-яёa-z0-9])/i);
+  var detectedCoilLen = coilMatch ? Number(coilMatch[1]) : null;
+  return { isCable: true, isMeters: isMeters, detectedCoilLen: detectedCoilLen };
 };
 
 window._applyCableReserve = function(taskId, rowKey, pctVal, baseLen) {
@@ -8808,6 +8956,17 @@ function loadCardSubcontracts(taskId) {
         return;
       }
 
+      var topWizBtn = document.getElementById('btnSubcontractWizardTop');
+      if (topWizBtn) {
+        if (subs.length > 0) {
+          topWizBtn.className = 'btn btn-sm btn-ghost';
+          topWizBtn.textContent = '+ Добавить доп. подрядчика';
+        } else {
+          topWizBtn.className = 'btn btn-sm btn-primary';
+          topWizBtn.textContent = '🪄 Мастер назначения субподряда';
+        }
+      }
+
       var activeSubsList = subs.filter(function(s) {
         return s && !['replaced', 'cancelled'].includes(String(s.status || '').toLowerCase());
       });
@@ -8839,6 +8998,22 @@ function loadCardSubcontracts(taskId) {
         var st = statusMap[sub.status] || { label: sub.status, cls: 'b-gray' };
         var isArchivedSub = ['replaced', 'cancelled'].includes(String(sub.status || '').toLowerCase());
         var priceStr = Number(sub.price_agreed || 0) > 0 ? fmtMoney(sub.price_agreed) : '—';
+        var priceDetailNote = '';
+        try {
+          var calcDet = (typeof sub.calculation_details === 'string')
+            ? JSON.parse(sub.calculation_details)
+            : sub.calculation_details;
+          if (calcDet && typeof calcDet === 'object') {
+            var smrPart = Number((calcDet.tax_details && (calcDet.tax_details.totalWithTax ?? calcDet.tax_details.baseSum)) || 0);
+            var tpLines = Array.isArray(calcDet.third_party_lines) ? calcDet.third_party_lines : [];
+            var tpThrough = tpLines
+              .filter(function(tp) { return tp && tp.payment_type === 'through_contractor'; })
+              .reduce(function(acc, tp) { return acc + (Number(tp.amount) || 0); }, 0);
+            if (smrPart > 0 && tpThrough > 0) {
+              priceDetailNote = ' <span style="font-size:.73rem;font-weight:400;color:var(--text-2)">(СМР ' + fmtMoney(smrPart) + ' + допы ' + fmtMoney(tpThrough) + ')</span>';
+            }
+          }
+        } catch (eDet) {}
         var deadlineStr = sub.deadline ? sub.deadline.slice(0, 10).split('-').reverse().join('.') : '—';
 
         html += '<div style="border:1.5px solid var(--border);border-radius:8px;padding:12px;background:' + (isArchivedSub ? '#f8fafc;opacity:.75' : '#fff') + '">' +
@@ -8863,7 +9038,7 @@ function loadCardSubcontracts(taskId) {
           '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:8px;background:var(--bg);padding:8px 10px;border-radius:6px;font-size:.8rem;margin-bottom:10px">' +
             '<div>Вид работ: <b>' + escHtml(sub.work_type) + '</b></div>' +
             '<div>Объем портов: <b style="color:var(--text)">' + (sub.ports_count != null ? (sub.ports_count + ' шт.') : '—') + '</b></div>' +
-            '<div>Сумма субподряда: <b style="color:var(--blue)">' + priceStr + '</b></div>' +
+            '<div>Сумма субподряда: <b style="color:var(--blue)">' + priceStr + '</b>' + priceDetailNote + '</div>' +
             (sub.distance_km ? '<div>Удалённость: <b>' + escHtml(sub.distance_km) + ' км</b></div>' : '') +
             (sub.own_company_name ? '<div>Генподрядчик: <b style="color:var(--primary)">' + escHtml(sub.own_company_name) + '</b></div>' : '') +
             (sub.contract_number ? '<div>Договор: <b>' + escHtml(sub.contract_number) + (sub.contract_date ? (' от ' + escHtml(sub.contract_date.slice(0,10).split('-').reverse().join('.'))) : '') + '</b></div>' : '') +
