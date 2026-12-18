@@ -2200,10 +2200,35 @@ function pageCard() {
     '</div>'
   ) : '';
 
+  var archCheck = (t.rawData && t.rawData.archiveCheck) || (t.raw_data && t.raw_data.archiveCheck);
+  var roleLowForCheck = (S.user && S.user.role) ? String(S.user.role).toLowerCase() : '';
+  var canResolveArchCheck = ['admin', 'director', 'manager', 'to_engineer', 'logistics'].indexOf(roleLowForCheck) !== -1;
+  var archiveCheckBannerHtml = '';
+  if (archCheck && archCheck.needsReview) {
+    var acCls = archCheck.severity === 'error' ? 'task-archive-check-error' : 'task-archive-check-warn';
+    var acTitle = archCheck.severity === 'error' ? '❗ Обнаружено расхождение адресов/данных при разборе архива' : '⚠️ Требуется ручная сверка схемы/адреса из архива';
+    var acMsgs = Array.isArray(archCheck.messages) && archCheck.messages.length ? archCheck.messages.map(escHtml).join(' ') : 'Сверьте адрес на схеме и в заказе.';
+    var acAddrs = [];
+    if (archCheck.orderAddress) acAddrs.push('Заказ: ' + archCheck.orderAddress);
+    if (archCheck.schemeAddress) acAddrs.push('Схема: ' + archCheck.schemeAddress);
+    if (archCheck.checklistAddress) acAddrs.push('Чек-лист: ' + archCheck.checklistAddress);
+    archiveCheckBannerHtml = '<div id="task_archive_check_banner" class="task-archive-check-banner ' + acCls + '">' +
+      '<div>' +
+        '<div class="task-archive-check-title">' + acTitle + '</div>' +
+        '<div>' + acMsgs + '</div>' +
+        (acAddrs.length ? '<div class="task-archive-check-sub">' + escHtml(acAddrs.join(' · ')) + '</div>' : '') +
+      '</div>' +
+      (canResolveArchCheck
+        ? '<button type="button" id="btn_resolve_archive_check" class="btn btn-xs btn-ghost" data-resolve-archive-check="' + eid + '">✓ Проверено (снять маркер)</button>'
+        : '') +
+    '</div>';
+  }
+
   var stickyHeader = '<div class="card-sticky-topbar">' +
     hdr +
     splitGroupBarHtml +
     compactActionBar +
+    archiveCheckBannerHtml +
     tabsNav +
   '</div>';
 
@@ -11711,3 +11736,42 @@ window.runAiPhotoQcForTask = function(taskId) {
     if (typeof updateAiToolChipsUI === 'function') updateAiToolChipsUI();
   }, 120);
 };
+
+window.resolveTaskArchiveCheck = function(taskId, btnEl) {
+  if (!taskId) return;
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = 'Сохранение...';
+  }
+  api('/tasks/' + encodeURIComponent(taskId) + '/archive-check/resolve', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({})
+  }).then(function(res) {
+    var tObj = (S.tasks || []).find(function(x) { return String(x.id) === String(taskId); });
+    if (tObj) {
+      tObj.rawData = tObj.rawData || {};
+      tObj.rawData.archiveCheck = (res && res.archiveCheck) ? res.archiveCheck : { needsReview: false, resolved: true };
+    }
+    var banner = document.getElementById('task_archive_check_banner');
+    if (banner) banner.remove();
+    if (typeof showToast === 'function') {
+      showToast('✅ Маркер сверки снят', 'info');
+    }
+  }).catch(function(err) {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = '✓ Проверено (снять маркер)';
+    }
+    alert('Ошибка снятия маркера: ' + (err && err.message ? err.message : 'Неизвестная ошибка'));
+  });
+};
+
+if (!window._archiveCheckResolveBound) {
+  window._archiveCheckResolveBound = true;
+  document.addEventListener('click', function(e) {
+    var btn = e.target.closest('[data-resolve-archive-check]');
+    if (!btn) return;
+    window.resolveTaskArchiveCheck(btn.getAttribute('data-resolve-archive-check'), btn);
+  });
+}

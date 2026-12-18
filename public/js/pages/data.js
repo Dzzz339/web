@@ -30,93 +30,100 @@ function pageData() {
 
   return '<h1 class="page-title">Данные и интеграции</h1>' +
     curBanner +
-    '<div style="display:grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; align-items: start;">' +
-      
-      // ЛЕВАЯ КОЛОНКА: СЦЕНАРИИ 1 И 2
-      '<div style="display:flex; flex-direction:column; gap:1.5rem">' +
+    // ВЕРХНЯЯ ПОЛОСА: 3 КОМПАКТНЫХ БЛОКА (СЦЕНАРИИ 1, 2 И ЗАГРУЗКА СЦЕНАРИЯ 3)
+    '<div class="data-top-grid">' +
 
-        // СЦЕНАРИЙ 1: УНИВЕРСАЛЬНАЯ ЗАГРУЗКА РЕЕСТРОВ И ТАБЛИЦ
-        '<div class="card p">' +
-          '<div class="fw7 mb" style="font-size:1.05rem; display:flex; align-items:center; justify-content:space-between">' +
-            '<span>📊 Сценарий 1: Загрузка реестров и таблиц</span>' +
-            '<span class="badge b-blue" style="font-size:.7rem">.xlsx / .xls / .docx</span>' +
+      // СЦЕНАРИЙ 1: УНИВЕРСАЛЬНАЯ ЗАГРУЗКА РЕЕСТРОВ И ТАБЛИЦ
+      '<div class="card data-top-card">' +
+        '<div>' +
+          '<div class="data-top-head">' +
+            '<span>📊 Сценарий 1: Таблицы</span>' +
+            '<span class="badge b-blue" style="font-size:.68rem">.xlsx / .docx</span>' +
           '</div>' +
-          '<p class="t2 mb" style="font-size:.82rem">Универсальный импорт: сводные таблицы заявок Заказчиков, списки специалистов (монтажники с паспортами) и реестры доверенностей.</p>' +
-          '<div class="upload-zone" id="uzone" onclick="document.getElementById(\'ufile\').click()" style="cursor:pointer">' +
-            '<input type="file" id="ufile" accept=".xlsx,.xls,.docx">' +
-            '<div style="font-size:2.2rem;margin-bottom:.4rem">📂</div>' +
-            '<div class="fw6">Нажмите или перетащите файл реестра</div>' +
-            '<div class="t3" style="font-size:.75rem;margin-top:4px">Сводные таблицы .xlsx, специалисты .docx / .xlsx, доверенности .xlsx</div>' +
-          '</div>' +
-          '<div id="ustatus" style="margin-top:1rem"></div>' +
+          '<p class="data-top-desc">Сводные таблицы заявок, списки монтажников и реестры доверенностей.</p>' +
         '</div>' +
-
-        // СЦЕНАРИЙ 2: РОБОТ / API ИНТЕГРАЦИЯ
-        '<div class="card p" style="background:#fafafa; border:1px dashed var(--border)">' +
-          '<div class="fw7 mb" style="font-size:1.05rem; display:flex; align-items:center; justify-content:space-between">' +
-            '<span>🤖 Сценарий 2: Робот / Внешнее API</span>' +
-            '<span class="badge b-green" style="font-size:.7rem">REST API</span>' +
+        '<div>' +
+          '<div class="upload-zone" id="uzone" onclick="document.getElementById(\'ufile\').click()" style="cursor:pointer; padding:.85rem">' +
+            '<input type="file" id="ufile" accept=".xlsx,.xls,.docx">' +
+            '<div style="font-size:1.5rem; margin-bottom:.25rem">📂</div>' +
+            '<div class="fw6" style="font-size:.82rem">Нажмите или перетащите файл</div>' +
+            '<div class="t3" style="font-size:.7rem; margin-top:2px">.xlsx / .xls / .docx</div>' +
           '</div>' +
-          '<p class="t2 mb" style="font-size:.82rem">Автоматическая синхронизация с порталами заказчиков через фоновые скрипты и вебхуки.</p>' +
-          '<div style="background:#18181b; color:#e4e4e7; border-radius:8px; padding:10px 14px; font-family:monospace; font-size:.75rem; margin-bottom:.75rem">' +
+          '<div id="ustatus" style="margin-top:.5rem"></div>' +
+        '</div>' +
+      '</div>' +
+
+      // СЦЕНАРИЙ 2: РОБОТ / API ИНТЕГРАЦИЯ
+      '<div class="card data-top-card data-top-card-api">' +
+        '<div>' +
+          '<div class="data-top-head">' +
+            '<span>🤖 Сценарий 2: Внешнее API</span>' +
+            '<span class="badge b-green" style="font-size:.68rem">REST API</span>' +
+          '</div>' +
+          '<p class="data-top-desc">Синхронизация с внешними скриптами и порталами заказчиков.</p>' +
+          '<div class="data-api-code">' +
             '<span style="color:#22c55e">POST</span> /api/tasks<br>' +
             '<span style="color:#71717a">Authorization: Bearer &lt;TOKEN&gt;</span>' +
           '</div>' +
-          '<div style="display:flex; justify-content:space-between; align-items:center; font-size:.8rem">' +
-            '<span class="t3">Статус службы интеграции: <b style="color:var(--green)">Активен</b></span>' +
-            '<button class="btn btn-sm btn-ghost" onclick="alert(\'API ключ: ' + (S.token ? S.token.slice(0,18)+'...' : 'Не авторизован') + '\')">Ключ доступа</button>' +
-          '</div>' +
         '</div>' +
-
+        '<div class="data-api-footer">' +
+          '<span class="t3">Статус: <b style="color:var(--green)">Активен</b></span>' +
+          '<button type="button" class="btn btn-sm btn-ghost" onclick="alert(\'API ключ: ' + (S.token ? S.token.slice(0,18)+'...' : 'Не авторизован') + '\')">Ключ доступа</button>' +
+        '</div>' +
       '</div>' +
 
-      // ПРАВАЯ КОЛОНКА: СЦЕНАРИЙ 3 (ОДИНОЧНАЯ ЗАЯВКА И ИИ)
-      '<div class="card p">' +
-        '<div class="fw7 mb" style="font-size:1.05rem; display:flex; align-items:center; justify-content:space-between">' +
-          '<span>📝 Сценарий 3: Одиночная заявка / ИИ</span>' +
-          '<span class="badge b-orange" style="font-size:.7rem">Ручной ввод</span>' +
+      // СЦЕНАРИЙ 3 (ШАПКА): ЗАГРУЗКА АРХИВОВ И ОЧЕРЕДЬ
+      '<div class="card data-top-card">' +
+        '<div>' +
+          '<div class="data-top-head">' +
+            '<span>📦 Сценарий 3: Загрузка и ИИ</span>' +
+            '<span class="badge b-orange" style="font-size:.68rem">.zip / .pdf</span>' +
+          '</div>' +
+          '<div style="display:flex; gap:.35rem; margin-bottom:8px; flex-wrap:wrap">' +
+            '<input type="file" id="ai_pdf_upload" accept=".pdf,.zip" multiple style="display:none">' +
+            '<button type="button" id="btn_ai_pdf_upload" class="btn btn-xs btn-ghost" style="color:var(--blue); border-color:var(--blue)" title="Извлечь данные из PDF или ZIP-архива(ов)">✨ Заполнить ИИ</button>' +
+            '<input type="file" id="ai_zip_upload" accept=".zip" multiple style="display:none">' +
+            '<button type="button" id="btn_ai_zip_upload" class="btn btn-xs btn-ghost" title="Загрузить один или несколько ZIP-архивов">📦 Архивы (.zip)</button>' +
+            '<input type="file" id="ai_zip_folder_upload" webkitdirectory directory multiple style="display:none">' +
+            '<button type="button" id="btn_ai_zip_folder_upload" class="btn btn-xs btn-ghost" title="Выбрать папку с ZIP-архивами на ПК">📁 Папка</button>' +
+            '<input type="file" id="nt_scheme_upload" multiple accept="image/*,.pdf,.dwg" style="display:none">' +
+            '<button type="button" id="btn_nt_scheme_upload" class="btn btn-xs btn-ghost" title="Прикрепить схему объекта">🗺️ Схема</button>' +
+            '<input type="file" id="nt_checklist_upload" multiple accept="image/*,.pdf,.xlsx,.xls,.docx" style="display:none">' +
+            '<button type="button" id="btn_nt_checklist_upload" class="btn btn-xs btn-ghost" title="Прикрепить чек-лист обследования">📋 Чек-лист</button>' +
+          '</div>' +
+          '<div id="nt_archive_dropzone" class="archive-dropzone">' +
+            '<span>📦 Перетащите <b>.zip архивы</b> или <b>.pdf</b></span>' +
+            '<span class="badge b-gray" style="font-size:.66rem">.zip / .pdf</span>' +
+          '</div>' +
         '</div>' +
-
-        // ПАНЕЛЬ ЗАГРУЗКИ ДОКУМЕНТОВ И АРХИВОВ
-        '<div style="display:flex; gap:.4rem; margin-bottom:10px; flex-wrap:wrap">' +
-          '<input type="file" id="ai_pdf_upload" accept=".pdf,.zip" multiple style="display:none">' +
-          '<button type="button" id="btn_ai_pdf_upload" class="btn btn-sm btn-ghost" style="color:var(--blue); border-color:var(--blue)" title="Извлечь данные из PDF или ZIP-архива(ов)">✨ Заполнить через ИИ</button>' +
-          '<input type="file" id="ai_zip_upload" accept=".zip" multiple style="display:none">' +
-          '<button type="button" id="btn_ai_zip_upload" class="btn btn-sm btn-ghost" title="Загрузить один или несколько ZIP-архивов">📦 Архивы (.zip)</button>' +
-          '<input type="file" id="ai_zip_folder_upload" webkitdirectory directory multiple style="display:none">' +
-          '<button type="button" id="btn_ai_zip_folder_upload" class="btn btn-sm btn-ghost" title="Выбрать папку с ZIP-архивами на ПК">📁 Папка</button>' +
-          '<input type="file" id="nt_scheme_upload" multiple accept="image/*,.pdf,.dwg" style="display:none">' +
-          '<button type="button" id="btn_nt_scheme_upload" class="btn btn-sm btn-ghost" title="Прикрепить схему объекта">🗺️ Схема</button>' +
-          '<input type="file" id="nt_checklist_upload" multiple accept="image/*,.pdf,.xlsx,.xls,.docx" style="display:none">' +
-          '<button type="button" id="btn_nt_checklist_upload" class="btn btn-sm btn-ghost" title="Прикрепить чек-лист обследования">📋 Чек-лист</button>' +
-        '</div>' +
-
-        // ЗОНА ПЕРЕТАСКИВАНИЯ АРХИВОВ
-        '<div id="nt_archive_dropzone" class="archive-dropzone">' +
-          '<span>📦 Перетащите сюда <b>1 или несколько .zip архивов</b> (или .pdf заказ) для фонового разбора</span>' +
-          '<span class="badge b-gray" style="font-size:.68rem">только .zip / .pdf</span>' +
-        '</div>' +
-
-        // ОЧЕРЕДЬ РАЗБОРА АРХИВОВ
-        '<div id="archive_queue_panel" class="archive-queue-panel" style="display:none">' +
+        '<div id="archive_queue_panel" class="archive-queue-panel" style="display:none; margin-bottom:0">' +
           '<div class="archive-queue-header">' +
-            '<span>📋 Очередь архивов (<span id="archive_queue_count">0</span>)</span>' +
-            '<span class="t3" style="font-weight:400; font-size:.71rem">Нажмите на готовый архив для проверки</span>' +
+            '<span>📋 Очередь (<span id="archive_queue_count">0</span>)</span>' +
+            '<button type="button" id="btn_archive_clear_created" class="btn btn-xs btn-ghost" title="Убрать созданные из списка">Очистить созданные</button>' +
           '</div>' +
           '<div id="archive_queue_list" class="archive-queue-list"></div>' +
         '</div>' +
+      '</div>' +
 
-        // ЕДИНЫЙ БЛОК ДОКУМЕНТОВ С ТАБАМИ
-        '<div id="nt_docs_container" style="border:1px solid var(--border); border-radius:8px; padding:10px; margin-bottom:12px; background:#fafafa;">' +
-          '<div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); padding-bottom:8px; margin-bottom:10px;">' +
-            '<div role="tablist" style="display:flex; gap:6px; flex-wrap:wrap;">' +
+    '</div>' +
+
+    // НИЖНЯЯ РАБОЧАЯ ОБЛАСТЬ 50/50: СЛЕВА КРУПНЫЕ ДОКУМЕНТЫ И ТЕКСТ, СПРАВА ПОЛЯ ФОРМЫ
+    '<div class="data-split-workspace">' +
+
+      // ЛЕВАЯ ПОЛОВИНА: ПРОСМОТРЩИК ДОКУМЕНТОВ + ПОЛУАВТОМАТ
+      '<div class="card data-viewer-card">' +
+        '<div id="nt_docs_container" class="data-viewer-container">' +
+          '<div class="data-viewer-bar">' +
+            '<div role="tablist" class="data-viewer-tabs">' +
               '<button type="button" role="tab" aria-selected="true" aria-controls="doc_tab_content_pdf" class="btn btn-sm btn-ghost tab-btn active" id="tab_btn_pdf">📑 Заказ PDF <span id="tab_badge_pdf" style="display:none; font-size:.7rem; padding:1px 5px; border-radius:4px; background:var(--orange); color:#fff; margin-left:3px;"></span></button>' +
               '<button type="button" role="tab" aria-selected="false" aria-controls="doc_tab_content_scheme" class="btn btn-sm btn-ghost tab-btn" id="tab_btn_scheme">🗺️ Схема <span id="tab_badge_scheme" style="display:none; font-size:.7rem; padding:1px 5px; border-radius:4px; background:var(--orange); color:#fff; margin-left:3px;"></span></button>' +
               '<button type="button" role="tab" aria-selected="false" aria-controls="doc_tab_content_checklist" class="btn btn-sm btn-ghost tab-btn" id="tab_btn_checklist">📋 Чек-лист <span id="tab_badge_checklist" style="display:none; font-size:.7rem; padding:1px 5px; border-radius:4px; background:var(--orange); color:#fff; margin-left:3px;"></span></button>' +
               '<button type="button" role="tab" aria-selected="false" aria-controls="doc_tab_content_extra" class="btn btn-sm btn-ghost tab-btn" id="tab_btn_extra">📎 Доп. файлы <span id="tab_badge_extra" style="display:none; font-size:.7rem; padding:1px 5px; border-radius:4px; background:var(--orange); color:#fff; margin-left:3px;"></span></button>' +
+              '<button type="button" role="tab" aria-selected="false" aria-controls="doc_tab_content_text" class="btn btn-sm btn-ghost tab-btn" id="tab_btn_text">📝 Текст <span id="tab_badge_text" style="display:none; font-size:.7rem; padding:1px 5px; border-radius:4px; background:var(--blue); color:#fff; margin-left:3px;"></span></button>' +
             '</div>' +
-            '<div>' +
-              '<button type="button" class="btn btn-sm btn-ghost" id="btn_toggle_all_docs" style="font-size:.78rem;">Свернуть ▴</button>' +
+            '<div class="data-viewer-controls">' +
+              '<button type="button" class="btn btn-sm btn-ghost" id="btn_fullscreen_docs" title="Развернуть просмотрщик на весь экран">⛶ На весь экран</button>' +
+              '<button type="button" class="btn btn-sm btn-ghost" id="btn_toggle_all_docs">Свернуть ▴</button>' +
             '</div>' +
           '</div>' +
 
@@ -127,10 +134,10 @@ function pageData() {
                 '<div id="ai_log_content"></div>' +
               '</div>' +
               '<div id="ai_pdf_preview_wrap" style="display:none;">' +
-                '<iframe id="ai_pdf_preview_frame" style="width:100%; height:400px; border-radius:6px; border:1.5px solid var(--border); background:#fff;" src=""></iframe>' +
+                '<iframe id="ai_pdf_preview_frame" class="data-viewer-frame" src=""></iframe>' +
               '</div>' +
-              '<div id="ai_pdf_empty_msg" class="t3" style="text-align:center; padding:1.5rem; background:#fff; border-radius:6px; border:1px dashed var(--border);">' +
-                'Документ заказа ещё не выбран. Нажмите «✨ Заполнить через ИИ» или перетащите .zip архив выше.' +
+              '<div id="ai_pdf_empty_msg" class="t3 data-viewer-empty">' +
+                'Документ заказа ещё не выбран. Нажмите «✨ Заполнить ИИ» или перетащите .zip архив выше.' +
               '</div>' +
             '</div>' +
 
@@ -138,9 +145,9 @@ function pageData() {
             '<div id="doc_tab_content_scheme" role="tabpanel" style="display:none;">' +
               '<div id="nt_scheme_chips" style="display:none; margin-bottom:8px;"></div>' +
               '<div id="nt_scheme_preview_wrap" style="display:none;">' +
-                '<div id="nt_scheme_preview_content" style="width:100%; max-height:400px; overflow:auto; border-radius:6px; border:1.5px solid var(--border); background:#fff; text-align:center;"></div>' +
+                '<div id="nt_scheme_preview_content" class="data-viewer-media"></div>' +
               '</div>' +
-              '<div id="nt_scheme_empty_msg" class="t3" style="text-align:center; padding:1.5rem; background:#fff; border-radius:6px; border:1px dashed var(--border);">' +
+              '<div id="nt_scheme_empty_msg" class="t3 data-viewer-empty">' +
                 'Схема объекта ещё не загружена. Нажмите «🗺️ Схема» выше, чтобы прикрепить файлы.' +
               '</div>' +
             '</div>' +
@@ -149,9 +156,9 @@ function pageData() {
             '<div id="doc_tab_content_checklist" role="tabpanel" style="display:none;">' +
               '<div id="nt_checklist_chips" style="display:none; margin-bottom:8px;"></div>' +
               '<div id="nt_checklist_preview_wrap" style="display:none;">' +
-                '<div id="nt_checklist_preview_content" style="width:100%; max-height:400px; overflow:auto; border-radius:6px; border:1.5px solid var(--border); background:#fff; text-align:center;"></div>' +
+                '<div id="nt_checklist_preview_content" class="data-viewer-media"></div>' +
               '</div>' +
-              '<div id="nt_checklist_empty_msg" class="t3" style="text-align:center; padding:1.5rem; background:#fff; border-radius:6px; border:1px dashed var(--border);">' +
+              '<div id="nt_checklist_empty_msg" class="t3 data-viewer-empty">' +
                 'Чек-лист ещё не загружен. Нажмите «📋 Чек-лист» выше, чтобы прикрепить файлы.' +
               '</div>' +
             '</div>' +
@@ -160,13 +167,44 @@ function pageData() {
             '<div id="doc_tab_content_extra" role="tabpanel" style="display:none;">' +
               '<div id="nt_extra_chips" style="display:none; margin-bottom:8px;"></div>' +
               '<div id="nt_extra_preview_wrap" style="display:none;">' +
-                '<div id="nt_extra_preview_content" style="width:100%; max-height:400px; overflow:auto; border-radius:6px; border:1.5px solid var(--border); background:#fff; text-align:center;"></div>' +
+                '<div id="nt_extra_preview_content" class="data-viewer-media"></div>' +
               '</div>' +
-              '<div id="nt_extra_empty_msg" class="t3" style="text-align:center; padding:1.5rem; background:#fff; border-radius:6px; border:1px dashed var(--border);">' +
+              '<div id="nt_extra_empty_msg" class="t3 data-viewer-empty">' +
                 'Дополнительные файлы (ТЗ, Акты, спецификации) из архива появятся здесь.' +
               '</div>' +
             '</div>' +
+
+            // ТАБ 5: РАСПОЗНАННЫЙ ТЕКСТ + ПОЛУАВТОМАТ
+            '<div id="doc_tab_content_text" role="tabpanel" style="display:none;">' +
+              '<div id="nt_text_source_pills" class="semi-auto-source-pills"></div>' +
+              '<div class="semi-auto-hint">Выделите нужный фрагмент текста (адрес, ВСП, сумму, контакт) и нажмите кнопку поля ниже для вставки в 1 клик.</div>' +
+              '<div id="nt_extracted_text_box" class="semi-auto-text">Распознанный текст документов появится здесь после разбора PDF или ZIP-архива.</div>' +
+              '<div id="nt_semi_auto_targets" class="semi-auto-toolbar">' +
+                '<div class="semi-auto-toolbar-label">Полуавтомат — вставить выделенное в поле:</div>' +
+                '<button type="button" class="semi-auto-field-btn" data-insert-target="nt_id">№ Заявки</button>' +
+                '<button type="button" class="semi-auto-field-btn" data-insert-target="nt_edoNumber">№ ЭДО</button>' +
+                '<button type="button" class="semi-auto-field-btn" data-insert-target="nt_vsp">№ ВСП</button>' +
+                '<button type="button" class="semi-auto-field-btn" data-insert-target="nt_region">Регион</button>' +
+                '<button type="button" class="semi-auto-field-btn" data-insert-target="nt_address">Адрес</button>' +
+                '<button type="button" class="semi-auto-field-btn" data-insert-target="nt_workType">Вид работ</button>' +
+                '<button type="button" class="semi-auto-field-btn" data-insert-target="nt_amount" data-insert-num="1">Сумма</button>' +
+                '<button type="button" class="semi-auto-field-btn" data-insert-target="nt_inOrder" data-insert-num="1">Портов</button>' +
+                '<button type="button" class="semi-auto-field-btn" data-insert-target="nt_distanceKm" data-insert-num="1">Удалённость</button>' +
+                '<button type="button" class="semi-auto-field-btn" data-insert-target="nt_manager">Менеджер</button>' +
+                '<button type="button" class="semi-auto-field-btn" data-insert-target="nt_contact">Контакт</button>' +
+                '<button type="button" class="semi-auto-field-btn" data-insert-target="nt_obsledovanie" data-insert-append="1">+ Обследование</button>' +
+                '<button type="button" class="semi-auto-field-btn" data-insert-target="nt_comment" data-insert-append="1">+ Комментарий</button>' +
+              '</div>' +
+            '</div>' +
           '</div>' +
+        '</div>' +
+      '</div>' +
+
+      // ПРАВАЯ ПОЛОВИНА: СВЕРКА И ПОЛЯ СОЗДАНИЯ ЗАЯВКИ
+      '<div class="card data-form-card">' +
+        '<div class="fw7 mb" style="font-size:1rem; display:flex; align-items:center; justify-content:space-between">' +
+          '<span>📝 Проверка и создание заявки</span>' +
+          '<span class="badge b-orange" style="font-size:.68rem">Сценарий 3</span>' +
         '</div>' +
 
         // БАННЕРЫ ПРОВЕРКИ И СВЕРКИ АДРЕСА
@@ -232,9 +270,9 @@ function pageData() {
             '<input id="nt_manager" type="text" placeholder="Менеджер / Контакт Заказчика">' +
             '<input id="nt_contact" type="text" placeholder="Контакт на объекте">' +
           '</div>' +
-          
+
           '<input id="nt_workType" type="text" placeholder="Тип работ">' +
-          
+
           '<div class="g2">' +
             '<div><label class="t3" style="font-size:.7rem">Сумма договора (₽)</label><input id="nt_amount" type="number" style="width:100%"></div>' +
             '<div><label class="t3" style="font-size:.7rem">Стоимость за ед. (₽)</label><input id="nt_pricePerUnit" type="number" style="width:100%"></div>' +
@@ -259,8 +297,9 @@ function pageData() {
           '<textarea id="nt_comment" placeholder="Комментарий" style="resize:vertical; min-height:60px"></textarea>' +
         '</div>' +
 
-        '<div style="text-align:right; margin-top:1rem">' +
-          '<button class="btn" onclick="createSingleTask()" style="width:100%; justify-content:center">+ Создать заявку</button>' +
+        '<div class="data-form-actions">' +
+          '<button type="button" id="btn_create_single_task" class="btn btn-create-submit">+ Создать заявку</button>' +
+          '<div id="nt_open_created_task_wrap" style="display:none"></div>' +
         '</div>' +
       '</div>' +
 
@@ -1170,6 +1209,156 @@ S.pendingExtraFiles = S.pendingExtraFiles || [];
 S.archiveJobs = S.archiveJobs || [];
 S.activeArchiveJobId = S.activeArchiveJobId || null;
 S._archiveBlobUrls = S._archiveBlobUrls || [];
+S._extractedTexts = S._extractedTexts || {};
+S._activeTextSource = S._activeTextSource || 'order';
+S._lastTextSelection = '';
+S._activeMatchedAgreementId = null;
+
+var TEXT_SOURCE_LABELS = {
+  order: 'Заказ PDF',
+  checklist: 'Чек-лист',
+  tz: 'ТЗ / Акты',
+  scheme: 'Шапка схемы'
+};
+
+window.renderExtractedTextPanel = function(extractedObj) {
+  S._extractedTexts = (extractedObj && typeof extractedObj === 'object') ? extractedObj : {};
+  S._lastTextSelection = '';
+  var pillsEl = document.getElementById('nt_text_source_pills');
+  var boxEl = document.getElementById('nt_extracted_text_box');
+  var keys = ['order', 'checklist', 'tz', 'scheme'].filter(function(k) {
+    return S._extractedTexts[k] && String(S._extractedTexts[k]).trim().length > 0;
+  });
+
+  if (!keys.length) {
+    if (pillsEl) pillsEl.innerHTML = '';
+    if (boxEl) boxEl.textContent = 'Распознанный текст документов появится здесь после разбора PDF или ZIP-архива.';
+    if (typeof updateDocTabBadges === 'function') updateDocTabBadges();
+    return;
+  }
+
+  if (keys.indexOf(S._activeTextSource) === -1) {
+    S._activeTextSource = keys[0];
+  }
+  if (pillsEl) {
+    pillsEl.innerHTML = keys.map(function(k) {
+      var act = k === S._activeTextSource ? ' active' : '';
+      return '<button type="button" class="semi-auto-pill' + act + '" data-text-source="' + k + '">' +
+        escHtml(TEXT_SOURCE_LABELS[k] || k) + '</button>';
+    }).join('');
+  }
+  if (boxEl) {
+    boxEl.textContent = String(S._extractedTexts[S._activeTextSource] || '');
+  }
+  if (typeof updateDocTabBadges === 'function') updateDocTabBadges();
+};
+
+function getSelectedTextForSemiAuto() {
+  var boxEl = document.getElementById('nt_extracted_text_box');
+  var sel = window.getSelection ? window.getSelection() : null;
+  if (sel && sel.rangeCount > 0 && boxEl) {
+    var txt = String(sel.toString() || '').trim();
+    if (txt && boxEl.contains(sel.anchorNode)) {
+      S._lastTextSelection = txt;
+      return txt;
+    }
+  }
+  return String(S._lastTextSelection || '').trim();
+}
+
+function insertTextIntoField(targetId, isNum, isAppend) {
+  var raw = getSelectedTextForSemiAuto();
+  if (!raw) {
+    if (typeof showToast === 'function') {
+      showToast('Сначала выделите фрагмент текста в окне выше', 'warn');
+    } else {
+      alert('Сначала выделите фрагмент текста в окне выше');
+    }
+    return;
+  }
+  var el = document.getElementById(targetId);
+  if (!el) return;
+
+  var val = raw.replace(/\s+/g, ' ').trim();
+  if (isNum) {
+    var cleaned = val.replace(/\s+/g, '').replace(',', '.').match(/-?\d+(?:\.\d+)?/);
+    if (!cleaned) {
+      if (typeof showToast === 'function') showToast('В выделенном фрагменте не найдено число', 'warn');
+      return;
+    }
+    val = String(Math.round(Number(cleaned[0])));
+  }
+
+  if (isAppend && el.value.trim()) {
+    el.value = el.value.trim() + '; ' + val;
+  } else {
+    el.value = val;
+  }
+
+  if (targetId === 'nt_amount' || targetId === 'nt_inOrder') {
+    var amtEl = document.getElementById('nt_amount');
+    var ordEl = document.getElementById('nt_inOrder');
+    var ppuEl = document.getElementById('nt_pricePerUnit');
+    var amt = amtEl ? Number(amtEl.value) : 0;
+    var ord = ordEl ? Number(ordEl.value) : 0;
+    if (ppuEl && amt > 0 && ord > 0) {
+      ppuEl.value = String(Math.round(amt / ord));
+    }
+  }
+
+  el.classList.remove('field-flash-ok');
+  void el.offsetWidth;
+  el.classList.add('field-flash-ok');
+  setTimeout(function() { el.classList.remove('field-flash-ok'); }, 1300);
+}
+
+function setDocsFullscreen(enable) {
+  var cont = document.getElementById('nt_docs_container');
+  var btn = document.getElementById('btn_fullscreen_docs');
+  var bd = document.getElementById('nt_docs_fs_backdrop');
+  if (!cont) return;
+
+  var shouldEnable = (enable !== undefined) ? Boolean(enable) : !cont.classList.contains('docs-fullscreen-active');
+  if (shouldEnable) {
+    if (!bd) {
+      bd = document.createElement('div');
+      bd.id = 'nt_docs_fs_backdrop';
+      bd.className = 'docs-fs-backdrop';
+      bd.addEventListener('click', function() { setDocsFullscreen(false); });
+      document.body.appendChild(bd);
+    }
+    var body = document.getElementById('nt_docs_body');
+    if (body) body.style.display = 'block';
+    cont.classList.add('docs-fullscreen-active');
+    if (btn) btn.textContent = '✕ Свернуть экран';
+  } else {
+    cont.classList.remove('docs-fullscreen-active');
+    if (bd) bd.remove();
+    if (btn) btn.textContent = '⛶ На весь экран';
+  }
+}
+
+function updateCreateButtonForJob(job) {
+  var createBtn = document.getElementById('btn_create_single_task');
+  var openWrap = document.getElementById('nt_open_created_task_wrap');
+  if (!createBtn) return;
+
+  if (job && job.status === 'created' && job.createdTaskId) {
+    createBtn.disabled = true;
+    createBtn.textContent = '📌 Заявка ' + job.createdTaskId + ' уже создана';
+    if (openWrap) {
+      openWrap.style.display = 'block';
+      openWrap.innerHTML = '<button type="button" class="btn btn-sm btn-ghost" data-open-created-task="' + escHtml(job.createdTaskId) + '">Открыть заявку →</button>';
+    }
+  } else {
+    createBtn.disabled = false;
+    createBtn.textContent = '+ Создать заявку';
+    if (openWrap) {
+      openWrap.style.display = 'none';
+      openWrap.innerHTML = '';
+    }
+  }
+}
 
 function revokeArchiveBlobUrls() {
   if (!Array.isArray(S._archiveBlobUrls)) { S._archiveBlobUrls = []; return; }
@@ -1238,9 +1427,9 @@ function previewArchiveFileInTab(tabType, jobId, fileObj) {
   wrap.style.display = 'block';
   fetchArchiveFileBlobUrl(jobId, fileObj.key).then(function(url) {
     if (isImg) {
-      content.innerHTML = '<img src="' + url + '" style="max-width:100%; max-height:400px; object-fit:contain; border-radius:6px;" alt="' + escHtml(fileObj.originalName) + '">';
+      content.innerHTML = '<img src="' + url + '" class="data-viewer-img" alt="' + escHtml(fileObj.originalName) + '">';
     } else {
-      content.innerHTML = '<iframe src="' + url + '" style="width:100%; height:400px; border:none; border-radius:6px;"></iframe>';
+      content.innerHTML = '<iframe src="' + url + '" class="data-viewer-subframe"></iframe>';
     }
     content.style.display = 'block';
   }).catch(function(e) {
@@ -1363,6 +1552,7 @@ function renderArchiveLogs(job) {
 function applyArchiveJobToForm(job) {
   if (!job) return;
   S.activeArchiveJobId = job.jobId;
+  S._activeMatchedAgreementId = (job.matchedContract && job.matchedContract.agreement_id) ? job.matchedContract.agreement_id : null;
   S.pendingPdfFile = null;
   S.pendingSchemeFiles = [];
   S.pendingChecklistFiles = [];
@@ -1372,6 +1562,8 @@ function applyArchiveJobToForm(job) {
   renderArchiveLogs(job);
   renderArchiveAlerts(job);
   renderArchiveJobTabsPreview(job);
+  window.renderExtractedTextPanel(job.extractedText || null);
+  updateCreateButtonForJob(job);
 
   var d = job.parsed || {};
   var setVal = function(id, v) {
@@ -1510,7 +1702,9 @@ function uploadArchiveBatch(fileList) {
     if (!Array.isArray(S.archiveJobs)) S.archiveJobs = [];
     var rank = { queued: 0, processing: 1, ready: 2, error: 2, created: 3 };
     var mergedAdded = [];
+    var dupNames = [];
     added.forEach(function(j) {
+      if (j.alreadyInQueue) dupNames.push(j.archiveName);
       var idx = S.archiveJobs.findIndex(function(x) { return x.jobId === j.jobId; });
       if (idx === -1) {
         S.archiveJobs.push(j);
@@ -1529,16 +1723,25 @@ function uploadArchiveBatch(fileList) {
     if (!S.activeArchiveJobId && mergedAdded[0]) {
       var firstJob = mergedAdded[0];
       S.activeArchiveJobId = firstJob.jobId;
-      if (firstJob.status === 'ready' || firstJob.status === 'error') {
+      if (firstJob.status === 'ready' || firstJob.status === 'error' || firstJob.status === 'created') {
         applyArchiveJobToForm(firstJob);
       } else {
         renderArchiveQueuePanel();
         renderArchiveLogs(firstJob);
         renderArchiveJobTabsPreview(firstJob);
       }
+    } else if (dupNames.length === added.length && mergedAdded[0]) {
+      applyArchiveJobToForm(mergedAdded[0]);
     }
     if (typeof showToast === 'function') {
-      showToast('Загружено архивов: ' + added.length + '. Идёт фоновый разбор.', 'info');
+      var newCount = added.filter(function(j) { return !j.alreadyInQueue; }).length;
+      if (dupNames.length > 0 && newCount === 0) {
+        showToast('Архив уже есть в очереди разбора (' + dupNames.join(', ') + ')', 'warn');
+      } else if (dupNames.length > 0) {
+        showToast('Новых архивов: ' + newCount + ' (пропущено дублей в очереди: ' + dupNames.length + ')', 'info');
+      } else {
+        showToast('Загружено архивов: ' + newCount + '. Идёт фоновый разбор.', 'info');
+      }
     }
   }).catch(function(e) {
     if (zipBtn) { zipBtn.innerHTML = origHtml; zipBtn.disabled = false; }
@@ -1607,6 +1810,13 @@ window.initScenario3ArchiveHandlers = function() {
   var queuePanel = document.getElementById('archive_queue_panel');
   var docsCont = document.getElementById('nt_docs_container');
   var toggleDocsBtn = document.getElementById('btn_toggle_all_docs');
+  var fsDocsBtn = document.getElementById('btn_fullscreen_docs');
+  var createBtn = document.getElementById('btn_create_single_task');
+  var openCreatedWrap = document.getElementById('nt_open_created_task_wrap');
+  var clearCreatedBtn = document.getElementById('btn_archive_clear_created');
+  var textBoxEl = document.getElementById('nt_extracted_text_box');
+  var textPillsEl = document.getElementById('nt_text_source_pills');
+  var semiToolbarEl = document.getElementById('nt_semi_auto_targets');
 
   if (aiPdfBtn && aiPdfInp && !aiPdfBtn.dataset.bound) {
     aiPdfBtn.dataset.bound = '1';
@@ -1711,6 +1921,83 @@ window.initScenario3ArchiveHandlers = function() {
     toggleDocsBtn.dataset.bound = '1';
     toggleDocsBtn.addEventListener('click', toggleAllDocs);
   }
+  if (fsDocsBtn && !fsDocsBtn.dataset.bound) {
+    fsDocsBtn.dataset.bound = '1';
+    fsDocsBtn.addEventListener('click', function() { setDocsFullscreen(); });
+  }
+  if (!window._docsFsEscBound) {
+    window._docsFsEscBound = true;
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') {
+        var c = document.getElementById('nt_docs_container');
+        if (c && c.classList.contains('docs-fullscreen-active')) {
+          setDocsFullscreen(false);
+        }
+      }
+    });
+  }
+  if (createBtn && !createBtn.dataset.bound) {
+    createBtn.dataset.bound = '1';
+    createBtn.addEventListener('click', function() {
+      if (typeof createSingleTask === 'function') createSingleTask(createBtn);
+    });
+  }
+  if (openCreatedWrap && !openCreatedWrap.dataset.bound) {
+    openCreatedWrap.dataset.bound = '1';
+    openCreatedWrap.addEventListener('click', function(e) {
+      var b = e.target.closest('[data-open-created-task]');
+      if (b && typeof openCard === 'function') {
+        openCard(b.getAttribute('data-open-created-task'));
+      }
+    });
+  }
+  if (clearCreatedBtn && !clearCreatedBtn.dataset.bound) {
+    clearCreatedBtn.dataset.bound = '1';
+    clearCreatedBtn.addEventListener('click', function() {
+      var createdJobs = (S.archiveJobs || []).filter(function(j) { return j.status === 'created'; });
+      createdJobs.forEach(function(j) {
+        fetch('/api/ai/archives/' + encodeURIComponent(j.jobId), {
+          method: 'DELETE',
+          headers: { 'Authorization': 'Bearer ' + (S.token || localStorage.getItem('token') || '') }
+        }).catch(function() {});
+      });
+      S.archiveJobs = (S.archiveJobs || []).filter(function(j) { return j.status !== 'created'; });
+      if (S.activeArchiveJobId && !S.archiveJobs.some(function(j) { return j.jobId === S.activeArchiveJobId; })) {
+        S.activeArchiveJobId = null;
+        renderArchiveAlerts(null);
+        renderArchiveLogs(null);
+        window.renderExtractedTextPanel(null);
+        updateCreateButtonForJob(null);
+      }
+      renderArchiveQueuePanel();
+    });
+  }
+  if (textBoxEl && !textBoxEl.dataset.bound) {
+    textBoxEl.dataset.bound = '1';
+    textBoxEl.addEventListener('mouseup', function() { getSelectedTextForSemiAuto(); });
+    textBoxEl.addEventListener('keyup', function() { getSelectedTextForSemiAuto(); });
+  }
+  if (textPillsEl && !textPillsEl.dataset.bound) {
+    textPillsEl.dataset.bound = '1';
+    textPillsEl.addEventListener('click', function(e) {
+      var pill = e.target.closest('[data-text-source]');
+      if (!pill) return;
+      S._activeTextSource = pill.getAttribute('data-text-source');
+      window.renderExtractedTextPanel(S._extractedTexts);
+    });
+  }
+  if (semiToolbarEl && !semiToolbarEl.dataset.bound) {
+    semiToolbarEl.dataset.bound = '1';
+    semiToolbarEl.addEventListener('click', function(e) {
+      var btn = e.target.closest('[data-insert-target]');
+      if (!btn) return;
+      insertTextIntoField(
+        btn.getAttribute('data-insert-target'),
+        btn.getAttribute('data-insert-num') === '1',
+        btn.getAttribute('data-insert-append') === '1'
+      );
+    });
+  }
 
   // Синхронизируем очередь с сервером (например, после переключения страниц)
   api('/ai/archives').then(function(res) {
@@ -1719,7 +2006,7 @@ window.initScenario3ArchiveHandlers = function() {
       renderArchiveQueuePanel();
       if (S.activeArchiveJobId) {
         var act = S.archiveJobs.find(function(x) { return x.jobId === S.activeArchiveJobId; });
-        if (act) renderArchiveQueuePanel();
+        if (act) applyArchiveJobToForm(act);
       }
     }
   }).catch(function() {});

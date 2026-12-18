@@ -12,6 +12,7 @@ db.json
 *.sql
 *.sqlite
 *.sqlite3
+*.dump
 npm-debug.log*
 yarn-debug.log*
 

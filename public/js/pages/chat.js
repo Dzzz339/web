@@ -396,6 +396,10 @@ function initChatSocket() {
       document.getElementById('nt_pricePerUnit').value = Math.round(Number(data.amount) / Number(data.inOrder));
     }
 
+    if (data._extractedText && typeof window.renderExtractedTextPanel === 'function') {
+      window.renderExtractedTextPanel({ order: data._extractedText });
+    }
+
     // Подсветка зеленым заполненных полей
     ['nt_id', 'nt_vsp', 'nt_region', 'nt_address', 'nt_manager', 'nt_contact', 'nt_workType', 'nt_inOrder', 'nt_dateZayavki', 'nt_amount', 'nt_pricePerUnit', 'nt_comment'].forEach(function(id) {
       var el = document.getElementById(id);

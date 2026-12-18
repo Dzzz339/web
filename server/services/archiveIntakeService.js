@@ -7,6 +7,7 @@ import { pool, httpErr } from '../config/db.js';
 import { UPLOADS_DIR, fixUtf8Filename } from '../middleware/upload.js';
 import { cleanAddressDaData } from './dadata.js';
 import { uploadFilesToSeafileTaskFolder, isSeafileConfigured } from './seafileService.js';
+import { patchRawData } from './taskState.js';
 
 const STAGING_ROOT = path.join(os.tmpdir(), 'stockeasy_archive_staging');
 if (!fs.existsSync(STAGING_ROOT)) fs.mkdirSync(STAGING_ROOT, { recursive: true });
@@ -257,6 +258,22 @@ function buildLocalFallbackParsed(files, edoNumber) {
   };
 }
 
+function collectLocalExtractedText(files) {
+  let tz = '';
+  for (const f of files || []) {
+    if (f.originalName.toLowerCase().endsWith('.docx') && fs.existsSync(f.diskPath)) {
+      const txt = extractDocxXmlText(fs.readFileSync(f.diskPath));
+      if (txt) tz += `\n\n[${f.originalName}]\n${txt}`;
+    }
+  }
+  return {
+    order: '',
+    checklist: '',
+    tz: tz.trim().slice(0, 8000),
+    scheme: ''
+  };
+}
+
 // Хранилище задач в памяти процесса + автоочистка старше 6 часов
 const jobsMap = new Map();
 const queue = [];
@@ -282,6 +299,7 @@ function toPublicJob(job) {
     warnings: job.warnings || [],
     duplicateTask: job.duplicateTask || null,
     matchedContract: job.matchedContract || null,
+    extractedText: job.extractedText || null,
     logs: job.logs || [],
     error: job.error || null,
     createdTaskId: job.createdTaskId || null,
@@ -324,18 +342,42 @@ async function enrichParsedWithDb(parsed, edoNumber) {
 
   let matchedContract = null;
   if (p.contractNumber) {
-    const { rows } = await pool.query(`
-      SELECT id, internal_number, contract_number, customer_name, our_entity_region, delivery_place
-      FROM contracts
-      WHERE contract_number = $1
-         OR EXISTS (SELECT 1 FROM contract_agreements ca WHERE ca.contract_id = contracts.id AND ca.external_number = $1)
-      LIMIT 1
-    `, [String(p.contractNumber).trim()]);
-    if (rows[0]) matchedContract = rows[0];
+    const cnDigits = String(p.contractNumber).replace(/\D/g, '');
+    if (cnDigits) {
+      const { rows } = await pool.query(`
+        SELECT c.id, c.internal_number, c.contract_number, c.customer_name,
+               c.our_entity_region, c.delivery_place,
+               ca.id AS agreement_id, ca.region AS agreement_region, ca.city AS agreement_city
+        FROM contracts c
+        LEFT JOIN contract_agreements ca
+          ON ca.contract_id = c.id
+         AND regexp_replace(COALESCE(ca.external_number, ''), '[^0-9]', '', 'g') = $1
+        WHERE regexp_replace(COALESCE(c.contract_number, ''), '[^0-9]', '', 'g') = $1
+           OR COALESCE(c.contract_number, '') ILIKE $2
+           OR ca.id IS NOT NULL
+        ORDER BY (regexp_replace(COALESCE(c.contract_number, ''), '[^0-9]', '', 'g') = $1) DESC,
+                 (ca.id IS NOT NULL) DESC,
+                 c.id DESC
+        LIMIT 1
+      `, [cnDigits, `%${cnDigits}%`]);
+      if (rows[0]) {
+        matchedContract = rows[0];
+        const agRegion = String(matchedContract.agreement_region || matchedContract.agreement_city || '').trim();
+        if (agRegion) {
+          const curReg = String(p.region || '').trim();
+          const hasCyr = /[а-яёА-ЯЁ]{2,}/.test(curReg);
+          const inAddr = curReg && p.address && p.address.toLowerCase().includes(curReg.toLowerCase().slice(0, 4));
+          if (!curReg || !hasCyr || (p.address && !inAddr)) {
+            p.region = agRegion;
+          }
+        }
+      }
+    }
   }
   if (!matchedContract && p.region) {
     const { rows } = await pool.query(`
-      SELECT c.id, c.internal_number, c.contract_number, c.customer_name, c.our_entity_region, c.delivery_place
+      SELECT c.id, c.internal_number, c.contract_number, c.customer_name, c.our_entity_region, c.delivery_place,
+             ca.id AS agreement_id, ca.region AS agreement_region, ca.city AS agreement_city
       FROM contracts c
       LEFT JOIN contract_agreements ca ON ca.contract_id = c.id
       WHERE (ca.region ILIKE $1 OR ca.city ILIKE $1 OR c.our_entity_region ILIKE $1 OR c.delivery_place ILIKE $1)
@@ -420,6 +462,7 @@ async function processSingleJob(job) {
   let parsed = null;
   let addressCheck = null;
   let warnings = [];
+  let extractedText = null;
 
   try {
     const aiResult = await callAiServiceArchive(job);
@@ -427,6 +470,7 @@ async function processSingleJob(job) {
       parsed = aiResult.parsed;
       addressCheck = aiResult.addressCheck || null;
       warnings = Array.isArray(aiResult.warnings) ? aiResult.warnings : [];
+      extractedText = aiResult.extractedText || null;
     } else if (aiResult) {
       parsed = aiResult;
     }
@@ -434,6 +478,7 @@ async function processSingleJob(job) {
     console.warn(`[Archive Queue] AI fallback for ${job.archiveName}:`, aiErr.message);
     appendJobLog(job, `⚠️ AI-сервис недоступен (${aiErr.message}) — заполняем базовые реквизиты.`);
     parsed = buildLocalFallbackParsed(job.files, job.edoNumber);
+    extractedText = collectLocalExtractedText(job.files);
     warnings.push(`AI-сервис недоступен (${aiErr.message}); проверьте поля формы вручную.`);
     addressCheck = {
       severity: 'info',
@@ -456,6 +501,7 @@ async function processSingleJob(job) {
     job.matchedContract = enriched.matchedContract;
     job.duplicateTask = enriched.duplicateTask;
     job.addressCheck = addressCheck;
+    job.extractedText = extractedText;
     job.warnings = warnings;
     if (job.duplicateTask) {
       job.warnings.push(`В базе уже есть заявка № ${job.duplicateTask.id} (ЭДО ${job.duplicateTask.edo_number || '—'}).`);
@@ -521,6 +567,7 @@ export function enqueueArchiveJobs(userId, uploadedFiles, io) {
       warnings: [],
       duplicateTask: null,
       matchedContract: null,
+      extractedText: null,
       logs: [],
       error: null,
       createdTaskId: null,
@@ -538,6 +585,30 @@ export function enqueueArchiveJobs(userId, uploadedFiles, io) {
       if (!job.files.length) {
         throw new Error('В архиве не найдено поддерживаемых файлов (PDF, JPG, PNG, DOCX)');
       }
+
+      // Защита от повторной загрузки того же архива в активную очередь
+      const incomingTotalSize = unpacked.files.reduce((acc, f) => acc + (Number(f.sizeBytes) || 0), 0);
+      let existingDup = null;
+      for (const existing of jobsMap.values()) {
+        if (Number(existing.userId) !== Number(userId) || existing.status === 'error') continue;
+        if (unpacked.edoNumber && existing.edoNumber === unpacked.edoNumber) {
+          existingDup = existing;
+          break;
+        }
+        if (!unpacked.edoNumber && existing.archiveName === originalArchiveName) {
+          const exSize = (existing.files || []).reduce((acc, f) => acc + (Number(f.sizeBytes) || 0), 0);
+          if (exSize === incomingTotalSize) {
+            existingDup = existing;
+            break;
+          }
+        }
+      }
+      if (existingDup) {
+        try { fs.rmSync(stagingDir, { recursive: true, force: true }); } catch {}
+        createdJobs.push({ ...toPublicJob(existingDup), alreadyInQueue: true });
+        continue;
+      }
+
       jobsMap.set(jobId, job);
       queue.push(jobId);
       emitJobUpdate(job);
@@ -582,6 +653,9 @@ export async function commitArchiveJobToTask(userId, jobId, taskId, userObj) {
   const job = jobsMap.get(jobId);
   if (!job) throw httpErr(404, 'Архив не найден или устарел');
   if (Number(job.userId) !== Number(userId)) throw httpErr(403, 'Нет доступа к этому архиву');
+  if (job.status === 'created' && job.createdTaskId) {
+    throw httpErr(409, `Этот архив уже привязан к заявке ${job.createdTaskId}`);
+  }
 
   const { rows: tRows } = await pool.query('SELECT * FROM tasks WHERE id = $1', [taskId]);
   if (!tRows[0]) throw httpErr(404, 'Созданная заявка не найдена');
@@ -623,6 +697,26 @@ export async function commitArchiveJobToTask(userId, jobId, taskId, userObj) {
     }
   }
 
+  let checkMarker = null;
+  if (
+    job.addressCheck &&
+    (job.addressCheck.severity === 'error' ||
+      (Array.isArray(job.addressCheck.messages) && job.addressCheck.messages.length > 0))
+  ) {
+    checkMarker = {
+      needsReview: true,
+      severity: job.addressCheck.severity === 'error' ? 'error' : 'warn',
+      messages: job.addressCheck.messages || [],
+      orderAddress: job.addressCheck.orderAddress || '',
+      checklistAddress: job.addressCheck.checklistAddress || '',
+      schemeAddress: job.addressCheck.schemeAddress || '',
+      archiveName: job.archiveName,
+      createdAt: new Date().toISOString(),
+      resolved: false
+    };
+    await patchRawData(pool, taskId, { archiveCheck: checkMarker });
+  }
+
   job.status = 'created';
   job.createdTaskId = taskId;
   job.seafile = seafileResult;
@@ -636,6 +730,7 @@ export async function commitArchiveJobToTask(userId, jobId, taskId, userObj) {
     attachmentsCount: inserted.length,
     attachments: inserted,
     seafile: seafileResult,
+    archiveCheck: checkMarker,
     job: toPublicJob(job)
   };
 }

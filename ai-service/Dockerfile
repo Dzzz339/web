@@ -1,10 +1,10 @@
 FROM python:3.11-slim
 
-# Системные библиотеки для OpenCV / ONNX Runtime
+# Системные пакеты Tesseract OCR (русский и английский)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libgl1 \
-    libglib2.0-0 \
-    libgomp1 \
+    tesseract-ocr \
+    tesseract-ocr-rus \
+    tesseract-ocr-eng \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

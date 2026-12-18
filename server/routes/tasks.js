@@ -490,6 +490,21 @@ router.post('/tasks', authenticateToken, requireRole('admin', 'director', 'manag
       return res.status(400).json({ error: `Заявка с номером ${cleanId} уже существует в базе` });
     }
 
+    const edoVal = (t.edoNumber || t.edo_number) ? String(t.edoNumber || t.edo_number).trim() : null;
+    if (edoVal && /^\d{5,15}$/.test(edoVal) && !t.allowDuplicateEdo) {
+      const { rows: dupEdoRows } = await pool.query(
+        'SELECT id, address FROM tasks WHERE edo_number = $1 LIMIT 1',
+        [edoVal]
+      );
+      if (dupEdoRows.length > 0) {
+        return res.status(409).json({
+          error: `Заявка с № ЭДО ${edoVal} уже существует в базе (№ ${dupEdoRows[0].id})`,
+          code: 'DUPLICATE_EDO',
+          existingTaskId: dupEdoRows[0].id
+        });
+      }
+    }
+
     let contractId = (t.contractId || t.contract_id) ? Number(t.contractId || t.contract_id) : null;
     let ownCompanyId = (t.ownCompanyId || t.own_company_id) ? Number(t.ownCompanyId || t.own_company_id) : null;
     let customerName = t.customer || null;
@@ -511,9 +526,6 @@ router.post('/tasks', authenticateToken, requireRole('admin', 'director', 'manag
             ownCompanyId = await resolveOwnCompanyId(pool, c.our_entity_name);
           }
         }
-        if ((!t.amount || Number(t.amount) === 0) && c.amount && Number(c.amount) > 0) {
-          t.amount = c.amount;
-        }
         if (!t.contact && c.contacts_raw) {
           t.contact = c.contacts_raw;
         }
@@ -525,18 +537,26 @@ router.post('/tasks', authenticateToken, requireRole('admin', 'director', 'manag
         }
       }
     } else {
-      // 1. Поиск по прямому номеру контракта Заказчика (например 5000...) в номере, регионе или ТЗ (Отказ от привязки по 0926-02 - скрин12)
+      // 1. Поиск по прямому номеру контракта Заказчика (например 5000...) в номере, регионе или ТЗ
       const rawText = String(t.region || '') + ' ' + String(cleanId) + ' ' + String(t.comment || '');
       const mNum = rawText.match(/\b(5000\d{7}|\d{7,12})\b/);
       if (mNum) {
+        const cnDigits = mNum[1].replace(/\D/g, '');
         const { rows: matchedNum } = await pool.query(`
           SELECT c.id, c.our_entity_name, c.customer_name, ca.id AS matched_ag_id 
           FROM contracts c
-          LEFT JOIN contract_agreements ca ON ca.contract_id = c.id AND (ca.external_number = $1 OR ca.region ILIKE $2)
-          WHERE c.contract_number = $1
-             OR EXISTS (SELECT 1 FROM contract_agreements ca2 WHERE ca2.contract_id = c.id AND ca2.external_number = $1)
+          LEFT JOIN contract_agreements ca
+            ON ca.contract_id = c.id
+           AND (regexp_replace(COALESCE(ca.external_number, ''), '[^0-9]', '', 'g') = $1 OR ca.region ILIKE $2)
+          WHERE regexp_replace(COALESCE(c.contract_number, ''), '[^0-9]', '', 'g') = $1
+             OR COALESCE(c.contract_number, '') ILIKE $3
+             OR EXISTS (
+               SELECT 1 FROM contract_agreements ca2
+               WHERE ca2.contract_id = c.id
+                 AND regexp_replace(COALESCE(ca2.external_number, ''), '[^0-9]', '', 'g') = $1
+             )
           LIMIT 1
-        `, [mNum[1], `%${t.region || ''}%`]);
+        `, [cnDigits, `%${t.region || ''}%`, `%${cnDigits}%`]);
         if (matchedNum.length > 0) {
           contractId = matchedNum[0].id;
           if (matchedNum[0].matched_ag_id && !t.contract_agreement_id) {
@@ -584,7 +604,6 @@ router.post('/tasks', authenticateToken, requireRole('admin', 'director', 'manag
     const initStatus = (contractorVal || assigneeVal) ? 'progress' : (t.status || 'pending');
     const initMacro = contractorVal ? 'assigned' : 'new';
     const initStageNum = contractorVal ? 1 : 0;
-    const edoVal = (t.edoNumber || t.edo_number) ? String(t.edoNumber || t.edo_number).trim() : null;
     const obslVal = (t.obsledovanie !== undefined && t.obsledovanie !== null && String(t.obsledovanie).trim() !== '')
       ? String(t.obsledovanie).trim()
       : null;
@@ -969,7 +988,8 @@ const updateFields = [];
       const PROTECTED_RAW_KEYS = [
         'tmcAccepted', 'tmcAcceptedAt', 'tmcAcceptedBy', 'tmcAcceptedUserId',
         'tmcLogistAccepted', 'tmcLogistAcceptedAt', 'tmcLogistAcceptedBy', 'tmcLogistAcceptedUserId',
-        'adminRollbacks', 'id_moderation', 'id_moderation_status', 'idChecklist', 'id_checklist'
+        'adminRollbacks', 'id_moderation', 'id_moderation_status', 'idChecklist', 'id_checklist',
+        'archiveCheck'
       ];
       const rawIn = d.rawData !== undefined ? d.rawData : d.raw_data;
       const patch = (rawIn && typeof rawIn === 'object' && !Array.isArray(rawIn)) ? { ...rawIn } : {};
@@ -2100,6 +2120,42 @@ router.delete('/ai/archives/:jobId', authenticateToken, requireRole(...MGR, 'log
     res.json({ success: true });
   } catch (e) {
     if (e.status) return res.status(e.status).json({ error: e.message });
+    sendError(res, e);
+  }
+});
+
+// Снятие маркера расхождений схемы/адреса после ручной сверки ответственным
+router.post('/tasks/:id/archive-check/resolve', authenticateToken, requireRole(...MGR, 'logistics'), async (req, res) => {
+  try {
+    const taskId = String(req.params.id || '').trim();
+    const { rows } = await pool.query('SELECT id, raw_data FROM tasks WHERE id = $1', [taskId]);
+    if (!rows[0]) return res.status(404).json({ error: 'Заявка не найдена' });
+
+    const prevRaw = (rows[0].raw_data && typeof rows[0].raw_data === 'object') ? rows[0].raw_data : {};
+    const prevCheck = (prevRaw.archiveCheck && typeof prevRaw.archiveCheck === 'object') ? prevRaw.archiveCheck : {};
+    const note = String(req.body?.note || '').trim().slice(0, 300);
+    const resolvedBy = req.user.fullName || req.user.username || `ID ${req.user.id}`;
+
+    const updated = {
+      ...prevCheck,
+      needsReview: false,
+      resolved: true,
+      resolvedBy,
+      resolvedAt: new Date().toISOString(),
+      resolutionNote: note
+    };
+
+    await patchRawData(pool, taskId, { archiveCheck: updated });
+    await appendHistory(pool, taskId, {
+      date: new Date().toLocaleString('ru-RU'),
+      author: resolvedBy,
+      field: 'Сверка архива / схемы',
+      old: 'Требуется проверка',
+      new: 'Проверено (маркер снят)' + (note ? `: ${note}` : '')
+    });
+
+    res.json({ success: true, archiveCheck: updated });
+  } catch (e) {
     sendError(res, e);
   }
 });

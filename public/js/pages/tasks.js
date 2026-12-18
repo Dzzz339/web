@@ -2347,7 +2347,12 @@ function pageTasks() {
     var rejectBadge = (rejectReason && (t.assignmentStatus === 'declined' || t.assignment_status === 'declined' || effStatus === 'cancelled' || t.status === 'cancelled'))
       ? '<div style="margin-top:2px"><span class="badge b-red" style="font-size:.68rem;padding:2px 5px;display:inline-block;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="Причина: ' + escHtml(rejectReason) + '">⛔ На доработке: ' + escHtml(rejectReason) + '</span></div>'
       : '';
-    var stBdg = '<div style="margin-top:3px">' + stBadge(effStatus) + (Number(t.openRemarksCount) > 0 ? ' <span class="badge b-red" style="font-size:.65rem;padding:1px 4px" title="Замечания">⚠️ ' + t.openRemarksCount + '</span>' : '') + '</div>' + rejectBadge;
+    var archCheck = (t.rawData && t.rawData.archiveCheck) || (t.raw_data && t.raw_data.archiveCheck);
+    var archCheckBadge = (archCheck && archCheck.needsReview)
+      ? (' <span class="badge ' + (archCheck.severity === 'error' ? 'b-red' : 'b-yellow') + '" style="font-size:.64rem;padding:1px 5px" title="' + escHtml((archCheck.messages || []).join(' ') || 'Требуется сверка схемы/адреса') + '">' +
+        (archCheck.severity === 'error' ? '❗ Сверить адрес' : '⚠️ Сверить схему') + '</span>')
+      : '';
+    var stBdg = '<div style="margin-top:3px">' + stBadge(effStatus) + (Number(t.openRemarksCount) > 0 ? ' <span class="badge b-red" style="font-size:.65rem;padding:1px 4px" title="Замечания">⚠️ ' + t.openRemarksCount + '</span>' : '') + archCheckBadge + '</div>' + rejectBadge;
     var edoBadge = t.edoNumber
       ? '<div class="t3" style="font-size:.68rem;color:var(--blue);margin-top:2px;font-family:monospace" title="Номер документа в ЭДО Заказчика">ЭДО: ' + highlight(t.edoNumber, q) + '</div>'
       : '';
@@ -2956,7 +2961,7 @@ function addContractorFromPicker(taskId) {
 // ─── PAGE: DATA ───────────────────────────────────────────────────────────────
 
 function switchDocTab(tabName) {
-  ['pdf', 'scheme', 'checklist', 'extra'].forEach(function(t) {
+  ['pdf', 'scheme', 'checklist', 'extra', 'text'].forEach(function(t) {
     var btn = document.getElementById('tab_btn_' + t);
     var content = document.getElementById('doc_tab_content_' + t);
     if (btn) {
@@ -2988,6 +2993,7 @@ function updateDocTabBadges() {
   var bScheme = document.getElementById('tab_badge_scheme');
   var bChecklist = document.getElementById('tab_badge_checklist');
   var bExtra = document.getElementById('tab_badge_extra');
+  var bText = document.getElementById('tab_badge_text');
 
   var activeJob = S.activeArchiveJobId
     ? (S.archiveJobs || []).find(function(j) { return j.jobId === S.activeArchiveJobId; })
@@ -2998,6 +3004,9 @@ function updateDocTabBadges() {
   var schCount = (S.pendingSchemeFiles ? S.pendingSchemeFiles.length : 0) + archFiles.filter(function(f) { return f.category === 'scheme'; }).length;
   var chkCount = (S.pendingChecklistFiles ? S.pendingChecklistFiles.length : 0) + archFiles.filter(function(f) { return f.category === 'checklist'; }).length;
   var extCount = (S.pendingExtraFiles ? S.pendingExtraFiles.length : 0) + archFiles.filter(function(f) { return f.category === 'tz' || f.category === 'other'; }).length;
+  var hasText = Boolean(S._extractedTexts && ['order', 'checklist', 'tz', 'scheme'].some(function(k) {
+    return S._extractedTexts[k] && String(S._extractedTexts[k]).trim().length > 0;
+  }));
 
   [[bPdf, pdfCount], [bScheme, schCount], [bChecklist, chkCount], [bExtra, extCount]].forEach(function(pair) {
     var el = pair[0], cnt = pair[1];
@@ -3009,6 +3018,14 @@ function updateDocTabBadges() {
       el.style.display = 'none';
     }
   });
+  if (bText) {
+    if (hasText) {
+      bText.textContent = '✓';
+      bText.style.display = 'inline-block';
+    } else {
+      bText.style.display = 'none';
+    }
+  }
 }
 
 function handlePendingFiles(type, inputEl) {
@@ -3085,9 +3102,9 @@ function previewPendingFile(type, file) {
   var isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
 
   if (isImage) {
-    content.innerHTML = '<img src="' + url + '" style="max-width:100%; max-height:400px; object-fit:contain; border-radius:6px;" alt="' + escHtml(file.name) + '">';
+    content.innerHTML = '<img src="' + url + '" class="data-viewer-img" alt="' + escHtml(file.name) + '">';
   } else if (isPdf) {
-    content.innerHTML = '<iframe src="' + url + '" style="width:100%; height:400px; border:none; border-radius:6px;"></iframe>';
+    content.innerHTML = '<iframe src="' + url + '" class="data-viewer-subframe"></iframe>';
   } else {
     // Для остальных форматов (xlsx, docx, dwg) — просто иконка с именем файла
     content.innerHTML = '<div style="padding:2rem; color:var(--text-2);">' +
@@ -3102,63 +3119,85 @@ function previewPendingFile(type, file) {
 }
 
 // Создание одиночной заявки с вкладки Данные
-function createSingleTask() {
-  var contractIdEl = document.getElementById('nt_contract_id');
-  var contractIdVal = (contractIdEl && contractIdEl.value) ? Number(contractIdEl.value) : null;
+function createSingleTask(btnArg) {
+  if (S._creatingSingleTask) return;
 
   var activeArchiveIdForCommit = S.activeArchiveJobId || null;
+  if (activeArchiveIdForCommit) {
+    var activeArchObj = (S.archiveJobs || []).find(function(x) { return x.jobId === activeArchiveIdForCommit; });
+    if (activeArchObj && activeArchObj.status === 'created') {
+      alert('Этот архив уже привязан к заявке ' + (activeArchObj.createdTaskId || '') + '. Выберите следующий готовый архив.');
+      return;
+    }
+  }
+
+  var contractIdEl = document.getElementById('nt_contract_id');
+  var contractIdVal = (contractIdEl && contractIdEl.value) ? Number(contractIdEl.value) : null;
   var edoEl = document.getElementById('nt_edoNumber');
   var distEl = document.getElementById('nt_distanceKm');
   var obslEl = document.getElementById('nt_obsledovanie');
 
   var data = {
-    id:           document.getElementById('nt_id').value.trim(),
-    contractId:   contractIdVal,
-    contract_id:  contractIdVal,
-    edoNumber:    edoEl ? edoEl.value.trim() : '',
-    distanceKm:   distEl && distEl.value !== '' ? distEl.value : 0,
-    obsledovanie: obslEl ? obslEl.value.trim() : '',
-    region:       document.getElementById('nt_region').value.trim(),
-    address:      document.getElementById('nt_address').value.trim(),
-    workType:     document.getElementById('nt_workType').value.trim(),
-    amount:       document.getElementById('nt_amount').value,
-    pricePerUnit: document.getElementById('nt_pricePerUnit').value,
-    inOrder:      document.getElementById('nt_inOrder').value,
-    fact:         document.getElementById('nt_fact').value,
-    dateZayavki:  document.getElementById('nt_dateZayavki').value,
-    deadline:     document.getElementById('nt_deadline').value,
-    techLink:     document.getElementById('nt_techLink').value.trim(),
-    invoiceInfo:  document.getElementById('nt_invoiceInfo').value.trim(),
-    comment:      document.getElementById('nt_comment').value.trim(),
-    vsp:          document.getElementById('nt_vsp').value.trim(),
-    customer:     ((document.getElementById('nt_customer') && document.getElementById('nt_customer').value) || 'Заказчик'),
-    manager:      document.getElementById('nt_manager').value.trim(),
-    contact:      document.getElementById('nt_contact').value.trim()
+    id:                    document.getElementById('nt_id').value.trim(),
+    contractId:            contractIdVal,
+    contract_id:           contractIdVal,
+    contract_agreement_id: S._activeMatchedAgreementId || null,
+    edoNumber:             edoEl ? edoEl.value.trim() : '',
+    distanceKm:            distEl && distEl.value !== '' ? distEl.value : 0,
+    obsledovanie:          obslEl ? obslEl.value.trim() : '',
+    region:                document.getElementById('nt_region').value.trim(),
+    address:               document.getElementById('nt_address').value.trim(),
+    workType:              document.getElementById('nt_workType').value.trim(),
+    amount:                document.getElementById('nt_amount').value,
+    pricePerUnit:          document.getElementById('nt_pricePerUnit').value,
+    inOrder:               document.getElementById('nt_inOrder').value,
+    fact:                  document.getElementById('nt_fact').value,
+    dateZayavki:           document.getElementById('nt_dateZayavki').value,
+    deadline:              document.getElementById('nt_deadline').value,
+    techLink:              document.getElementById('nt_techLink').value.trim(),
+    invoiceInfo:           document.getElementById('nt_invoiceInfo').value.trim(),
+    comment:               document.getElementById('nt_comment').value.trim(),
+    vsp:                   document.getElementById('nt_vsp').value.trim(),
+    customer:              ((document.getElementById('nt_customer') && document.getElementById('nt_customer').value) || 'Заказчик'),
+    manager:               document.getElementById('nt_manager').value.trim(),
+    contact:               document.getElementById('nt_contact').value.trim()
   };
 
   if (!data.id) {
     return alert('Пожалуйста, укажите Номер заявки!');
   }
 
-  // Меняем текст кнопки, чтобы показать процесс
-  var btn = (typeof event !== 'undefined' && event && event.target) ? event.target : null;
-  var originalBtnText = btn ? btn.innerHTML : '+ Создать заявку';
+  var btn = btnArg || document.getElementById('btn_create_single_task') || ((typeof event !== 'undefined' && event && event.target) ? event.target : null);
+  var originalBtnText = '+ Создать заявку';
+  S._creatingSingleTask = true;
   if (btn) {
     btn.innerHTML = 'Создание...';
     btn.disabled = true;
   }
 
-  api('/tasks', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data)
-  }).then(function(res) {
-    if (btn) {
-      btn.innerHTML = originalBtnText;
-      btn.disabled = false;
-    }
+  function sendTaskCreate(payload) {
+    return api('/tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).catch(function(err) {
+      if (err && err.status === 409 && err.data && err.data.code === 'DUPLICATE_EDO' && !payload.allowDuplicateEdo) {
+        if (confirm(err.data.error + '.\n\nВсё равно создать ещё одну заявку с этим номером ЭДО?')) {
+          payload.allowDuplicateEdo = true;
+          return sendTaskCreate(payload);
+        }
+        var cancelledErr = new Error('Создание отменено (дубль № ЭДО)');
+        cancelledErr.isCancelled = true;
+        throw cancelledErr;
+      }
+      throw err;
+    });
+  }
 
+  sendTaskCreate(data).then(function(res) {
     if (res.error) {
+      S._creatingSingleTask = false;
+      if (btn) { btn.innerHTML = originalBtnText; btn.disabled = false; }
       alert('Ошибка: ' + res.error);
       return;
     }
@@ -3169,6 +3208,9 @@ function createSingleTask() {
     if (autoBadge) autoBadge.style.display = 'none';
     var alertsEl = document.getElementById('nt_archive_alerts');
     if (alertsEl) alertsEl.innerHTML = '';
+    var openWrap = document.getElementById('nt_open_created_task_wrap');
+    if (openWrap) { openWrap.style.display = 'none'; openWrap.innerHTML = ''; }
+    S._activeMatchedAgreementId = null;
     fieldsToClear.forEach(function(id) {
       var el = document.getElementById(id);
       if (el) el.value = '';
@@ -3176,6 +3218,9 @@ function createSingleTask() {
     if (typeof window.setDirectoryPickerValue === 'function') {
       window.setDirectoryPickerValue('nt_contract_id', '', '');
       window.setDirectoryPickerValue('nt_customer', '', '');
+    }
+    if (typeof window.renderExtractedTextPanel === 'function') {
+      window.renderExtractedTextPanel(null);
     }
 
     // Очищаем и сворачиваем превью PDF, если оно было открыто
@@ -3224,6 +3269,9 @@ function createSingleTask() {
     var attachPromise = attachPromises.length ? Promise.all(attachPromises) : Promise.resolve([]);
 
     attachPromise.then(function(results) {
+      S._creatingSingleTask = false;
+      if (btn) { btn.innerHTML = originalBtnText; btn.disabled = false; }
+
       S.activeArchiveJobId = null;
       S.pendingPdfFile = null;
       S.pendingSchemeFiles = [];
@@ -3266,6 +3314,8 @@ function createSingleTask() {
         }
       });
     }).catch(function(err) {
+      S._creatingSingleTask = false;
+      if (btn) { btn.innerHTML = originalBtnText; btn.disabled = false; }
       console.error('Ошибка прикрепления файлов:', err);
       S.activeArchiveJobId = null;
       S.pendingPdfFile = null;
@@ -3288,11 +3338,13 @@ function createSingleTask() {
     });
 
   }).catch(function(e) {
+    S._creatingSingleTask = false;
     if (btn) {
       btn.innerHTML = originalBtnText;
       btn.disabled = false;
     }
-    alert('Системная ошибка: ' + e.message);
+    if (e && e.isCancelled) return;
+    alert('Ошибка создания заявки: ' + e.message);
   });
 }
 
