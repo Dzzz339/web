@@ -296,7 +296,8 @@
 
   // Экспорт документов (Заказ-наряд, КС-2, Счет) — изолирован для мастера
   window.exportSubcontractWizardDoc = function(type, taskId, contrName) {
-    var curSub = (window._curCardSubcontracts || [])[0] || null;
+    var activeIdx = (window._activeSubcontractIdx && window._activeSubcontractIdx[taskId]) || 0;
+    var curSub = (window._curCardSubcontracts || [])[activeIdx] || (window._curCardSubcontracts || [])[0] || null;
     var subId = curSub ? curSub.id : null;
     var t = (S.tasks || []).find(function(x) { return String(x.id) === String(taskId); }) || {};
     window._curWizTask = t;
@@ -307,22 +308,45 @@
       invoice: 'invoice'
     };
     var dt = docTypeMap[type] || 'order_subcontract';
+
+    if (type === 'app2' && typeof window.openDocumentEditor === 'function') {
+      window.openDocumentEditor({
+        templateCode: 'order_subcontract',
+        taskId: taskId,
+        subcontractId: subId,
+        onSaved: function() {
+          if (typeof window.loadCardDocuments === 'function') {
+            window.loadCardDocuments(taskId);
+          }
+        }
+      });
+      return;
+    }
+
     if (typeof api !== 'function') return;
+    if (typeof showToast === 'function') showToast('Формирование документа...', 'info');
+    var fallbackUrl = '/api/export/' + encodeURIComponent(type || 'app2') + '/' + encodeURIComponent(taskId) + (targetContr ? ('?contractorName=' + encodeURIComponent(targetContr)) : '');
+    var fallbackName = String(taskId).replace(/\//g, '-') + '_' + (type || 'doc') + '.xlsx';
+
     api('/tasks/' + encodeURIComponent(taskId) + '/documents/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ doc_type: dt, subcontract_id: subId, contractor_name: targetContr || undefined })
     }).then(function(res) {
       if (res && res.download_url) {
-        window.open(res.download_url, '_blank');
-        showToast('Документ сформирован!', 'success');
-      } else {
-        var url = '/api/export/' + type + '/' + encodeURIComponent(taskId) + (targetContr ? ('?contractorName=' + encodeURIComponent(targetContr)) : '');
-        window.open(url, '_blank');
+        if (typeof window.openFilePreviewModal === 'function' && /\.(docx|pdf|xlsx)(\?|$)/i.test(res.download_url)) {
+          window.openFilePreviewModal(null, null, res.download_url, res.title || ('Документ № ' + taskId));
+        } else if (typeof window.downloadAuthFile === 'function') {
+          window.downloadAuthFile(res.download_url, (res.title || (String(taskId).replace(/\//g, '-') + '_' + dt)) + '.docx');
+        }
+        if (typeof showToast === 'function') showToast('Документ сформирован!', 'success');
+      } else if (typeof window.downloadAuthFile === 'function') {
+        window.downloadAuthFile(fallbackUrl, fallbackName);
       }
     }).catch(function() {
-      var url = '/api/export/' + type + '/' + encodeURIComponent(taskId) + (targetContr ? ('?contractorName=' + encodeURIComponent(targetContr)) : '');
-      window.open(url, '_blank');
+      if (typeof window.downloadAuthFile === 'function') {
+        window.downloadAuthFile(fallbackUrl, fallbackName);
+      }
     });
   };
 
@@ -1540,20 +1564,20 @@
 
     // Баннер технических материалов и схем Заказчика для подрядчика
     var techLink = t.tech_link || t.techLink || (t.rawData && (t.rawData['Ссылка на тех. инфу'] || t.rawData['Ссылка на тех.инфу'] || t.rawData['Ссылка на диск'])) || '';
-    var materialsTaskBanner = '<div id="_materials_task_banner_' + escHtml(taskId) + '" style="background:#f0fdf4;border:1.5px solid #86efac;border-radius:8px;padding:10px 14px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">' +
-      '<div style="display:flex;align-items:center;gap:10px">' +
-        '<span style="font-size:1.3rem">📁</span>' +
+    var materialsTaskBanner = '<div id="_materials_task_banner_' + escHtml(taskId) + '" class="smr-materials-banner" style="background:#f0fdf4;border:1.5px solid #86efac;border-radius:8px;padding:10px 14px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">' +
+      '<div class="smr-materials-head" style="display:flex;align-items:center;gap:10px">' +
+        '<span class="smr-materials-ic" style="font-size:1.3rem">📁</span>' +
         '<div>' +
-          '<div style="font-weight:700;color:#166534;font-size:.84rem">Файлы и документация ТЗ для субподрядчика</div>' +
-          '<div style="font-size:.74rem;color:#15803d">Папка на Cloud StockEasy / Яндекс.Диске с исходниками и проектом</div>' +
+          '<div class="smr-materials-title" style="font-weight:700;color:#166534;font-size:.84rem">Файлы и документация ТЗ для субподрядчика</div>' +
+          '<div class="smr-materials-sub" style="font-size:.74rem;color:#15803d">Папка на Cloud StockEasy / Яндекс.Диске с исходниками и проектом</div>' +
         '</div>' +
       '</div>' +
-      '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+      '<div class="smr-materials-actions" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
         (techLink
-          ? ('<a href="' + escHtml(techLink) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost" style="color:#166534;border:1px solid #86efac;font-size:.76rem;font-weight:700">↗ Открыть папку ТЗ на Облаке</a>')
-          : ('<span style="font-size:.75rem;color:var(--text-3)">Папка не привязана</span>' + (canEditSmrTech ? '<button type="button" class="btn btn-sm btn-ghost" onclick="window.editCardTechLink(\'' + escHtml(taskId) + '\')" style="color:#16a34a;border:1px dashed #86efac;font-size:.76rem;font-weight:700">⚡ Создать на Облаке</button>' : ''))) +
-        (canEditSmrTech ? '<button type="button" class="btn btn-sm btn-ghost" onclick="window.editCardTechLink(\'' + escHtml(taskId) + '\')" style="font-size:.76rem">✏️ ' + (techLink ? 'Изменить' : 'Ввести вручную') + '</button>' : '') +
-        (techLink ? ('<button type="button" class="btn btn-sm btn-ghost" onclick="window.shareTechLinkWithContractor(\'' + escHtml(taskId) + '\')" style="font-size:.76rem" title="Скопировать ссылку для отправки субподрядчику">📋 Скопировать ссылку</button>') : '') +
+          ? ('<a href="' + escHtml(techLink) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost smr-tech-open-btn" style="color:#166534;border:1px solid #86efac;font-size:.76rem;font-weight:700">↗ Открыть папку ТЗ на Облаке</a>')
+          : ('<span class="smr-tech-empty" style="font-size:.75rem;color:var(--text-3)">Папка не привязана</span>' + (canEditSmrTech ? '<button type="button" class="btn btn-sm btn-ghost smr-tech-create-btn" onclick="window.editCardTechLink(\'' + escHtml(taskId) + '\')" style="color:#16a34a;border:1px dashed #86efac;font-size:.76rem;font-weight:700">⚡ Создать на Облаке</button>' : ''))) +
+        (canEditSmrTech ? '<button type="button" class="btn btn-sm btn-ghost smr-tech-edit-btn" onclick="window.editCardTechLink(\'' + escHtml(taskId) + '\')" style="font-size:.76rem">✏️ ' + (techLink ? 'Изменить' : 'Ввести вручную') + '</button>' : '') +
+        (techLink ? ('<button type="button" class="btn btn-sm btn-ghost smr-tech-copy-btn" onclick="window.shareTechLinkWithContractor(\'' + escHtml(taskId) + '\')" style="font-size:.76rem" title="Скопировать ссылку для отправки субподрядчику">📋 Скопировать ссылку</button>') : '') +
       '</div>' +
     '</div>';
 
@@ -1591,7 +1615,7 @@
 
     var contrHeaderHtml = contrName ? (
       multiSubTabsHtml +
-      '<div style="background:#f8fafc;border:1.5px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px">' +
+      '<div class="smr-contr-box" style="background:#f8fafc;border:1.5px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px">' +
         '<div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">' +
           '<div style="flex:1">' +
             '<div style="font-size:.72rem;color:var(--text-3);text-transform:uppercase;font-weight:700">Исполнитель СМР на объекте</div>' +
@@ -1637,7 +1661,7 @@
         workerSmrNoticeHtml +
       '</div>'
     ) : (
-      '<div style="background:#fffbeb;border:1.5px solid #fde68a;border-radius:8px;padding:12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">' +
+      '<div class="smr-unassigned-banner" style="background:#fffbeb;border:1.5px solid #fde68a;border-radius:8px;padding:12px;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">' +
         '<div>' +
           '<div style="font-weight:700;color:#92400e;font-size:.9rem">Исполнитель СМР еще не назначен</div>' +
           '<div style="font-size:.78rem;color:#b45309;margin-top:2px">' + (!isAccepted ? 'Назначение подрядчика станет доступно после входного контроля заявки' : 'Назначьте подрядчика для расчета сметы и формирования Заказа') + '</div>' +
@@ -1683,18 +1707,20 @@
       '</div>';
     }
 
-    var html = '<div class="card p" style="margin-bottom:1rem;border:1.5px solid var(--border);background:#fff">' +
-      '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:.85rem">' +
+    var html = '<div class="card p smr-card-shell" style="margin-bottom:1rem;border:1.5px solid var(--border);background:#fff">' +
+      '<div class="smr-card-head" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:.85rem">' +
         '<div>' +
           '<div class="sec-title" style="margin:0;font-size:1.05rem;display:flex;align-items:center;gap:6px">' +
             '<span>🛠️ Спецификация и расчет стоимости СМР</span>' +
-            '<span class="badge b-blue" style="font-size:.72rem">Прайс-лист</span>' +
-            '<span style="font-size:.8rem;font-weight:600;color:var(--blue);margin-left:4px">· Заявка (соглашение) к договору</span>' +
+            '<span class="smr-hdr-badges" style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap">' +
+              '<span class="badge b-blue" style="font-size:.72rem">Прайс-лист</span>' +
+              '<span style="font-size:.8rem;font-weight:600;color:var(--blue);margin-left:4px">· Заявка (соглашение) к договору</span>' +
+            '</span>' +
           '</div>' +
-          '<div style="font-size:.78rem;color:var(--text-3);margin-top:2px">Единый расчет: одна работа = одна строка, компенсация проезда и сопоставление с договором Заказчика</div>' +
+          '<div class="smr-hdr-subtitle" style="font-size:.78rem;color:var(--text-3);margin-top:2px">Единый расчет: одна работа = одна строка, компенсация проезда и сопоставление с договором Заказчика</div>' +
         '</div>' +
-        '<div style="display:flex;gap:6px;align-items:center">' +
-          (taskAddr ? ('<a href="' + escHtml(yandexRouteUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost" style="color:#2563eb;font-weight:600;font-size:.76rem" title="Построить маршрут и замерить километраж в Яндекс.Картах">📍 Маршрут (Яндекс.Карты)</a>') : '') +
+        '<div class="smr-hdr-route" style="display:flex;gap:6px;align-items:center">' +
+          (taskAddr ? ('<a href="' + escHtml(yandexRouteUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost smr-route-btn" style="color:#2563eb;font-weight:600;font-size:.76rem" title="Построить маршрут и замерить километраж в Яндекс.Картах">📍 Маршрут (Яндекс.Карты)</a>') : '') +
         '</div>' +
       '</div>' +
 
@@ -1919,8 +1945,8 @@
       }).join('') +
     '</select>';
 
-    var priceListPickerHtml = '<div style="position:relative;display:inline-block">' +
-      '<button type="button" class="btn btn-sm btn-ghost" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._toggleSmrAddMenu(\'' + escHtml(taskId) + '\')"') + ' style="color:var(--primary);font-weight:600;border:1.5px solid var(--border);padding:4px 10px;font-size:.78rem">' +
+    var priceListPickerHtml = '<div class="smr-price-picker-wrap" style="position:relative;display:inline-block">' +
+      '<button type="button" class="btn btn-sm btn-ghost smr-btn-pricelist" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._toggleSmrAddMenu(\'' + escHtml(taskId) + '\')"') + ' style="color:var(--primary);font-weight:600;border:1.5px solid var(--border);padding:4px 10px;font-size:.78rem">' +
         '+ Добавить позицию из прайса ▾' +
       '</button>' +
       '<div id="smr_add_menu_' + escHtml(taskId) + '" class="smr-add-menu" style="display:none;position:absolute;top:100%;left:0;z-index:100;background:#fff;border:1.5px solid var(--border);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.15);min-width:340px;max-height:360px;overflow-y:auto;padding:6px">' +
@@ -1960,28 +1986,28 @@
       ? (thirdPartyDirectSum > 0 ? ('В т.ч. напрямую от Нас: ' + fmtMoney(thirdPartyDirectSum)) : 'Через основного подрядчика')
       : 'Нет затрат';
 
-    box.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">' +
-      '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+    box.innerHTML = '<div class="smr-toolbar" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">' +
+      '<div class="smr-toolbar-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
         (!hideSmrControls ? priceListPickerHtml : '') +
-        (!hideSmrControls ? '<button type="button" class="btn btn-sm btn-ghost" id="btnAddSecondContractorTop_' + escHtml(taskId) + '" data-task-id="' + escHtml(taskId) + '" style="color:var(--blue);border:1.5px dashed #93c5fd;font-weight:700;font-size:.78rem;padding:4px 10px;display:inline-flex;align-items:center;gap:5px" title="Создать связанную дочернюю заявку для 2-го исполнителя (со скопированной спекой ТМЦ, общим КЖ и ИД)">🔀 Разделить объект (2-й исполнитель)</button>' : '') +
+        (!hideSmrControls ? '<button type="button" class="btn btn-sm btn-ghost smr-btn-split" id="btnAddSecondContractorTop_' + escHtml(taskId) + '" data-task-id="' + escHtml(taskId) + '" style="color:var(--blue);border:1.5px dashed #93c5fd;font-weight:700;font-size:.78rem;padding:4px 10px;display:inline-flex;align-items:center;gap:5px" title="Создать связанную дочернюю заявку для 2-го исполнителя (со скопированной спекой ТМЦ, общим КЖ и ИД)">🔀 Разделить объект (2-й исполнитель)</button>' : '') +
         (!isSmrLockedForUi ? (
-          '<button type="button" class="btn btn-sm btn-ghost" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._addCustomCardSmrLine(\'' + escHtml(taskId) + '\')"') + ' style="font-size:.78rem;font-weight:600;border:1.5px dashed var(--border);padding:4px 10px">' +
+          '<button type="button" class="btn btn-sm btn-ghost smr-btn-custom-work" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._addCustomCardSmrLine(\'' + escHtml(taskId) + '\')"') + ' style="font-size:.78rem;font-weight:600;border:1.5px dashed var(--border);padding:4px 10px">' +
             '+ Произвольная работа' +
           '</button>' +
-          '<button type="button" class="btn btn-sm btn-ghost" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._openBudgetDistributorModal(\'' + escHtml(taskId) + '\')"') + ' style="font-size:.78rem;font-weight:600;border:1.5px solid var(--border);padding:4px 10px;color:var(--text)" title="Рассчитать цену за единицу от согласованного бюджета">' +
+          '<button type="button" class="btn btn-sm btn-ghost smr-btn-budget" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._openBudgetDistributorModal(\'' + escHtml(taskId) + '\')"') + ' style="font-size:.78rem;font-weight:600;border:1.5px solid var(--border);padding:4px 10px;color:var(--text)" title="Рассчитать цену за единицу от согласованного бюджета">' +
             '🧮 Расчет от общей суммы' +
           '</button>'
         ) : '') +
         (hideSmrControls
-          ? '<button type="button" class="btn btn-sm btn-primary" id="btnWorkerPrintOrder_' + escHtml(taskId) + '" title="Открыть Приложение № 1 (Заказ) в режиме просмотра и печати">🖨️ Приложение № 1 (Заказ)</button>'
-          : '<button type="button" class="btn btn-sm btn-primary" onclick="window.exportSubcontractWizardDoc(\'app2\', \'' + escHtml(taskId) + '\')" style="font-size:.78rem;font-weight:700;padding:4px 12px;display:inline-flex;align-items:center;gap:5px" title="Сформировать официальное Приложение № 1 (Заказ на объект) к договору субподряда">📄 Приложение № 1 (Заказ)</button>'
+          ? '<button type="button" class="btn btn-sm btn-primary smr-btn-app1" id="btnWorkerPrintOrder_' + escHtml(taskId) + '" title="Открыть Приложение № 1 (Заказ) в режиме просмотра и печати">🖨️ Приложение № 1 (Заказ)</button>'
+          : '<button type="button" class="btn btn-sm btn-primary smr-btn-app1" onclick="window.exportSubcontractWizardDoc(\'app2\', \'' + escHtml(taskId) + '\')" style="font-size:.78rem;font-weight:700;padding:4px 12px;display:inline-flex;align-items:center;gap:5px" title="Сформировать официальное Приложение № 1 (Заказ на объект) к договору субподряда">📄 Приложение № 1 (Заказ)</button>'
         ) +
-        '<button type="button" class="btn btn-sm btn-ghost" onclick="window.downloadSubcontractDocx(\'' + escHtml(taskId) + '\')" style="font-size:.78rem;font-weight:700;padding:4px 11px;border:1.5px solid #93c5fd;color:#1d4ed8;display:inline-flex;align-items:center;gap:5px" title="Сформировать официальный Договор субподряда (.docx) с Приложениями № 1 и № 2 по форме ООО «Кабельные Системы» / ООО «К10»">' +
+        '<button type="button" class="btn btn-sm btn-ghost smr-btn-subcontract-docx" onclick="window.downloadSubcontractDocx(\'' + escHtml(taskId) + '\')" style="font-size:.78rem;font-weight:700;padding:4px 11px;border:1.5px solid #93c5fd;color:#1d4ed8;display:inline-flex;align-items:center;gap:5px" title="Сформировать официальный Договор субподряда (.docx) с Приложениями № 1 и № 2 по форме ООО «Кабельные Системы» / ООО «К10»">' +
           '🤝 Договор субподряда (.docx)' +
         '</button>' +
         (!hideSmrControls ? (
-          '<div class="dropdown" style="position:relative;display:inline-block">' +
-            '<button type="button" class="btn btn-sm btn-ghost" onclick="window._toggleCardSmrDocsMenu(\'' + escHtml(taskId) + '\')" style="font-size:.78rem;font-weight:600;padding:4px 10px;border:1.5px solid var(--border)">' +
+          '<div class="dropdown smr-docs-dropdown-wrap" style="position:relative;display:inline-block">' +
+            '<button type="button" class="btn btn-sm btn-ghost smr-btn-docs" onclick="window._toggleCardSmrDocsMenu(\'' + escHtml(taskId) + '\')" style="font-size:.78rem;font-weight:600;padding:4px 10px;border:1.5px solid var(--border)">' +
               'Документы ▾' +
             '</button>' +
             '<div id="card_smr_docs_menu_' + escHtml(taskId) + '" style="display:none;position:absolute;left:0;top:100%;margin-top:4px;background:#fff;border:1.5px solid var(--border);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.12);z-index:99;min-width:180px;padding:4px 0">' +
@@ -1992,7 +2018,7 @@
           '</div>'
         ) : '') +
       '</div>' +
-      '<div style="display:flex;align-items:center;gap:8px">' +
+      '<div class="smr-toolbar-own" style="display:flex;align-items:center;gap:8px">' +
         '<span style="font-size:.78rem;color:var(--text-2);font-weight:600">Генподрядчик («Мы»):</span>' +
         ownSelectHtml +
       '</div>' +
@@ -2045,7 +2071,7 @@
     })() +
 
     // Лаконичный блок налогообложения и взаиморасчетов (по типу 1С)
-    '<div id="smr_tax_calc_box_' + escHtml(taskId) + '" style="border:1.5px solid var(--border);border-radius:8px;background:var(--bg);padding:12px 14px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,0.03)">' +
+    '<div id="smr_tax_calc_box_' + escHtml(taskId) + '" class="smr-tax-calc-box" style="border:1.5px solid var(--border);border-radius:8px;background:var(--bg);padding:12px 14px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,0.03)">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:10px">' +
         '<div style="display:flex;align-items:center;gap:8px">' +
           '<span style="font-size:1.25rem">🧮</span>' +
@@ -2118,93 +2144,26 @@
       ) : '') +
     '</div>' +
 
-    // Блок дополнительных расходов по объекту (проезд, проживание, бурильщики, вышка, инструмент)
-    '<div style="border:1.5px solid #e9d5ff;border-radius:8px;background:#faf5ff;padding:12px;margin-bottom:14px">' +
-      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">' +
-        '<div>' +
-          '<div style="font-weight:700;font-size:.88rem;color:#581c87;display:flex;align-items:center;gap:6px">' +
-            '<span>🚜 Дополнительные расходы по объекту (проезд, проживание, спецтехника, инструмент)</span>' +
-            '<span class="badge" style="background:#f3e8ff;color:#7e22ce;border:1px solid #d8b4fe;font-size:.7rem">Доп. расходы</span>' +
-          '</div>' +
-          '<div style="font-size:.76rem;color:#6b21a8;margin-top:2px">' +
-            'Затраты на проезд, проживание, алмазное бурение или автовышку. Укажите плательщика: генподрядчик напрямую («Мы») или через подрядчика СМР.' +
-          '</div>' +
-        '</div>' +
-        (!isSmrLockedForUi ? (
-          '<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">' +
-            '<button type="button" class="btn btn-sm btn-ghost" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._addThirdPartyLine(\'' + escHtml(taskId) + '\', \'travel\')"') + ' style="color:#6b21a8;border:1px solid #d8b4fe;font-size:.74rem">' +
-              '+ Проезд / ГСМ' +
-            '</button>' +
-            '<button type="button" class="btn btn-sm btn-ghost" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._addThirdPartyLine(\'' + escHtml(taskId) + '\', \'hotel\')"') + ' style="color:#6b21a8;border:1px solid #d8b4fe;font-size:.74rem">' +
-              '+ Проживание' +
-            '</button>' +
-            '<button type="button" class="btn btn-sm btn-ghost" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._addThirdPartyLine(\'' + escHtml(taskId) + '\', \'driller\')"') + ' style="color:#6b21a8;border:1px solid #d8b4fe;font-size:.74rem;font-weight:700">' +
-              '+ Алмазное бурение' +
-            '</button>' +
-            '<button type="button" class="btn btn-sm btn-ghost" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._addThirdPartyLine(\'' + escHtml(taskId) + '\', \'lift\')"') + ' style="color:#6b21a8;border:1px solid #d8b4fe;font-size:.74rem">' +
-              '+ Автовышка' +
-            '</button>' +
-            '<button type="button" class="btn btn-sm btn-ghost" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._addThirdPartyLine(\'' + escHtml(taskId) + '\', \'tools\')"') + ' style="color:#6b21a8;border:1px solid #d8b4fe;font-size:.74rem">' +
-              '+ Инструмент' +
-            '</button>' +
-            '<button type="button" class="btn btn-sm btn-ghost" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._addThirdPartyLine(\'' + escHtml(taskId) + '\', \'custom\')"') + ' style="color:#6b21a8;border:1px solid #d8b4fe;font-size:.74rem">' +
-              '+ Произвольный' +
-            '</button>' +
-          '</div>'
-        ) : '') +
-      '</div>' +
-      '<div class="smr-tp-wrap" style="overflow-x:auto;border:1px solid #e9d5ff;border-radius:6px;background:#fff">' +
-        '<table class="smr-tp-table" style="width:100%;border-collapse:collapse;text-align:left">' +
-          '<thead><tr style="background:#f5f3ff;font-size:.75rem;color:#6b21a8;border-bottom:1px solid #e9d5ff">' +
-            '<th style="padding:6px 8px;width:30px;text-align:center">№</th>' +
-            '<th style="padding:6px 8px">Статья расхода</th>' +
-            '<th style="padding:6px 8px">Получатель / Исполнитель</th>' +
-            '<th style="padding:6px 8px;text-align:center;width:180px">Плательщик</th>' +
-            '<th style="padding:6px 8px;text-align:right;width:105px">Сумма (₽)</th>' +
-            '<th style="padding:6px 8px;text-align:center;width:35px"></th>' +
-          '</tr></thead>' +
-          '<tbody>' + tpRowsHtml + '</tbody>' +
-          '<tfoot><tr class="smr-tp-total-row" style="background:#f5f3ff;font-size:.8rem;font-weight:700;border-top:1.5px solid #d8b4fe">' +
-            '<td colspan="4" style="padding:6px 10px;text-align:right;color:#6b21a8">ИТОГО ДОП. РАСХОДЫ:</td>' +
-            '<td id="tp_spec_total_' + escHtml(taskId) + '" style="padding:6px 8px;text-align:right;color:#581c87;font-size:.88rem">' + window.fmtMoneyPrecise(totalThirdPartyAmount) + '</td>' +
-            '<td></td>' +
-          '</tr></tfoot>' +
-        '</table>' +
-      '</div>' +
-    '</div>' +
-
-    // Кнопка добавления второго/следующего исполнителя СМР (1 ко многим)
-    (!hideSmrControls ? (
-      '<div style="margin-bottom:14px;display:flex;justify-content:flex-end;max-width:100%">' +
-        '<button type="button" class="btn btn-sm btn-ghost" id="btnAddSecondContractorBottom_' + escHtml(taskId) + '" data-task-id="' + escHtml(taskId) + '" style="color:var(--blue);border:1.5px dashed #93c5fd;font-weight:700;font-size:.78rem;padding:6px 14px;display:inline-flex;align-items:center;gap:6px;white-space:normal;text-align:left;max-width:100%;height:auto;line-height:1.3">' +
-          '<span>🔀 Разделить объект (добавить 2-го исполнителя в отдельной заявке)</span>' +
-        '</button>' +
-      '</div>'
-    ) : '') +
-
-
-    // Компактный блок параметров Заявки и условий оплаты (Приложение к Договору субподряда)
+    // Компактный блок параметров Заявки и условий оплаты (Приложение к Договору субподряда) — выше доп. расходов
     (function() {
-      var ordParams = (curSub && curSub.calculation_details && curSub.calculation_details.order_params) ||
-                      (t.raw_data && t.raw_data.orderParams) ||
-                      (t.rawData && t.rawData.orderParams) || {};
-      var appNum = ordParams.appendix_num !== undefined ? ordParams.appendix_num : 2;
-      var ordNum = ordParams.order_num !== undefined ? ordParams.order_num : (curSub ? (curSub.id || 1) : 1);
-      var wDays = ordParams.work_days !== undefined ? ordParams.work_days : 5;
-      var pDays = ordParams.payment_days !== undefined ? ordParams.payment_days : 15;
-      var hasAdv = Boolean(ordParams.has_advance);
-      var advPct = ordParams.advance_pct !== undefined ? ordParams.advance_pct : 45;
       var totOrdAmt = Math.round((taxCalc.totalWithTax + totalThirdPartyAmount) * 100) / 100;
-      var advAmt = ordParams.advance_amount !== undefined ? ordParams.advance_amount : (hasAdv ? Math.round(totOrdAmt * (advPct / 100)) : 0);
-      var hasInt = Boolean(ordParams.has_interim);
-      var intPct = ordParams.interim_pct !== undefined ? ordParams.interim_pct : 0;
-      var intAmt = ordParams.interim_amount !== undefined ? ordParams.interim_amount : 0;
-      var finPct = Math.max(0, 100 - (hasAdv ? advPct : 0) - (hasInt ? intPct : 0));
-      var finAmt = Math.max(0, totOrdAmt - (hasAdv ? advAmt : 0) - (hasInt ? intAmt : 0));
+      var derived = window._deriveTaskOrderParamsDefaults(t, curSub, totOrdAmt);
+      var appNum = derived.appendix_num;
+      var ordNum = derived.order_num;
+      var wDays = derived.work_days;
+      var pDays = derived.payment_days;
+      var hasAdv = derived.has_advance;
+      var advPct = derived.advance_pct;
+      var advAmt = derived.advance_amount;
+      var hasInt = derived.has_interim;
+      var intPct = derived.interim_pct;
+      var intAmt = derived.interim_amount;
+      var finPct = derived.final_pct;
+      var finAmt = derived.final_amount;
       var paramsDisabledAttr = (isSmrLockedForUi || hideSmrControls) ? 'disabled ' : '';
 
       return (isWorkerLocked ? (
-        '<div style="background:#fef2f2;border:1.5px solid #fca5a5;border-radius:8px;padding:8px 12px;margin-bottom:12px;display:flex;align-items:center;gap:8px;color:#991b1b;font-size:.82rem;font-weight:700">' +
+        '<div class="smr-worker-locked-note" style="background:#fef2f2;border:1.5px solid #fca5a5;border-radius:8px;padding:8px 12px;margin-bottom:12px;display:flex;align-items:center;gap:8px;color:#991b1b;font-size:.82rem;font-weight:700">' +
           '<span>🔒 Заказ в работе. Изменение расценок, сметы СМР и доп. расходов заблокировано для исполнителя.</span>' +
         '</div>'
       ) : '') +
@@ -2276,13 +2235,77 @@
       '</div>';
     })() +
 
-    // Финансовый баланс по заявке (скрыт для монтажника и ролей без прав сметы СМР)
+    // Блок дополнительных расходов по объекту (проезд, проживание, бурильщики, вышка, инструмент)
+    '<div class="smr-tp-box" style="border:1.5px solid #e9d5ff;border-radius:8px;background:#faf5ff;padding:12px;margin-bottom:14px">' +
+      '<div class="smr-tp-head" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">' +
+        '<div>' +
+          '<div class="smr-tp-title" style="font-weight:700;font-size:.88rem;color:#581c87;display:flex;align-items:center;gap:6px">' +
+            '<span>🚜 Дополнительные расходы по объекту (проезд, проживание, спецтехника, инструмент)</span>' +
+            '<span class="badge smr-tp-badge" style="background:#f3e8ff;color:#7e22ce;border:1px solid #d8b4fe;font-size:.7rem">Доп. расходы</span>' +
+          '</div>' +
+          '<div class="smr-tp-sub" style="font-size:.76rem;color:#6b21a8;margin-top:2px">' +
+            'Затраты на проезд, проживание, алмазное бурение или автовышку. Укажите плательщика: генподрядчик напрямую («Мы») или через подрядчика СМР.' +
+          '</div>' +
+        '</div>' +
+        (!isSmrLockedForUi ? (
+          '<div class="smr-tp-chips" style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">' +
+            '<button type="button" class="btn btn-sm btn-ghost" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._addThirdPartyLine(\'' + escHtml(taskId) + '\', \'travel\')"') + ' style="color:#6b21a8;border:1px solid #d8b4fe;font-size:.74rem">' +
+              '+ Проезд / ГСМ' +
+            '</button>' +
+            '<button type="button" class="btn btn-sm btn-ghost" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._addThirdPartyLine(\'' + escHtml(taskId) + '\', \'hotel\')"') + ' style="color:#6b21a8;border:1px solid #d8b4fe;font-size:.74rem">' +
+              '+ Проживание' +
+            '</button>' +
+            '<button type="button" class="btn btn-sm btn-ghost" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._addThirdPartyLine(\'' + escHtml(taskId) + '\', \'driller\')"') + ' style="color:#6b21a8;border:1px solid #d8b4fe;font-size:.74rem;font-weight:700">' +
+              '+ Алмазное бурение' +
+            '</button>' +
+            '<button type="button" class="btn btn-sm btn-ghost" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._addThirdPartyLine(\'' + escHtml(taskId) + '\', \'lift\')"') + ' style="color:#6b21a8;border:1px solid #d8b4fe;font-size:.74rem">' +
+              '+ Автовышка' +
+            '</button>' +
+            '<button type="button" class="btn btn-sm btn-ghost" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._addThirdPartyLine(\'' + escHtml(taskId) + '\', \'tools\')"') + ' style="color:#6b21a8;border:1px solid #d8b4fe;font-size:.74rem">' +
+              '+ Инструмент' +
+            '</button>' +
+            '<button type="button" class="btn btn-sm btn-ghost" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._addThirdPartyLine(\'' + escHtml(taskId) + '\', \'custom\')"') + ' style="color:#6b21a8;border:1px solid #d8b4fe;font-size:.74rem">' +
+              '+ Произвольный' +
+            '</button>' +
+          '</div>'
+        ) : '') +
+      '</div>' +
+      '<div class="smr-tp-wrap" style="overflow-x:auto;border:1px solid #e9d5ff;border-radius:6px;background:#fff">' +
+        '<table class="smr-tp-table" style="width:100%;border-collapse:collapse;text-align:left">' +
+          '<thead><tr style="background:#f5f3ff;font-size:.75rem;color:#6b21a8;border-bottom:1px solid #e9d5ff">' +
+            '<th style="padding:6px 8px;width:30px;text-align:center">№</th>' +
+            '<th style="padding:6px 8px">Статья расхода</th>' +
+            '<th style="padding:6px 8px">Получатель / Исполнитель</th>' +
+            '<th style="padding:6px 8px;text-align:center;width:180px">Плательщик</th>' +
+            '<th style="padding:6px 8px;text-align:right;width:105px">Сумма (₽)</th>' +
+            '<th style="padding:6px 8px;text-align:center;width:35px"></th>' +
+          '</tr></thead>' +
+          '<tbody>' + tpRowsHtml + '</tbody>' +
+          '<tfoot><tr class="smr-tp-total-row" style="background:#f5f3ff;font-size:.8rem;font-weight:700;border-top:1.5px solid #d8b4fe">' +
+            '<td colspan="4" style="padding:6px 10px;text-align:right;color:#6b21a8">ИТОГО ДОП. РАСХОДЫ:</td>' +
+            '<td id="tp_spec_total_' + escHtml(taskId) + '" style="padding:6px 8px;text-align:right;color:#581c87;font-size:.88rem">' + window.fmtMoneyPrecise(totalThirdPartyAmount) + '</td>' +
+            '<td></td>' +
+          '</tr></tfoot>' +
+        '</table>' +
+      '</div>' +
+    '</div>' +
+
+    // Кнопка добавления второго/следующего исполнителя СМР (1 ко многим)
     (!hideSmrControls ? (
-      '<div id="smr_financial_balance_box_' + escHtml(taskId) + '" style="background:#f8fafc;border:1.5px solid var(--border);border-radius:8px;padding:12px 16px">' +
+      '<div class="smr-split-bottom-wrap" style="margin-bottom:14px;display:flex;justify-content:flex-end;max-width:100%">' +
+        '<button type="button" class="btn btn-sm btn-ghost" id="btnAddSecondContractorBottom_' + escHtml(taskId) + '" data-task-id="' + escHtml(taskId) + '" style="color:var(--blue);border:1.5px dashed #93c5fd;font-weight:700;font-size:.78rem;padding:6px 14px;display:inline-flex;align-items:center;gap:6px;white-space:normal;text-align:left;max-width:100%;height:auto;line-height:1.3">' +
+          '<span>🔀 Разделить объект (добавить 2-го исполнителя в отдельной заявке)</span>' +
+        '</button>' +
+      '</div>'
+    ) : '') +
+
+    // Финансовый баланс по заявке (скрыт для монтажника и на компактной мобильной форме)
+    (!hideSmrControls ? (
+      '<div id="smr_financial_balance_box_' + escHtml(taskId) + '" class="smr-fin-balance-box" style="background:#f8fafc;border:1.5px solid var(--border);border-radius:8px;padding:12px 16px;margin-bottom:12px">' +
         '<div style="font-size:.74rem;font-weight:700;color:var(--text-3);text-transform:uppercase;margin-bottom:8px">' +
           '📊 Финансовый баланс по объекту (Заказчик → Мы → Подрядчик / Расходы):' +
         '</div>' +
-        '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:10px;margin-bottom:12px">' +
+        '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:10px">' +
           '<div style="background:#fff;border:1.5px solid var(--border);border-radius:6px;padding:8px 12px">' +
             '<div style="font-size:.72rem;color:var(--text-3);font-weight:600">📥 ВХОД ОТ ЗАКАЗЧИКА (Платят нам)</div>' +
             '<div id="smr_balance_cust_' + escHtml(taskId) + '" style="font-size:1.1rem;font-weight:800;color:var(--text);margin-top:2px">' + window.fmtMoneyPrecise(custAmount) + '</div>' +
@@ -2304,14 +2327,14 @@
             '<div style="font-size:.7rem;color:' + (netMargin >= 0 ? '#15803d' : '#b91c1c') + ';margin-top:1px">' + escHtml(curOwnName) + '</div>' +
           '</div>' +
         '</div>' +
-        '<div style="display:flex;justify-content:flex-end;align-items:center">' +
-          '<button type="button" class="btn btn-sm btn-primary" id="save_smr_spec_btn" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._saveCardSmrSpec(\'' + escHtml(taskId) + '\')"') + ' style="padding:6px 16px;font-weight:700">' +
-            '💾 Сохранить изменения' +
-          '</button>' +
-        '</div>' +
+      '</div>' +
+      '<div class="smr-save-bar" style="display:flex;justify-content:flex-end;align-items:center">' +
+        '<button type="button" class="btn btn-sm btn-primary" id="save_smr_spec_btn" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._saveCardSmrSpec(\'' + escHtml(taskId) + '\')"') + ' style="padding:6px 16px;font-weight:700">' +
+          '💾 Сохранить изменения' +
+        '</button>' +
       '</div>'
     ) : (!isSmrLockedForUi ? (
-      '<div style="display:flex;justify-content:flex-end;align-items:center;margin-top:8px">' +
+      '<div class="smr-save-bar" style="display:flex;justify-content:flex-end;align-items:center;margin-top:8px">' +
         '<button type="button" class="btn btn-sm btn-primary" id="save_smr_spec_btn" ' + (!isAccepted ? 'disabled' : '') + '>💾 Сохранить черновик сметы</button>' +
       '</div>'
     ) : ''));
@@ -2349,10 +2372,19 @@
     }
 
     // Слушатели параметров Заявки и условий оплаты (к Договору субподряда)
+    ['sub_order_appendix_num_', 'sub_order_order_num_', 'sub_order_work_days_'].forEach(function(prefix) {
+      var fld = box.querySelector('#' + prefix + escHtml(taskId));
+      if (fld) {
+        fld.addEventListener('input', function() {
+          if (typeof window._markSmrDirty === 'function') window._markSmrDirty(taskId);
+        });
+      }
+    });
     var payDaysInp = box.querySelector('#sub_order_payment_days_' + escHtml(taskId));
     if (payDaysInp) {
       payDaysInp.addEventListener('input', function() {
         window._updateSubOrderFinalLabels(taskId);
+        if (typeof window._markSmrDirty === 'function') window._markSmrDirty(taskId);
       });
     }
     var hasAdvChk = box.querySelector('#sub_order_has_advance_' + escHtml(taskId));
@@ -2507,55 +2539,154 @@
 
   };
 
-  window._toggleSmrAddMenu = function(taskId) {
-    var m = document.getElementById('smr_add_menu_' + taskId);
-    if (!m) return;
-    if (m.style.display !== 'none') {
-      m.style.display = 'none';
-      return;
-    }
-    m.style.display = 'block';
+  window._deriveTaskOrderParamsDefaults = function(taskObj, curSub, totalOrderAmt) {
+    taskObj = taskObj || {};
+    var calcDetails = (curSub && curSub.calculation_details) || {};
+    var ordParams = calcDetails.order_params ||
+                    (taskObj.raw_data && taskObj.raw_data.orderParams) ||
+                    (taskObj.rawData && taskObj.rawData.orderParams) || {};
+    var raw = taskObj.rawData || taskObj.raw_data || {};
 
-    if (!window._cachedSubcontractPriceLists) {
-      m.innerHTML = '<div style="padding:10px;text-align:center;color:var(--text-3);font-size:.78rem">Загрузка позиций из прайсов субподряда...</div>';
-      api('/subcontract-pricelists').then(function(lists) {
-        window._cachedSubcontractPriceLists = Array.isArray(lists) ? lists : [];
-        window._renderSmrAddMenuItems(taskId);
-      }).catch(function() {
-        window._cachedSubcontractPriceLists = [];
-        window._renderSmrAddMenuItems(taskId);
-      });
-    } else {
-      window._renderSmrAddMenuItems(taskId);
+    function parseOrderNumCandidate(v) {
+      if (v === undefined || v === null || v === '') return null;
+      if (typeof v === 'number' && isFinite(v) && v > 0) return Math.floor(v);
+      var m = String(v).trim().match(/(\d{1,6})/);
+      if (m) {
+        var n = parseInt(m[1], 10);
+        if (isFinite(n) && n > 0) return n;
+      }
+      return null;
     }
+
+    function parseFlexibleDate(val) {
+      if (!val) return null;
+      var s = String(val).trim();
+      var iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (iso) {
+        var dIso = new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
+        return isNaN(dIso.getTime()) ? null : dIso;
+      }
+      var ru = s.match(/^(\d{2})\.(\d{2})\.(\d{4})/);
+      if (ru) {
+        var dRu = new Date(Number(ru[3]), Number(ru[2]) - 1, Number(ru[1]));
+        return isNaN(dRu.getTime()) ? null : dRu;
+      }
+      return null;
+    }
+
+    function calcBusinessDays(startDate, endDate) {
+      if (!startDate || !endDate || endDate.getTime() < startDate.getTime()) return null;
+      var cur = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
+      var target = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
+      var count = 0;
+      var guard = 0;
+      while (cur.getTime() <= target.getTime() && guard < 366) {
+        var day = cur.getDay();
+        if (day !== 0 && day !== 6) count++;
+        cur.setDate(cur.getDate() + 1);
+        guard++;
+      }
+      if (count <= 0) count = 1;
+      if (count > 60) count = 60;
+      return count;
+    }
+
+    var appNum = (ordParams.appendix_num !== undefined && ordParams.appendix_num !== null && ordParams.appendix_num !== '')
+      ? parseInt(ordParams.appendix_num, 10)
+      : (curSub && curSub.appendix_num ? parseInt(curSub.appendix_num, 10) : 2);
+    if (!isFinite(appNum) || appNum <= 0) appNum = 2;
+
+    var ordNum = (ordParams.order_num !== undefined && ordParams.order_num !== null && ordParams.order_num !== '')
+      ? parseInt(ordParams.order_num, 10)
+      : (curSub && curSub.order_num
+        ? parseInt(curSub.order_num, 10)
+        : (parseOrderNumCandidate(taskObj.orderNumber || taskObj.order_number || raw.orderNumber || raw.order_num) ||
+           parseOrderNumCandidate(taskObj.id) ||
+           (curSub && curSub.id ? parseInt(curSub.id, 10) : 1)));
+    if (!isFinite(ordNum) || ordNum <= 0) ordNum = 1;
+
+    var startD = parseFlexibleDate(taskObj.dataVyhoda || taskObj.data_vyhoda || taskObj.dateZayavki || taskObj.date_zayavki || taskObj.created_at);
+    var endD = parseFlexibleDate(taskObj.deadline);
+    var computedWDays = calcBusinessDays(startD, endD);
+    var rawWDays = parseInt(taskObj.workDays || taskObj.work_days || raw.workDays || raw.work_days || 0, 10);
+    var wDays = (ordParams.work_days !== undefined && ordParams.work_days !== null && ordParams.work_days !== '')
+      ? parseInt(ordParams.work_days, 10)
+      : (curSub && curSub.work_days
+        ? parseInt(curSub.work_days, 10)
+        : (rawWDays > 0 ? rawWDays : (computedWDays || 5)));
+    if (!isFinite(wDays) || wDays <= 0) wDays = 5;
+
+    var contractsList = (typeof S !== 'undefined' && Array.isArray(S.contracts)) ? S.contracts : [];
+    var linkedCtr = contractsList.find(function(c) {
+      return c && ((curSub && curSub.contractor_contract_id && String(c.id) === String(curSub.contractor_contract_id)) ||
+                   (taskObj.contract_id && String(c.id) === String(taskObj.contract_id)));
+    });
+    var rawPDays = parseInt(
+      (curSub && curSub.payment_days) ||
+      (linkedCtr && (linkedCtr.payment_days || linkedCtr.paymentDays || linkedCtr.payment_term_days)) ||
+      raw.paymentDays || raw.payment_days || taskObj.payment_days || 0,
+      10
+    );
+    var pDays = (ordParams.payment_days !== undefined && ordParams.payment_days !== null && ordParams.payment_days !== '')
+      ? parseInt(ordParams.payment_days, 10)
+      : (rawPDays > 0 ? rawPDays : 15);
+    if (!isFinite(pDays) || pDays <= 0) pDays = 15;
+
+    var totOrdAmt = Math.round((Number(totalOrderAmt) || 0) * 100) / 100;
+    var rawAdvPct = parseFloat((curSub && curSub.advance_pct) || raw.advancePct || raw.advance_pct || 0) || 0;
+    var rawAdvAmt = parseFloat((curSub && curSub.advance_amount) || taskObj.advanceAmount || taskObj.advance_amount || raw.advanceAmount || 0) || 0;
+    var hasAdv = ordParams.has_advance !== undefined
+      ? Boolean(ordParams.has_advance)
+      : (rawAdvPct > 0 || rawAdvAmt > 0);
+    var advPct = ordParams.advance_pct !== undefined
+      ? (parseFloat(ordParams.advance_pct) || 0)
+      : (rawAdvPct > 0 ? rawAdvPct : (hasAdv && totOrdAmt > 0 && rawAdvAmt > 0 ? Math.round((rawAdvAmt / totOrdAmt) * 100) : 45));
+    var advAmt = ordParams.advance_amount !== undefined
+      ? (parseFloat(ordParams.advance_amount) || 0)
+      : (rawAdvAmt > 0 ? rawAdvAmt : (hasAdv ? Math.round(totOrdAmt * (advPct / 100)) : 0));
+    var hasInt = Boolean(ordParams.has_interim);
+    var intPct = ordParams.interim_pct !== undefined ? (parseFloat(ordParams.interim_pct) || 0) : 0;
+    var intAmt = ordParams.interim_amount !== undefined ? (parseFloat(ordParams.interim_amount) || 0) : 0;
+    var finPct = Math.max(0, 100 - (hasAdv ? advPct : 0) - (hasInt ? intPct : 0));
+    var finAmt = Math.max(0, totOrdAmt - (hasAdv ? advAmt : 0) - (hasInt ? intAmt : 0));
+
+    return {
+      appendix_num: appNum,
+      order_num: ordNum,
+      work_days: wDays,
+      payment_days: pDays,
+      has_advance: hasAdv,
+      advance_pct: advPct,
+      advance_amount: advAmt,
+      has_interim: hasInt,
+      interim_pct: intPct,
+      interim_amount: intAmt,
+      final_pct: finPct,
+      final_amount: finAmt,
+      total_amount: totOrdAmt
+    };
   };
 
-  window._renderSmrAddMenuItems = function(taskId, filterQ) {
-    var m = document.getElementById('smr_add_menu_' + taskId);
-    if (!m) return;
+  window._getSmrPricePickerItems = function(filterQ) {
     var q = (filterQ || '').toLowerCase().trim();
-
-    var t = (S.tasks || []).find(function(x) { return String(x.id) === String(taskId); }) || {};
-    var contrName = t.contractor || (t.subcontract && t.subcontract.contractor_name) || '';
-
-    // Собираем все позиции из загруженных прайсов субподряда
     var allItems = [];
     var priceLists = window._cachedSubcontractPriceLists || [];
     priceLists.forEach(function(pl) {
       if (Array.isArray(pl.items)) {
         pl.items.forEach(function(it) {
+          var itemName = it.name || it.work_name || '';
+          if (!itemName) return;
           allItems.push({
-            name: it.name,
+            name: itemName,
             unit: it.unit || 'шт',
-            price: Number(it.price) || 0,
-            category: it.category || pl.name,
-            price_list_name: pl.name
+            price: Number(it.price !== undefined ? it.price : it.price_tier_1) || 0,
+            category: it.category || pl.name || 'Прайс-лист',
+            price_list_name: pl.name || ''
           });
         });
       }
     });
 
-    // Дефолтный каталог (если прайсы еще пусты)
     if (!allItems.length) {
       allItems = [
         { name: 'Монтаж напольного ТКШ 42-48U', unit: 'шт', price: 10000, category: 'Шкафы ТКШ' },
@@ -2581,6 +2712,137 @@
         return (it.name || '').toLowerCase().includes(q) || (it.category || '').toLowerCase().includes(q);
       });
     }
+    return allItems;
+  };
+
+  window._toggleSmrAddMenu = function(taskId) {
+    var isMobileView = document.body.classList.contains('mobile-layout-active') || window.innerWidth <= 768;
+    if (isMobileView && typeof window._openMobileSmrPricePicker === 'function') {
+      window._openMobileSmrPricePicker(taskId);
+      return;
+    }
+    var m = document.getElementById('smr_add_menu_' + taskId);
+    if (!m) return;
+    if (m.style.display !== 'none') {
+      m.style.display = 'none';
+      return;
+    }
+    m.style.display = 'block';
+
+    if (!window._cachedSubcontractPriceLists) {
+      m.innerHTML = '<div style="padding:10px;text-align:center;color:var(--text-3);font-size:.78rem">Загрузка позиций из прайсов субподряда...</div>';
+      api('/subcontract-pricelists').then(function(lists) {
+        window._cachedSubcontractPriceLists = Array.isArray(lists) ? lists : [];
+        window._renderSmrAddMenuItems(taskId);
+      }).catch(function() {
+        window._cachedSubcontractPriceLists = [];
+        window._renderSmrAddMenuItems(taskId);
+      });
+    } else {
+      window._renderSmrAddMenuItems(taskId);
+    }
+  };
+
+  window._openMobileSmrPricePicker = function(taskId) {
+    var old = document.getElementById('_smr_pricelist_picker_modal');
+    if (old) old.remove();
+
+    var modal = document.createElement('div');
+    modal.id = '_smr_pricelist_picker_modal';
+    modal.className = 'modal-overlay smr-price-picker-overlay';
+    modal.style.zIndex = '99999';
+    modal.innerHTML =
+      '<div class="smr-price-picker-sheet" role="dialog" aria-modal="true" aria-label="Позиции прайс-листа">' +
+        '<div class="smr-price-picker-hdr">' +
+          '<div class="smr-price-picker-title">Позиции прайс-листа</div>' +
+          '<button type="button" class="smr-price-picker-close" id="_smr_picker_close_btn">Закрыть</button>' +
+        '</div>' +
+        '<div class="smr-price-picker-search-wrap">' +
+          '<input type="search" id="_smr_picker_search" class="smr-price-picker-search" placeholder="Поиск работ по прайсу..." />' +
+        '</div>' +
+        '<div id="_smr_picker_list" class="smr-price-picker-list">' +
+          '<div style="padding:18px;text-align:center;color:#71717A;font-size:.82rem">Загрузка прайс-листа...</div>' +
+        '</div>' +
+      '</div>';
+
+    document.body.appendChild(modal);
+    modal.addEventListener('click', function(e) {
+      if (e.target === modal) modal.remove();
+    });
+    modal.querySelector('#_smr_picker_close_btn').addEventListener('click', function() { modal.remove(); });
+    modal.querySelector('#_smr_picker_search').addEventListener('input', function() {
+      window._renderMobileSmrPricePickerList(taskId, this.value);
+    });
+
+    if (!window._cachedSubcontractPriceLists && typeof api === 'function') {
+      api('/subcontract-pricelists').then(function(lists) {
+        window._cachedSubcontractPriceLists = Array.isArray(lists) ? lists : [];
+        window._renderMobileSmrPricePickerList(taskId, '');
+      }).catch(function() {
+        window._cachedSubcontractPriceLists = [];
+        window._renderMobileSmrPricePickerList(taskId, '');
+      });
+    } else {
+      window._renderMobileSmrPricePickerList(taskId, '');
+    }
+  };
+
+  window._renderMobileSmrPricePickerList = function(taskId, filterQ) {
+    var listEl = document.getElementById('_smr_picker_list');
+    if (!listEl) return;
+
+    var allItems = window._getSmrPricePickerItems(filterQ);
+    window._mobSmrPickerFiltered = allItems;
+
+    if (!allItems.length) {
+      listEl.innerHTML = '<div style="padding:18px;text-align:center;color:#71717A;font-size:.84rem">Ничего не найдено</div>';
+      return;
+    }
+
+    var byCategory = {};
+    allItems.forEach(function(it, idx) {
+      var cat = it.category || 'Прочее';
+      if (!byCategory[cat]) byCategory[cat] = [];
+      byCategory[cat].push({ item: it, idx: idx });
+    });
+
+    listEl.innerHTML = Object.keys(byCategory).map(function(cat) {
+      return '<div class="smr-price-picker-cat">' + escHtml(cat) + '</div>' +
+        byCategory[cat].map(function(entry) {
+          var it = entry.item;
+          return '<button type="button" class="smr-price-picker-row" data-picker-idx="' + entry.idx + '">' +
+            '<span class="smr-price-picker-row-info">' +
+              '<span class="smr-price-picker-row-name">' + escHtml(it.name) + '</span>' +
+              '<span class="smr-price-picker-row-meta">' + escHtml(fmtMoney(it.price)) + ' / ' + escHtml(it.unit) + '</span>' +
+            '</span>' +
+            '<span class="smr-price-picker-row-add">+</span>' +
+          '</button>';
+        }).join('');
+    }).join('');
+
+    listEl.querySelectorAll('.smr-price-picker-row').forEach(function(rowBtn) {
+      rowBtn.addEventListener('click', function() {
+        var idx = parseInt(this.getAttribute('data-picker-idx'), 10);
+        var item = window._mobSmrPickerFiltered && window._mobSmrPickerFiltered[idx];
+        if (!item) return;
+        window._addCardSmrLine(taskId, null, { name: item.name, unit: item.unit, price: item.price });
+        if (typeof showToast === 'function') {
+          showToast('Добавлено: ' + item.name, 'success');
+        }
+        var m = document.getElementById('_smr_pricelist_picker_modal');
+        if (m) m.remove();
+      });
+    });
+  };
+
+  window._renderSmrAddMenuItems = function(taskId, filterQ) {
+    var m = document.getElementById('smr_add_menu_' + taskId);
+    if (!m) return;
+
+    var t = (S.tasks || []).find(function(x) { return String(x.id) === String(taskId); }) || {};
+    var contrName = t.contractor || (t.subcontract && t.subcontract.contractor_name) || '';
+
+    var allItems = window._getSmrPricePickerItems(filterQ);
 
     var byCategory = {};
     allItems.forEach(function(it) {
@@ -2898,7 +3160,7 @@
           '</h3>' +
           '<div style="font-size:.78rem;color:var(--text-3);margin-top:2px">Заявка № <b>' + escHtml(taskId) + '</b> • ' + escHtml(t.address || t.region || '') + '</div>' +
         '</div>' +
-        '<button class="btn btn-sm btn-ghost" onclick="document.getElementById(\'_subcontract_wizard_modal\').remove()">✕</button>' +
+        '<button type="button" class="btn btn-sm btn-ghost wiz-inner-close-btn" onclick="document.getElementById(\'_subcontract_wizard_modal\').remove()">✕</button>' +
       '</div>' +
 
       // ШАГ 1: ВЫБОР ПОДРЯДЧИКА
@@ -3970,8 +4232,8 @@ window.previewSubcontractAgreementDocx = function(taskId) {
     if (res && res.download_url) {
       if (typeof window.openFilePreviewModal === 'function') {
         window.openFilePreviewModal(null, null, res.download_url, 'Соглашение о договорной цене — ' + (curSub && curSub.contract_number ? ('№ ' + curSub.contract_number) : taskId));
-      } else {
-        window.open(res.download_url, '_blank');
+      } else if (typeof window.downloadAuthFile === 'function') {
+        window.downloadAuthFile(res.download_url, 'Соглашение_' + String(taskId).replace(/\//g, '-') + '.docx');
       }
     } else {
       if (typeof showToast === 'function') showToast('Ошибка формирования печатной формы', 'error');
@@ -4020,7 +4282,9 @@ window.previewSubcontractAgreementDocx = function(taskId) {
       })
     }).then(function(res) {
       if (res && res.download_url) {
-        window.open(res.download_url, '_blank');
+        if (typeof window.downloadAuthFile === 'function') {
+          window.downloadAuthFile(res.download_url, (res.title || ('Договор_субподряда_' + String(taskId).replace(/\//g, '-'))) + '.docx');
+        }
         if (typeof showToast === 'function') showToast('Договор субподряда сформирован!', 'success');
       } else {
         if (typeof showToast === 'function') showToast('Ошибка формирования документа', 'error');

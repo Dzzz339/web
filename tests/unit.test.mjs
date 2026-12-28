@@ -984,3 +984,58 @@ test('updater.js native Android check is never suppressed by stale localStorage 
   assert.equal(storage.getItem('app_installed_release'), null, 'Native applyAppUpdate must NOT mark release installed before APK finishes installing');
   assert.deepEqual(opened, [{ url: 'https://example.com/stockeasy-v999.apk', target: '_system' }]);
 });
+
+test('v2.1.4 exports, Android FileProvider bridge, derived SMR order params, collapsible checklist, and CSS fixes', () => {
+  // 1. MainActivity exposes StockeasyNativeFiles JavascriptInterface with FileProvider
+  const mainAct = fs.readFileSync(path.join(ROOT, 'android/app/src/main/java/ru/stockeasy/app/MainActivity.java'), 'utf8');
+  assert.match(mainAct, /StockeasyNativeFiles/);
+  assert.match(mainAct, /saveAndOpenBase64/);
+  assert.match(mainAct, /FileProvider\.getUriForFile/);
+
+  // 2. card.js uses saveBlobFile / openXlsxBlobPreviewModal + collapsible SMR checklist + valid KJ pager
+  const cardSrc = fs.readFileSync(path.join(ROOT, 'www/js/pages/card.js'), 'utf8');
+  assert.match(cardSrc, /window\.openXlsxBlobPreviewModal/);
+  assert.match(cardSrc, /window\.exportTask\s*=\s*exportTask/);
+  assert.match(cardSrc, /smr-chk-toggle-btn/);
+  assert.match(cardSrc, /is-collapsed/);
+  assert.match(cardSrc, /kjMobPager/);
+
+  // 3. subcontractWizard.js avoids bare unauthenticated window.open('/api/export/...')
+  const wizSrc = fs.readFileSync(path.join(ROOT, 'www/js/subcontractWizard.js'), 'utf8');
+  assert.doesNotMatch(wizSrc, /window\.open\(\s*url\s*,\s*'_blank'\s*\)/);
+  assert.doesNotMatch(wizSrc, /window\.open\(\s*res\.download_url\s*,\s*'_blank'\s*\)/);
+  assert.match(wizSrc, /window\._openMobileSmrPricePicker/);
+  assert.match(wizSrc, /wiz-inner-close-btn/);
+
+  // 4. style.css has valid .unsaved-bar mobile rules (no broken comma + @media)
+  const styleCss = fs.readFileSync(path.join(ROOT, 'www/css/style.css'), 'utf8');
+  assert.doesNotMatch(styleCss, /body\.in-phone-frame \.unsaved-bar,\s*\r?\n\s*@media/);
+
+  // 5. Execute _deriveTaskOrderParamsDefaults against task fields
+  const deriveMatch = wizSrc.match(/window\._deriveTaskOrderParamsDefaults\s*=\s*function\([\s\S]*?\n  \};/);
+  assert.ok(deriveMatch, 'Expected _deriveTaskOrderParamsDefaults in subcontractWizard.js');
+  const ctx = {
+    S: {
+      contracts: [{ id: 501, payment_days: 21 }],
+    },
+    window: {},
+  };
+  ctx.window = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(deriveMatch[0], ctx);
+
+  const derived = ctx._deriveTaskOrderParamsDefaults(
+    {
+      id: 'СЗБ-0349-32',
+      dateZayavki: '2026-12-07', // Mon
+      deadline: '2026-12-11',    // Fri => 5 business days
+      contract_id: 501,
+    },
+    null,
+    40000
+  );
+  assert.equal(derived.appendix_num, 2);
+  assert.equal(derived.order_num, 349);
+  assert.equal(derived.work_days, 5);
+  assert.equal(derived.payment_days, 21);
+});

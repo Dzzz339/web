@@ -4370,19 +4370,30 @@ body.in-phone-frame .chat-back-btn {
 /* ──────────────────────────────────────────────────────────────────────────
    ПАНЕЛЬ НЕСОХРАНЕННЫХ ИЗМЕНЕНИЙ В КАРТОЧКЕ (НЕ ВЫПАДАЕТ ЗА РАМКИ ТЕЛЕФОНА)
    ────────────────────────────────────────────────────────────────────────── */
-body.in-phone-frame .unsaved-bar,
+body.in-phone-frame .unsaved-bar {
+  position: absolute !important;
+  bottom: calc(64px + var(--safe-bottom, 0px)) !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  transform: none !important;
+  box-sizing: border-box !important;
+  z-index: 1010 !important;
+  box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.12) !important;
+  padding: 8px 12px !important;
+}
+
 @media (max-width: 768px) {
   .unsaved-bar {
-    position: sticky !important;
-    bottom: 0 !important;
+    position: fixed !important;
+    bottom: calc(64px + var(--safe-bottom, 0px)) !important;
     left: 0 !important;
     right: 0 !important;
     width: 100% !important;
     box-sizing: border-box !important;
-    z-index: 400 !important;
-    border-radius: 12px 12px 0 0 !important;
-    box-shadow: 0 -4px 16px rgba(0,0,0,0.12) !important;
-    padding: 10px 14px !important;
+    z-index: 1010 !important;
+    box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.12) !important;
+    padding: 8px 12px !important;
   }
 }
 

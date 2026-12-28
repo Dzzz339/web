@@ -97,7 +97,7 @@
       .topbar {
         padding-top: var(--safe-top) !important;
       }
-      .mobile-action-bar, .unsaved-bar {
+      .mobile-action-bar {
         padding-bottom: max(12px, var(--safe-bottom)) !important;
       }
       button, a, input, select {
@@ -241,7 +241,7 @@
           return;
         }
 
-        var extraModalIds = ['modal_id_checklist', 'modal_id_moderation', '_mmodal', '_split_task_modal', '_quick_catalog_picker_modal', '_kj_generator_modal', '_access_letter_modal', '_upload_doc_modal', '_edit_doc_modal', '_sub_price_modal_backdrop', '_sub_contract_modal_backdrop', '_sub_items_modal_backdrop', '_edit_tmpl_modal'];
+        var extraModalIds = ['_xlsx_preview_modal', '_smr_pricelist_picker_modal', 'modal_id_checklist', 'modal_id_moderation', '_mmodal', '_split_task_modal', '_quick_catalog_picker_modal', '_kj_generator_modal', '_access_letter_modal', '_upload_doc_modal', '_edit_doc_modal', '_sub_price_modal_backdrop', '_sub_contract_modal_backdrop', '_sub_items_modal_backdrop', '_edit_tmpl_modal'];
         for (var em = 0; em < extraModalIds.length; em++) {
           var emEl = document.getElementById(extraModalIds[em]);
           if (emEl) {

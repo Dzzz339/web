@@ -1011,43 +1011,177 @@ function exportDoc(type, id, contractorName) {
     headers: { 'Authorization': 'Bearer ' + S.token }
   })
     .then(function(r) {
-      if (!r.ok) return r.json().then(function(e){ throw new Error(e.error); });
+      if (!r.ok) {
+        return r.json().catch(function(){ return { error: 'Ошибка сервера (' + r.status + ')' }; }).then(function(e){
+          throw new Error(e.error || ('Ошибка экспорта (' + r.status + ')'));
+        });
+      }
       return r.blob();
     })
     .then(function(blob) {
       var suffix = type === 'invoice' ? '_Счёт' : type === 'act' ? '_Акт' : (contractorName ? '_Приложение_2_' + contractorName.replace(/[/\\?%*:|"<>]/g, '_') : '_Приложение_2');
+      var filename = String(id).replace(/\//g, '-') + suffix + '.xlsx';
+      if (typeof window.saveBlobFile === 'function') {
+        return window.saveBlobFile(blob, filename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      }
       var bUrl = URL.createObjectURL(blob);
       var a = document.createElement('a');
       a.href = bUrl;
-      a.download = id.replace(/\//g, '-') + suffix + '.xlsx';
+      a.download = filename;
       document.body.appendChild(a); a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(bUrl);
     })
-    .catch(function(e) { alert('Ошибка экспорта: ' + e.message); });
+    .catch(function(e) {
+      if (typeof showToast === 'function') showToast('Ошибка экспорта: ' + e.message, 'error');
+      else alert('Ошибка экспорта: ' + e.message);
+    });
 }
 window.exportDoc = exportDoc;
 
+window.openXlsxBlobPreviewModal = function(blob, filename) {
+  var old = document.getElementById('_xlsx_preview_modal');
+  if (old) old.remove();
+
+  var safeName = filename || 'export.xlsx';
+  var saveMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+  if (typeof window.XLSX === 'undefined' || !blob || typeof blob.arrayBuffer !== 'function') {
+    if (typeof window.saveBlobFile === 'function') {
+      return window.saveBlobFile(blob, safeName, saveMime);
+    }
+    return Promise.resolve();
+  }
+
+  return blob.arrayBuffer().then(function(buf) {
+    var wb = window.XLSX.read(new Uint8Array(buf), { type: 'array' });
+    var sheetNames = (wb && Array.isArray(wb.SheetNames)) ? wb.SheetNames : [];
+    if (!sheetNames.length) {
+      if (typeof window.saveBlobFile === 'function') {
+        return window.saveBlobFile(blob, safeName, saveMime);
+      }
+      return;
+    }
+
+    var sheetsData = sheetNames.map(function(name) {
+      var ws = wb.Sheets[name];
+      var html = ws ? window.XLSX.utils.sheet_to_html(ws, { editable: false }) : '';
+      return { name: name, html: html };
+    });
+
+    var modal = document.createElement('div');
+    modal.id = '_xlsx_preview_modal';
+    modal.className = 'modal-overlay xlsx-preview-overlay';
+    modal.style.zIndex = '99999';
+
+    var tabsHtml = sheetsData.length > 1
+      ? '<div class="xlsx-preview-tabs">' + sheetsData.map(function(sh, idx) {
+          return '<button type="button" class="xlsx-preview-tab' + (idx === 0 ? ' is-active' : '') + '" data-sheet-idx="' + idx + '">' + escHtml(sh.name) + '</button>';
+        }).join('') + '</div>'
+      : '';
+
+    var panesHtml = sheetsData.map(function(sh, idx) {
+      return '<div class="xlsx-preview-pane' + (idx === 0 ? ' is-active' : '') + '" data-sheet-idx="' + idx + '">' +
+        (sh.html || '<div class="t3" style="padding:16px;text-align:center">Лист не содержит данных</div>') +
+      '</div>';
+    }).join('');
+
+    modal.innerHTML =
+      '<div class="xlsx-preview-sheet" role="dialog" aria-modal="true" aria-label="' + escHtml(safeName) + '">' +
+        '<div class="xlsx-preview-hdr">' +
+          '<div class="xlsx-preview-title" title="' + escHtml(safeName) + '">' + escHtml(safeName) + '</div>' +
+          '<div class="xlsx-preview-hdr-actions">' +
+            '<button type="button" class="xlsx-preview-dl-btn" id="_xlsx_preview_dl_btn">' + uiIcon('download', 'se-ic-xs') + '<span>Скачать / Открыть</span></button>' +
+            '<button type="button" class="xlsx-preview-close-btn" id="_xlsx_preview_close_btn">Закрыть</button>' +
+          '</div>' +
+        '</div>' +
+        tabsHtml +
+        '<div class="xlsx-preview-body">' + panesHtml + '</div>' +
+      '</div>';
+
+    document.body.appendChild(modal);
+
+    modal.addEventListener('click', function(e) {
+      if (e.target === modal) modal.remove();
+    });
+    var closeBtn = modal.querySelector('#_xlsx_preview_close_btn');
+    if (closeBtn) closeBtn.addEventListener('click', function() { modal.remove(); });
+    var dlBtn = modal.querySelector('#_xlsx_preview_dl_btn');
+    if (dlBtn) {
+      dlBtn.addEventListener('click', function() {
+        if (typeof window.saveBlobFile === 'function') {
+          window.saveBlobFile(blob, safeName, saveMime);
+        }
+      });
+    }
+    modal.querySelectorAll('.xlsx-preview-tab').forEach(function(tabBtn) {
+      tabBtn.addEventListener('click', function() {
+        var idx = this.getAttribute('data-sheet-idx');
+        modal.querySelectorAll('.xlsx-preview-tab').forEach(function(b) {
+          b.classList.toggle('is-active', b.getAttribute('data-sheet-idx') === idx);
+        });
+        modal.querySelectorAll('.xlsx-preview-pane').forEach(function(p) {
+          p.classList.toggle('is-active', p.getAttribute('data-sheet-idx') === idx);
+        });
+      });
+    });
+  }).catch(function(err) {
+    console.warn('[XLSX preview fallback]', err);
+    if (typeof window.saveBlobFile === 'function') {
+      return window.saveBlobFile(blob, safeName, saveMime);
+    }
+  });
+};
+
 function exportTask(id) {
-  fetch('/api/export/' + encodeURIComponent(id), {
-    headers: { 'Authorization': 'Bearer ' + S.token } // ДОБАВИЛИ КЛЮЧ
+  if (typeof showToast === 'function') {
+    showToast('Формирование XLSX...', 'info');
+  }
+  var defaultFilename = String(id).replace(/\//g, '-') + '_Приложение_2.xlsx';
+  var resolvedFilename = defaultFilename;
+  return fetch('/api/export/' + encodeURIComponent(id), {
+    headers: { 'Authorization': 'Bearer ' + S.token }
   })
     .then(function(r) {
-      if (!r.ok) return r.json().then(function(e){ throw new Error(e.error); });
+      if (!r.ok) {
+        return r.json().catch(function(){ return { error: 'Ошибка сервера (' + r.status + ')' }; }).then(function(e){
+          throw new Error(e.error || ('Ошибка экспорта (' + r.status + ')'));
+        });
+      }
+      var disposition = r.headers.get('Content-Disposition') || '';
+      var matchUtf8 = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+      if (matchUtf8 && matchUtf8[1]) {
+        try { resolvedFilename = decodeURIComponent(matchUtf8[1]); } catch (e) {}
+      } else {
+        var matchAscii = disposition.match(/filename="?([^";]+)"?/i);
+        if (matchAscii && matchAscii[1]) resolvedFilename = matchAscii[1];
+      }
       return r.blob();
     })
     .then(function(blob) {
+      var isMobileView = document.body.classList.contains('mobile-layout-active') ||
+        (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+      if (isMobileView && typeof window.openXlsxBlobPreviewModal === 'function') {
+        return window.openXlsxBlobPreviewModal(blob, resolvedFilename);
+      }
+      if (typeof window.saveBlobFile === 'function') {
+        return window.saveBlobFile(blob, resolvedFilename, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      }
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
       a.href = url;
-      a.download = id.replace(/\//g, '-') + '_Приложение_2.xlsx';
+      a.download = resolvedFilename;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     })
-    .catch(function(e) { alert('Ошибка экспорта: ' + e.message); });
+    .catch(function(e) {
+      if (typeof showToast === 'function') showToast('Ошибка экспорта: ' + e.message, 'error');
+      else alert('Ошибка экспорта: ' + e.message);
+    });
 }
+window.exportTask = exportTask;
 
 
 function setCardTab(tabName) {
@@ -3346,10 +3480,10 @@ function pageCard() {
             uiIcon('chart', 'se-ic-sm') + '<span>КЖ / Кабельный журнал и протокол измерений портов</span>' +
             '<span id="portsCountBadge" class="badge b-gray" style="font-size:.72rem">0 портов</span>' +
           '</div>' +
-          '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+          '<div class="kj-actions-grid" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
             (cardMobCan('smr_field_work') ? (
               '<button type="button" class="btn btn-sm btn-outline" onclick="window.openCableJournalGeneratorModal(\'' + eid + '\')" title="Мастер автоматической генерации строк КЖ по шкафам и патч-панелям">' + uiIcon('bolt', 'se-ic-sm') + ' Мастер генерации КЖ</button>' +
-              '<button type="button" class="btn btn-sm" style="background:#2563eb;color:#fff;font-weight:700;--ic-accent:#FFE4D0" onclick="window.openSchemeEditor(\'' + eid + '\')" title="Графический редактор схемы СКС: нарисовать трассы, шкаф и розетки">' + uiIcon('ruler', 'se-ic-sm') + ' Схема трасс и розеток</button>' +
+              '<button type="button" class="btn btn-sm kj-scheme-btn" style="background:#2563eb;color:#fff;font-weight:700;--ic-accent:#FFE4D0" onclick="window.openSchemeEditor(\'' + eid + '\')" title="Графический редактор схемы СКС: нарисовать трассы, шкаф и розетки">' + uiIcon('ruler', 'se-ic-sm') + ' Схема трасс и розеток</button>' +
               '<label class="btn btn-sm btn-ghost" style="cursor:pointer" title="Загрузить заполненный кабельный журнал (Excel .xlsx) обратно в таблицу портов">' +
                 uiIcon('download', 'se-ic-sm') + ' Загрузить КЖ из Excel' +
                 '<input type="file" accept=".xlsx,.xls" style="display:none" onchange="uploadCableJournalExcel(this.files[0], \'' + eid + '\')">' +
@@ -4066,6 +4200,9 @@ function pageCard() {
   document.body.classList.toggle('mob-card-chat-active', curTab === 'chat');
   document.body.classList.toggle('mob-v2-full-mode', Boolean(S.mobCardFullMode));
   document.body.classList.toggle('mob-v2-hub-mode', curTab === 'main' && !S.mobCardFullMode);
+
+  var existingUb = document.getElementById('card_unsaved_bar');
+  if (existingUb) existingUb.remove();
 
   return stickyHeader +
     cancelledBanner +
@@ -6705,8 +6842,15 @@ window.openFilePreviewModal = function(source, id, filePath, fileName) {
       if (!body) return;
 
       if (res.downloadUrl && dlBtn) {
-        dlBtn.href = res.downloadUrl;
+        dlBtn.href = '#';
+        dlBtn.removeAttribute('download');
         dlBtn.style.display = 'inline-flex';
+        dlBtn.onclick = function(e) {
+          e.preventDefault();
+          if (typeof window.downloadAuthFile === 'function') {
+            window.downloadAuthFile(res.downloadUrl, res.fileName || fileName || 'document');
+          }
+        };
       }
 
       if (res.type === 'docx') {
@@ -6744,7 +6888,7 @@ window.openFilePreviewModal = function(source, id, filePath, fileName) {
           '<div style="font-size:3rem;margin-bottom:8px">📁</div>' +
           '<div style="font-weight:700;font-size:1.1rem;margin-bottom:6px">' + escHtml(res.fileName || 'Файл') + '</div>' +
           '<div style="color:var(--text-3);font-size:.85rem;margin-bottom:16px">Формат не поддерживает мгновенный просмотр в браузере</div>' +
-          '<a href="' + res.downloadUrl + '" download class="btn btn-primary" style="padding:8px 18px">📥 Скачать файл</a>' +
+          '<button type="button" class="btn btn-primary" style="padding:8px 18px" onclick="if(window.downloadAuthFile)window.downloadAuthFile(\'' + escHtml(res.downloadUrl).replace(/'/g, "\\'") + '\', \'' + escHtml(res.fileName || fileName || 'document').replace(/'/g, "\\'") + '\')">📥 Скачать файл</button>' +
         '</div>';
       }
     })
@@ -7159,7 +7303,14 @@ function refreshPortsList(taskId) {
       '</tr>';
     }).join('');
 
+    var pagerHtml = '<div class="kj-mob-pager" id="kjMobPager" data-total="' + filteredRows.length + '">' +
+      '<button type="button" class="kj-mob-pager-btn" id="kjMobPrev" aria-label="Предыдущий порт" disabled>‹</button>' +
+      '<span class="kj-mob-pager-info" id="kjMobPagerInfo">Порт 1 из ' + filteredRows.length + (filteredRows.length > 1 ? ' · Свайп' : '') + '</span>' +
+      '<button type="button" class="kj-mob-pager-btn" id="kjMobNext" aria-label="Следующий порт"' + (filteredRows.length <= 1 ? ' disabled' : '') + '>›</button>' +
+    '</div>';
+
     el.innerHTML = summaryHeaderHtml +
+      pagerHtml +
       '<div class="kj-table-wrap" style="overflow-x:auto;border:1.5px solid var(--border);border-radius:6px;margin-bottom:10px;background:var(--card)">' +
         '<table class="kj-table" style="width:100%;border-collapse:collapse;text-align:left;font-size:.78rem;min-width:1120px">' +
           '<thead><tr style="background:var(--bg);font-size:.72rem;color:var(--text-3);border-bottom:1.5px solid var(--border)">' +
@@ -7192,6 +7343,54 @@ function refreshPortsList(taskId) {
     }
 
     var portsBody = document.getElementById('portsTableBody');
+    (function setupKjMobileSwipePager() {
+      var prevBtn = document.getElementById('kjMobPrev');
+      var nextBtn = document.getElementById('kjMobNext');
+      var infoEl = document.getElementById('kjMobPagerInfo');
+      if (!portsBody || !infoEl) return;
+      var cards = Array.prototype.slice.call(portsBody.querySelectorAll('tr.kj-card-row'));
+      var total = cards.length;
+      if (!total) return;
+
+      function getStepWidth() {
+        var firstCard = cards[0];
+        var cw = firstCard ? firstCard.getBoundingClientRect().width : 0;
+        var base = cw || portsBody.clientWidth || 320;
+        return base + 10;
+      }
+
+      function updatePagerState() {
+        var step = getStepWidth();
+        var activeIdx = step > 0 ? (Math.round(portsBody.scrollLeft / step) + 1) : 1;
+        if (activeIdx < 1) activeIdx = 1;
+        if (activeIdx > total) activeIdx = total;
+        infoEl.textContent = 'Порт ' + activeIdx + ' из ' + total + (total > 1 ? ' · Свайп' : '');
+        if (prevBtn) prevBtn.disabled = activeIdx <= 1;
+        if (nextBtn) nextBtn.disabled = activeIdx >= total;
+      }
+
+      if (prevBtn) {
+        prevBtn.addEventListener('click', function() {
+          var step = getStepWidth();
+          portsBody.scrollBy({ left: -step, behavior: 'smooth' });
+        });
+      }
+      if (nextBtn) {
+        nextBtn.addEventListener('click', function() {
+          var step = getStepWidth();
+          portsBody.scrollBy({ left: step, behavior: 'smooth' });
+        });
+      }
+      var scrollRaf = null;
+      portsBody.addEventListener('scroll', function() {
+        if (scrollRaf) return;
+        scrollRaf = requestAnimationFrame(function() {
+          scrollRaf = null;
+          updatePagerState();
+        });
+      }, { passive: true });
+      updatePagerState();
+    })();
     if (portsBody) {
       portsBody.addEventListener('keydown', async function(event) {
         if (event.key !== 'Enter' && event.key !== 'Tab') return;
@@ -7662,6 +7861,7 @@ var fieldLabels = {
 };
 
 window._ensureCardUnsavedBar = function(taskId) {
+  var host = document.querySelector('.content-wrapper') || document.body;
   var bar = document.getElementById('card_unsaved_bar');
   if (!bar) {
     bar = document.createElement('div');
@@ -7670,7 +7870,9 @@ window._ensureCardUnsavedBar = function(taskId) {
     bar.innerHTML = '<span>⚠️ У вас есть несохранённые изменения</span>' +
       '<button class="btn btn-sm" id="cardSaveBtn" onclick="window.saveCard(false)">💾 Сохранить</button>' +
       '<button class="btn btn-sm btn-ghost" id="cardResetBtn" onclick="window._resetCardDraft()">↩️ Сбросить</button>';
-    document.body.appendChild(bar);
+    host.appendChild(bar);
+  } else if (host && bar.parentElement !== host) {
+    host.appendChild(bar);
   }
   bar.style.display = 'flex';
 };
@@ -9387,18 +9589,58 @@ function renderSmrChecklist(taskId) {
       : '<span class="badge b-orange" style="font-weight:700;font-size:.75rem;padding:3px 8px">Осталось: ' + (items.length - passedCount) + '</span>';
   }
 
-  el.innerHTML = '<div class="smr-chk-card" style="background:' + bannerBg + ';border:1.5px solid ' + bannerBorder + ';border-radius:8px;padding:10px 12px">' +
-    '<div class="smr-chk-head" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px">' +
+  window._smrChecklistCollapsed = window._smrChecklistCollapsed || {};
+  var isChecklistCollapsed = Boolean(window._smrChecklistCollapsed[taskId]);
+
+  el.innerHTML = '<div class="smr-chk-card' + (isChecklistCollapsed ? ' is-collapsed' : '') + '" style="background:' + bannerBg + ';border:1.5px solid ' + bannerBorder + ';border-radius:8px;padding:10px 12px">' +
+    '<div class="smr-chk-head" role="button" tabindex="0" aria-expanded="' + (!isChecklistCollapsed ? 'true' : 'false') + '" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;cursor:pointer">' +
       '<div class="smr-chk-head-l" style="min-width:0;flex:1">' +
         '<div class="smr-chk-title" style="font-weight:700;font-size:.86rem;color:' + bannerColor + '">' + bannerTitle + '</div>' +
         '<div class="smr-chk-sub" style="font-size:.74rem;color:' + bannerColor + ';opacity:.9">' + bannerSubtitle + '</div>' +
       '</div>' +
-      checklistHeaderRightHtml +
+      '<div class="smr-chk-head-r" style="display:flex;align-items:center;gap:6px;flex-shrink:0">' +
+        checklistHeaderRightHtml +
+        '<button type="button" class="smr-chk-toggle-btn" aria-label="Свернуть или развернуть чек-лист" aria-expanded="' + (!isChecklistCollapsed ? 'true' : 'false') + '">' + (isChecklistCollapsed ? '▸' : '▾') + '</button>' +
+      '</div>' +
     '</div>' +
-    '<div class="smr-chk-list" style="display:flex;flex-direction:column;gap:3px;margin-top:8px">' +
+    '<div class="smr-chk-list" style="display:' + (isChecklistCollapsed ? 'none' : 'flex') + ';flex-direction:column;gap:3px;margin-top:8px">' +
       itemsHtml +
     '</div>' +
   '</div>';
+
+  (function wireSmrChecklistCollapse() {
+    var cardEl = el.querySelector('.smr-chk-card');
+    var headEl = el.querySelector('.smr-chk-head');
+    var listEl = el.querySelector('.smr-chk-list');
+    var toggleBtn = el.querySelector('.smr-chk-toggle-btn');
+    if (!cardEl || !headEl || !listEl) return;
+
+    function applyCollapsedState(collapsed) {
+      window._smrChecklistCollapsed[taskId] = Boolean(collapsed);
+      cardEl.classList.toggle('is-collapsed', Boolean(collapsed));
+      headEl.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      if (toggleBtn) {
+        toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        toggleBtn.textContent = collapsed ? '▸' : '▾';
+      }
+      listEl.style.display = collapsed ? 'none' : 'flex';
+    }
+
+    headEl.addEventListener('click', function(e) {
+      var target = e.target;
+      if (target && target.closest('input, select, label, a')) return;
+      var btn = target ? target.closest('button') : null;
+      if (btn && !btn.classList.contains('smr-chk-toggle-btn')) return;
+      applyCollapsedState(!window._smrChecklistCollapsed[taskId]);
+    });
+
+    headEl.addEventListener('keydown', function(e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.target !== headEl && (!e.target || !e.target.classList.contains('smr-chk-toggle-btn'))) return;
+      e.preventDefault();
+      applyCollapsedState(!window._smrChecklistCollapsed[taskId]);
+    });
+  })();
 
   var btnWorkerSubmitSmr = el.querySelector('#btnWorkerSubmitSmr');
   if (btnWorkerSubmitSmr) {

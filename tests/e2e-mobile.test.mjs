@@ -5,6 +5,7 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
@@ -66,6 +67,23 @@ const WWW_DIR = path.join(ROOT, 'www');
 const CHROME_PATH = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const SCREENSHOT_DIR = process.env.E2E_SCREENSHOT_DIR ? path.resolve(process.env.E2E_SCREENSHOT_DIR) : null;
 
+function makeMockXlsxBuffer() {
+  const xlsxCode = fs.readFileSync(path.join(WWW_DIR, 'xlsx.full.min.js'), 'utf8');
+  const ctx = { window: {}, global: {}, Buffer };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(xlsxCode, ctx);
+  const wb = ctx.XLSX.utils.book_new();
+  const ws = ctx.XLSX.utils.json_to_sheet([
+    { '№': 1, 'Наименование': 'Кабель UTP Cat.6', 'Ед.': 'м', 'Кол-во': 305 },
+    { '№': 2, 'Наименование': 'Коммутатор 24p PoE', 'Ед.': 'шт', 'Кол-во': 2 },
+  ]);
+  ctx.XLSX.utils.book_append_sheet(wb, ws, 'Приложение 2');
+  return Buffer.from(ctx.XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }));
+}
+
+const MOCK_EXPORT_XLSX = makeMockXlsxBuffer();
+
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
@@ -97,6 +115,7 @@ function createMockServer() {
     ],
     ports: [
       { id: 11, task_id: '1001', cabinet: 'ШК-1', unit: '4U', patch_panel: 'ПП-1', port_number: '01', marking: '1001-01', cable_mark: 'UTP Cat.6', cable_length: 25, testing_status: 'pass', floor: '2', room: 'Серверная', outlet_marking: 'РМ-1', notes: '', contractor_id: null, contractor_name: 'Штат' },
+      { id: 12, task_id: '1001', cabinet: 'ШК-1', unit: '4U', patch_panel: 'ПП-1', port_number: '02', marking: '1001-02', cable_mark: 'UTP Cat.6', cable_length: 32, testing_status: 'pass', floor: '2', room: 'Каб. 204', outlet_marking: 'РМ-2', notes: 'confirmed', contractor_id: null, contractor_name: 'Штат' },
     ],
     materials: [
       { id: 21, material_id: 201, pos_num: 1, name: 'Кабель UTP Cat.6 (бухта 305м)', unit: 'м', plan_qty: 305, shipped_qty: 305, fact_qty: null, price: 85, price_default: 85, total_price: null, supplier: 'ООО «КабельСнаб»', supplier_contractor_id: 1, note: '', is_written_off: false },
@@ -203,6 +222,7 @@ function createMockServer() {
       object_name: 'ЖК «Олимпус», корп. 2',
       address: 'Москва, ул. Дыбенко, д. 2/4',
       customer_name: 'ООО «Облачные технологии»',
+      vsp: '068',
       contractor_name: 'ООО «МонтажСтрой»',
       region: 'Москва',
       stage: 'В монтаже',
@@ -288,6 +308,14 @@ function createMockServer() {
       if (apiPath === '/stats') return sendJson(res, 200, { total: 1, active: 1, done: 0 });
       if (apiPath === '/tasks') return sendJson(res, 200, [state.task]);
       if (apiPath === '/tasks/1001') return sendJson(res, 200, state.task);
+      if (apiPath.startsWith('/export/')) {
+        res.writeHead(200, {
+          'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent('1001_Приложение_2.xlsx'),
+        });
+        res.end(MOCK_EXPORT_XLSX);
+        return;
+      }
       if (apiPath === '/tasks/1001/ports' && req.method === 'GET') return sendJson(res, 200, state.ports);
       if (apiPath.startsWith('/ports/') && req.method === 'PUT') {
         const pid = Number(apiPath.split('/')[2]);
@@ -650,16 +678,52 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     // Clear initial page errors from CDN socket.io offline attempt if any shouldn't crash app
     cdp.pageErrors.length = 0;
 
-    // 1. Mobile layout active & zero horizontal overflow on tasks feed
-    const tasksAudit = await cdp.eval(`({
-      mobileActive: document.body.classList.contains('mobile-layout-active'),
-      scrollWidth: document.documentElement.scrollWidth,
-      innerWidth: window.innerWidth,
-      cardsCount: document.querySelectorAll('.mob-task-card').length,
-    })`);
+    // 1. Mobile layout active & zero horizontal overflow on tasks feed (v2.1.4 cleanup + XLSX preview)
+    const tasksAudit = await cdp.eval(`(() => {
+      const card = document.querySelector('.mob-task-card');
+      const switcher = document.querySelector('.tasks-mode-switcher');
+      const actionTexts = card ? Array.from(card.querySelectorAll('.mob-task-actions button')).map(b => b.textContent.trim()) : [];
+      return {
+        mobileActive: document.body.classList.contains('mobile-layout-active'),
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        cardsCount: document.querySelectorAll('.mob-task-card').length,
+        modeSwitcherHidden: !switcher || getComputedStyle(switcher).display === 'none',
+        hasOpenButton: actionTexts.some(t => t === 'Открыть'),
+        hasXlsxButton: actionTexts.some(t => t.includes('XLSX')),
+        hasCustomerName: Boolean(card && card.innerText.includes('Облачные технологии')),
+        hasVsp: Boolean(card && card.innerText.includes('ВСП № 068')),
+        hasDeadlineLine: Boolean(card && card.innerText.includes('Порты:')),
+      };
+    })()`);
     assert.equal(tasksAudit.mobileActive, true);
     assert.ok(tasksAudit.cardsCount >= 1);
     assert.ok(tasksAudit.scrollWidth <= tasksAudit.innerWidth + 2, `Tasks overflow: ${tasksAudit.scrollWidth} > ${tasksAudit.innerWidth}`);
+    assert.equal(tasksAudit.modeSwitcherHidden, true, 'Top mode switcher pills must be hidden on mobile');
+    assert.equal(tasksAudit.hasOpenButton, false, 'Mobile task card must not show duplicate Открыть button');
+    assert.equal(tasksAudit.hasXlsxButton, true, 'Mobile task card must keep XLSX button');
+    assert.equal(tasksAudit.hasCustomerName, false, 'Mobile task card must omit redundant customer name row');
+    assert.equal(tasksAudit.hasVsp, true, 'Mobile task card must keep compact ВСП number');
+    assert.equal(tasksAudit.hasDeadlineLine, true, 'Mobile task card must keep deadline & ports info row');
+    await cdp.screenshot('e2e_v214_tasks_clean.png');
+
+    await cdp.eval(`document.querySelector('.mob-task-card .mob-task-actions button[title="Скачать XLSX"]')?.click();`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('_xlsx_preview_modal') && document.querySelector('#_xlsx_preview_modal td'))`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+    const xlsxModalCheck = await cdp.eval(`({
+      hasCableRow: Boolean(document.getElementById('_xlsx_preview_modal')?.innerText?.includes('Кабель UTP Cat.6')),
+      hasDlBtn: Boolean(document.getElementById('_xlsx_preview_dl_btn')),
+      closeBtns: document.querySelectorAll('#_xlsx_preview_modal button[id="_xlsx_preview_close_btn"], #_xlsx_preview_modal .mobile-sheet-close').length,
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+    })`);
+    assert.equal(xlsxModalCheck.hasCableRow, true, 'XLSX preview modal must render spreadsheet contents');
+    assert.equal(xlsxModalCheck.hasDlBtn, true, 'XLSX preview modal must show Скачать / Открыть action');
+    assert.equal(xlsxModalCheck.closeBtns, 1, 'XLSX preview modal must have a single close button');
+    assert.ok(xlsxModalCheck.scrollWidth <= xlsxModalCheck.innerWidth + 2, `XLSX modal overflow: ${xlsxModalCheck.scrollWidth}`);
+    await cdp.screenshot('e2e_v214_xlsx_preview.png');
+    await cdp.eval(`document.getElementById('_xlsx_preview_close_btn')?.click();`);
+    await waitFor(() => cdp.eval(`!document.getElementById('_xlsx_preview_modal')`), 4000);
 
     // Pull-to-Refresh + Notification Push test
     await cdp.eval(`window.MobilePullToRefresh.triggerRefresh()`);
@@ -683,7 +747,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       throw new Error(`${cardErr.message}; pageErrors=${JSON.stringify(cdp.pageErrors)}; cardDiag=${JSON.stringify(cardDiag)}`);
     }
 
-    // Click KJ 1-tap mount pill
+    // Click KJ 1-tap mount pill + verify 1-screen compact horizontal swipe KJ card
     const kjLabelAfter = await cdp.eval(`(async () => {
       const lbl = document.querySelector('.kj-mounted-label');
       lbl.click();
@@ -693,8 +757,38 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(kjLabelAfter, '✓ Смонтирован');
     assert.ok(state.mutationLog.some((m) => m.method === 'PUT' && m.path === '/ports/11' && m.body.notes === 'confirmed'));
 
+    const kjSwipeCheck = await cdp.eval(`(async () => {
+      const tbody = document.getElementById('portsTableBody');
+      const card = document.querySelector('#portsTableBody .kj-card-row');
+      const pager = document.getElementById('kjMobPager');
+      const infoBefore = document.getElementById('kjMobPagerInfo')?.textContent?.trim() || '';
+      const overflowX = tbody ? getComputedStyle(tbody).overflowX : '';
+      const cardHeight = card ? Math.round(card.getBoundingClientRect().height) : 999;
+      document.getElementById('kjMobNext')?.click();
+      await new Promise(r => setTimeout(r, 380));
+      const scrollAfter = tbody ? Math.round(tbody.scrollLeft) : 0;
+      const infoAfter = document.getElementById('kjMobPagerInfo')?.textContent?.trim() || '';
+      document.getElementById('kjMobPrev')?.click();
+      await new Promise(r => setTimeout(r, 380));
+      return {
+        pagerVisible: Boolean(pager && getComputedStyle(pager).display !== 'none'),
+        overflowX,
+        cardHeight,
+        infoBefore,
+        scrollAfter,
+        infoAfter,
+      };
+    })()`);
+    assert.equal(kjSwipeCheck.pagerVisible, true, 'Mobile KJ swipe pager must be visible');
+    assert.equal(kjSwipeCheck.overflowX, 'auto', 'KJ tbody must scroll horizontally on mobile');
+    assert.ok(kjSwipeCheck.cardHeight <= 460, `KJ mobile port card must fit on one screen (<=460px), got ${kjSwipeCheck.cardHeight}px`);
+    assert.equal(kjSwipeCheck.infoBefore, 'Порт 1 из 2 · Свайп');
+    assert.ok(kjSwipeCheck.scrollAfter > 100, `KJ next button must scroll horizontally, got scrollLeft=${kjSwipeCheck.scrollAfter}`);
+    assert.equal(kjSwipeCheck.infoAfter, 'Порт 2 из 2 · Свайп');
+
     await cdp.eval(`document.querySelector('#portsList')?.scrollIntoView({ block: 'start' })`);
     await cdp.screenshot('e2e_v14_kj_cards.png');
+    await cdp.screenshot('e2e_v214_kj_swipe.png');
 
     // Click TMC = Plan quick fill and save
     await cdp.eval(`setCardTab('supply')`);
@@ -808,20 +902,40 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     const readonlyCount = await cdp.eval(`document.querySelectorAll('.mobile-readonly-note').length`);
     assert.equal(readonlyCount, 0, 'Zero .mobile-readonly-note banners expected on mobile full-edit mode');
 
-    // A) SMR Calculator (#cardSmrCalculatorBlock)
+    // A) SMR Calculator (#cardSmrCalculatorBlock) + v2.1.4 geometric layout, raised .unsaved-bar, pricelist picker & wizard single-close check
     await cdp.eval(`setCardTab('items')`);
     await waitFor(() => cdp.eval(`Boolean(document.querySelector('#cardSmrCalculatorBlock .smr-spec-row input'))`), 6000);
     const smrCheck = await cdp.eval(`(() => {
+      const isElVis = (el) => Boolean(el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0);
       const beforeRows = document.querySelectorAll('#cardSmrCalculatorBlock .smr-spec-row').length;
       const firstInp = document.querySelector('#cardSmrCalculatorBlock .smr-spec-row input');
       const editable = Boolean(firstInp && !firstInp.readOnly && !firstInp.disabled);
       window._addCustomCardSmrLine('1001');
       const afterRows = document.querySelectorAll('#cardSmrCalculatorBlock .smr-spec-row').length;
-      document.querySelector('#cardSmrCalculatorBlock')?.scrollIntoView({ block: 'start' });
+      const ordBox = document.getElementById('sub_order_params_box_1001');
+      const tpBox = document.querySelector('#cardSmrCalculatorBlock .smr-tp-box');
+      const saveBtn = document.getElementById('save_smr_spec_btn');
+      const unsavedBar = document.getElementById('card_unsaved_bar');
+      const cardBnav = document.getElementById('mob-card-bottom-bar');
+      const uRect = unsavedBar ? unsavedBar.getBoundingClientRect() : null;
+      const bRect = cardBnav ? cardBnav.getBoundingClientRect() : null;
+      const app1Btn = document.querySelector('#cardSmrCalculatorBlock .smr-btn-app1');
+      const docxBtn = document.querySelector('#cardSmrCalculatorBlock .smr-btn-subcontract-docx');
       return {
         beforeRows,
         afterRows,
         editable,
+        hdrBadgesHidden: !isElVis(document.querySelector('#cardSmrCalculatorBlock .smr-hdr-badges')),
+        hdrSubHidden: !isElVis(document.querySelector('#cardSmrCalculatorBlock .smr-hdr-subtitle')),
+        customBtnHidden: !isElVis(document.querySelector('#cardSmrCalculatorBlock .smr-btn-custom-work')),
+        techEditHidden: !isElVis(document.querySelector('#cardSmrCalculatorBlock .smr-tech-edit-btn')),
+        taxBoxHidden: !isElVis(document.querySelector('#cardSmrCalculatorBlock .smr-tax-calc-box')),
+        finBoxHidden: !isElVis(document.querySelector('#cardSmrCalculatorBlock .smr-fin-balance-box')),
+        saveBtnVisible: isElVis(saveBtn),
+        orderAboveTp: Boolean(ordBox && tpBox && ordBox.getBoundingClientRect().top < tpBox.getBoundingClientRect().top),
+        sameToolbarHeight: Boolean(app1Btn && docxBtn && Math.abs(app1Btn.getBoundingClientRect().height - docxBtn.getBoundingClientRect().height) <= 2),
+        unsavedVisible: isElVis(unsavedBar),
+        unsavedAboveBnav: Boolean(uRect && bRect && uRect.bottom <= bRect.top + 1),
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
         noteCount: document.querySelectorAll('#cardSmrCalculatorBlock .mobile-readonly-note').length,
@@ -830,11 +944,72 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(smrCheck.editable, true, 'SMR calculator inputs must be editable on mobile');
     assert.equal(smrCheck.afterRows, smrCheck.beforeRows + 1, 'Adding SMR custom line must add row');
     assert.equal(smrCheck.noteCount, 0);
+    assert.equal(smrCheck.hdrBadgesHidden, true, 'SMR Прайс-лист / Заявка badge line must be hidden on mobile');
+    assert.equal(smrCheck.hdrSubHidden, true, 'SMR verbose subtitle must be hidden on mobile');
+    assert.equal(smrCheck.customBtnHidden, true, 'SMR Произвольная работа button must be hidden on mobile');
+    assert.equal(smrCheck.techEditHidden, true, 'SMR tech folder Изменить button must be hidden on mobile');
+    assert.equal(smrCheck.taxBoxHidden, true, 'SMR Налогообложение block must be hidden on mobile');
+    assert.equal(smrCheck.finBoxHidden, true, 'SMR Финансовый баланс block must be hidden on mobile');
+    assert.equal(smrCheck.saveBtnVisible, true, 'SMR Сохранить изменения button must stay visible on mobile');
+    assert.equal(smrCheck.orderAboveTp, true, 'Параметры Заявки must render above Дополнительные расходы');
+    assert.equal(smrCheck.sameToolbarHeight, true, 'SMR toolbar buttons must have uniform geometric height');
+    assert.equal(smrCheck.unsavedVisible, true, '#card_unsaved_bar must become visible on SMR edit');
+    assert.equal(smrCheck.unsavedAboveBnav, true, '#card_unsaved_bar must sit cleanly above .mob-card-bottom-bar without overlap');
     assert.ok(smrCheck.scrollWidth <= smrCheck.innerWidth + 2, `SMR horizontal overflow: ${smrCheck.scrollWidth} > ${smrCheck.innerWidth}`);
+    await cdp.eval(`document.querySelector('#portsList')?.scrollIntoView({ block: 'start' })`);
+    await cdp.screenshot('e2e_v214_unsaved_bar.png');
     await cdp.eval(`document.querySelector('#cardSmrCalculatorBlock')?.scrollIntoView({ block: 'start' })`);
     await cdp.screenshot('e2e_v15_smr_header.png');
+    await cdp.eval(`document.querySelector('#cardSmrCalculatorBlock .smr-toolbar')?.scrollIntoView({ block: 'start' })`);
+    await cdp.screenshot('e2e_v214_smr_toolbar.png');
+    await cdp.eval(`document.querySelector('#sub_order_params_box_1001')?.scrollIntoView({ block: 'start' })`);
+    await cdp.screenshot('e2e_v214_smr_bottom.png');
     await cdp.eval(`document.querySelector('#cardSmrCalculatorBlock .smr-spec-table')?.scrollIntoView({ block: 'start' })`);
     await cdp.screenshot('e2e_v15_smr_calc.png');
+    await cdp.eval(`if (typeof window._resetCardDraft === 'function') window._resetCardDraft();`);
+    await waitFor(() => cdp.eval(`!document.getElementById('card_unsaved_bar') || getComputedStyle(document.getElementById('card_unsaved_bar')).display === 'none'`), 4000);
+
+    // Pricelist mobile bottom-sheet picker test
+    await cdp.eval(`setCardTab('items')`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#cardSmrCalculatorBlock .smr-btn-pricelist'))`), 6000);
+    await cdp.eval(`document.querySelector('#cardSmrCalculatorBlock .smr-btn-pricelist')?.click();`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('_smr_pricelist_picker_modal') && document.querySelector('#_smr_picker_list .smr-price-picker-row'))`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+    const pickerRowsBefore = await cdp.eval(`document.querySelectorAll('#cardSmrCalculatorBlock .smr-spec-row').length`);
+    await cdp.screenshot('e2e_v214_pricelist_picker.png');
+    await cdp.eval(`document.querySelector('#_smr_picker_list .smr-price-picker-row')?.click();`);
+    await waitFor(() => cdp.eval(`!document.getElementById('_smr_pricelist_picker_modal') && document.querySelectorAll('#cardSmrCalculatorBlock .smr-spec-row').length === ${pickerRowsBefore + 1}`), 4000);
+
+    // Приложение № 1 (Заказ) must open Document Editor cleanly without auth error
+    await cdp.eval(`document.querySelector('#cardSmrCalculatorBlock .smr-btn-app1')?.click();`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('_doc_editor_modal') && document.getElementById('_doc_sheet')?.innerText?.includes('Заказ-наряд'))`), 6000);
+    await cdp.eval(`document.getElementById('_doc_editor_modal')?.remove();`);
+
+    // Subcontract Wizard modal single-close check
+    await cdp.eval(`window.openSubcontractWizardModal('1001');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#_subcontract_wizard_modal .mobile-sheet-close'))`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+    const wizCloseCheck = await cdp.eval(`(() => {
+      const m = document.getElementById('_subcontract_wizard_modal');
+      const isElVis = (el) => Boolean(el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0);
+      const visCloseBtns = m ? Array.from(m.querySelectorAll('button')).filter(b => {
+        if (!isElVis(b)) return false;
+        const txt = (b.textContent || '').trim();
+        return txt === '✕' || txt === '×' || txt === 'Закрыть' || b.classList.contains('mobile-sheet-close') || b.classList.contains('wiz-inner-close-btn');
+      }) : [];
+      return {
+        visCloseCount: visCloseBtns.length,
+        visCloseTexts: visCloseBtns.map(b => b.textContent.trim()),
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.equal(wizCloseCheck.visCloseCount, 1, `Wizard modal must show exactly 1 close button on mobile, got: ${JSON.stringify(wizCloseCheck.visCloseTexts)}`);
+    assert.ok(wizCloseCheck.scrollWidth <= wizCloseCheck.innerWidth + 2, `Wizard modal overflow: ${wizCloseCheck.scrollWidth}`);
+    await cdp.screenshot('e2e_v214_wizard_single_close.png');
+    await cdp.eval(`document.querySelector('#_subcontract_wizard_modal .mobile-sheet-close')?.click();`);
+    await waitFor(() => cdp.eval(`!document.getElementById('_subcontract_wizard_modal')`), 4000);
+    await cdp.eval(`if (typeof window._resetCardDraft === 'function') window._resetCardDraft();`);
 
     // B) Contracts page + openContractForm(501)
     await cdp.eval(`go('contracts')`);
@@ -1337,6 +1512,21 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     await cdp.eval(`document.getElementById('smrChecklistContainer')?.scrollIntoView({ block: 'start' });`);
     await cdp.screenshot('e2e_v211_smr_checklist.png');
 
+    // Toggle collapse / expand on SMR installer checklist
+    const smrCollapseCheck = await cdp.eval(`(() => {
+      const card = document.querySelector('#smrChecklistContainer .smr-chk-card');
+      const head = document.querySelector('#smrChecklistContainer .smr-chk-head');
+      const list = document.querySelector('#smrChecklistContainer .smr-chk-list');
+      head.click();
+      const collapsedClass = card.classList.contains('is-collapsed');
+      const hiddenDisplay = getComputedStyle(list).display;
+      return { collapsedClass, hiddenDisplay };
+    })()`);
+    assert.equal(smrCollapseCheck.collapsedClass, true, 'SMR checklist card must collapse on header tap');
+    assert.equal(smrCollapseCheck.hiddenDisplay, 'none', 'SMR checklist list must be hidden when collapsed');
+    await cdp.screenshot('e2e_v214_checklist_collapsed.png');
+    await cdp.eval(`document.querySelector('#smrChecklistContainer .smr-chk-head')?.click();`);
+
     await cdp.eval(`if (typeof toggleMobileCardFullMode === 'function') toggleMobileCardFullMode(false); setCardTab('main');`);
 
     // v2.1.1 Mobile Chat: DM list never stuck on "Загрузка...", "+ Новый" picker, DM/Task call buttons
@@ -1609,16 +1799,22 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
         return { sel, exists: Boolean(el), display: el ? getComputedStyle(el).display : 'none' };
       });
       const kj = document.querySelector('.kj-table');
+      const kjPager = document.getElementById('kjMobPager');
       const tmc = document.querySelector('.tmc-fact-table');
       const smr = document.querySelector('.smr-spec-table');
+      const smrTax = document.querySelector('.smr-tax-calc-box');
+      const smrFin = document.querySelector('.smr-fin-balance-box');
       const shipTable = document.querySelector('#shipmentsListContainer .shipments-desktop-wrap table');
       const shipMobList = document.querySelector('#shipmentsListContainer .mob-ship-list');
       return {
         mobileActive: document.body.classList.contains('mobile-layout-active'),
         hiddenStates,
         kjDisplay: kj ? getComputedStyle(kj).display : null,
+        kjPagerHidden: !kjPager || getComputedStyle(kjPager).display === 'none',
         tmcDisplay: tmc ? getComputedStyle(tmc).display : null,
         smrDisplay: smr ? getComputedStyle(smr).display : null,
+        smrTaxVisible: Boolean(smrTax && getComputedStyle(smrTax).display !== 'none'),
+        smrFinVisible: Boolean(smrFin && getComputedStyle(smrFin).display !== 'none'),
         shipTableDisplay: shipTable ? getComputedStyle(shipTable).display : null,
         shipMobHidden: !shipMobList || getComputedStyle(shipMobList).display === 'none',
       };
@@ -1628,13 +1824,16 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       if (h.exists) assert.equal(h.display, 'none', `Mobile element ${h.sel} must be hidden on desktop`);
     }
     assert.equal(desktopCheck.kjDisplay, 'table');
+    assert.equal(desktopCheck.kjPagerHidden, true, 'Mobile KJ pager must stay hidden on desktop');
     assert.equal(desktopCheck.tmcDisplay, 'table');
     assert.equal(desktopCheck.smrDisplay, 'table');
+    assert.equal(desktopCheck.smrTaxVisible, true, 'Desktop SMR tax box must stay visible');
+    assert.equal(desktopCheck.smrFinVisible, true, 'Desktop SMR financial balance must stay visible');
     assert.equal(desktopCheck.shipTableDisplay, 'table');
     assert.equal(desktopCheck.shipMobHidden, true);
     await cdp.screenshot('e2e_v14_desktop_1280.png');
 
-    // Desktop parity check for v2 containers on Card main tab & Dashboard: Hub/DashV2 stay hidden, desktop KPI stays visible
+    // Desktop parity check for v2 containers on Card main tab, Tasks & Dashboard: Hub/DashV2 stay hidden, desktop KPI & switcher stay visible
     await cdp.eval(`setCardTab('main');`);
     await waitFor(() => cdp.eval(`Boolean(document.getElementById('cardTabPane-main'))`), 4000);
     const desktopCardV2Hidden = await cdp.eval(`(() => {
@@ -1642,6 +1841,11 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       return !h || getComputedStyle(h).display === 'none';
     })()`);
     assert.equal(desktopCardV2Hidden, true, '#mobCardV2Hub must remain hidden on desktop 1280x800 main tab');
+
+    await cdp.eval(`go('tasks');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('.tasks-mode-switcher'))`), 4000);
+    const desktopSwitcherVisible = await cdp.eval(`getComputedStyle(document.querySelector('.tasks-mode-switcher')).display !== 'none'`);
+    assert.equal(desktopSwitcherVisible, true, 'Desktop tasks mode switcher must remain visible on 1280x800');
 
     await cdp.eval(`go('dashboard');`);
     await waitFor(() => cdp.eval(`Boolean(document.querySelector('.mob-dash-kpi-grid'))`), 4000);

@@ -2608,6 +2608,11 @@ body.mobile-layout-active #_subcontract_wizard_modal .mobile-sheet-bar {
   margin: 0 -14px 12px !important;
 }
 
+body.mobile-layout-active .mobile-bottom-sheet .mob-dup-close-hidden,
+body.mobile-layout-active #_subcontract_wizard_modal .wiz-inner-close-btn {
+  display: none !important;
+}
+
 /* ID Moderation Split-Screen -> Clean Mobile Tabbed Sheet */
 body.mobile-layout-active .id-mod-box {
   width: 100% !important;
@@ -2804,18 +2809,77 @@ body.mobile-layout-active .task-items-table td.ti-cell-actions::before {
   display: none;
 }
 
-/* Кабельный журнал (.kj-table) */
+/* Кабельный журнал (.kj-table): 1-экранная компактная карточка и горизонтальный свайп */
+body.mobile-layout-active .kj-mob-pager {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 5px 8px;
+  background: #FFFFFF;
+  border: 1px solid #E4E4E7;
+  border-radius: 10px;
+}
+
+body.mobile-layout-active .kj-mob-pager-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid #E4E4E7;
+  background: #F4F5F7;
+  color: #18181B;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+body.mobile-layout-active .kj-mob-pager-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+body.mobile-layout-active .kj-mob-pager-info {
+  font-size: 12px;
+  font-weight: 700;
+  color: #18181B;
+  text-align: center;
+  flex: 1;
+}
+
 body.mobile-layout-active .kj-table-wrap {
   overflow-x: visible !important;
   border: none !important;
   background: transparent !important;
 }
 
-body.mobile-layout-active .kj-table,
-body.mobile-layout-active .kj-table tbody {
+body.mobile-layout-active .kj-table {
   display: block !important;
   width: 100% !important;
   min-width: 0 !important;
+}
+
+body.mobile-layout-active .kj-table tbody#portsTableBody {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  overflow-x: auto !important;
+  overflow-y: visible !important;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  gap: 10px;
+  padding: 2px 0 6px;
+  scrollbar-width: none;
+}
+
+body.mobile-layout-active .kj-table tbody#portsTableBody::-webkit-scrollbar {
+  display: none;
 }
 
 body.mobile-layout-active .kj-table thead {
@@ -2823,21 +2887,28 @@ body.mobile-layout-active .kj-table thead {
 }
 
 body.mobile-layout-active .kj-table tr.kj-card-row {
+  flex: 0 0 100% !important;
+  width: 100% !important;
+  min-width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0 !important;
+  gap: 5px 8px;
+  background: #FFFFFF;
+  border: 1px solid #E4E4E7 !important;
   border-radius: 12px;
-  padding: 10px 12px;
-  margin-bottom: 10px;
+  padding: 8px 10px;
+  margin-bottom: 0 !important;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
 body.mobile-layout-active .kj-table td.kj-cell {
   display: flex !important;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   padding: 0 !important;
   min-width: 0;
   text-align: left !important;
@@ -2845,36 +2916,46 @@ body.mobile-layout-active .kj-table td.kj-cell {
 
 body.mobile-layout-active .kj-table td.kj-cell::before {
   content: attr(data-label);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
-  color: #64748b;
+  color: #71717A;
   text-transform: uppercase;
   letter-spacing: 0.03em;
+  line-height: 1.1;
 }
 
 body.mobile-layout-active .kj-table td.kj-cell input,
 body.mobile-layout-active .kj-table td.kj-cell select {
   width: 100% !important;
   max-width: 100% !important;
-  min-height: 36px;
-  font-size: 13px !important;
+  min-height: 30px;
+  height: 30px;
+  padding: 2px 7px !important;
+  font-size: 12.5px !important;
   border-radius: 8px;
+  border: 1px solid #E4E4E7 !important;
   box-sizing: border-box;
 }
 
+body.mobile-layout-active .kj-table td.kj-cell-num,
+body.mobile-layout-active .kj-table td.kj-cell-contr,
 body.mobile-layout-active .kj-table td.kj-cell-mark,
 body.mobile-layout-active .kj-table td.kj-cell-cable,
-body.mobile-layout-active .kj-table td.kj-cell-room,
+body.mobile-layout-active .kj-table td.kj-cell-room {
+  grid-column: auto;
+}
+
 body.mobile-layout-active .kj-table td.kj-cell-mounted {
-  grid-column: 1 / -1;
+  grid-column: auto;
+  justify-content: flex-end;
 }
 
 body.mobile-layout-active .kj-table td.kj-cell-del {
   grid-column: 1 / -1;
   flex-direction: row !important;
   justify-content: flex-end !important;
-  padding-top: 6px !important;
-  border-top: 1px dashed #e2e8f0;
+  padding-top: 4px !important;
+  border-top: 1px dashed #E4E4E7;
 }
 
 body.mobile-layout-active .kj-table td.kj-cell-mounted::before,
@@ -2885,13 +2966,15 @@ body.mobile-layout-active .kj-table td.kj-cell-del::before {
 body.mobile-layout-active .kj-mounted-label {
   position: relative;
   width: 100%;
-  min-height: 40px;
-  border-radius: 10px;
-  border: 1.5px solid #cbd5e1;
-  background: #f8fafc;
-  padding: 6px 12px;
+  min-height: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid #E4E4E7;
+  background: #F4F5F7;
+  padding: 2px 8px;
   justify-content: center !important;
   transition: background-color 0.15s ease, border-color 0.15s ease;
+  box-sizing: border-box;
 }
 
 body.mobile-layout-active .kj-mounted-label .port-mounted-checkbox {
@@ -2906,9 +2989,9 @@ body.mobile-layout-active .kj-mounted-pill-lbl {
   display: inline-flex !important;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
-  color: #475569;
+  color: #18181B;
 }
 
 body.mobile-layout-active .kj-mounted-label:has(.port-mounted-checkbox:checked) {

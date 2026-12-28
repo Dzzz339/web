@@ -252,6 +252,7 @@ function clearCardDraftFromLocalStorage(taskId) {
 window.clearCardDraftFromLocalStorage = clearCardDraftFromLocalStorage;
 
 function updateCardSaveBar() {
+  var host = document.querySelector('.content-wrapper') || document.body;
   var bar = document.getElementById('card_unsaved_bar');
   var hasDraft = S.cardDraft && (
     Object.keys(S.cardDraft).filter(function(k){ return !k.startsWith('_'); }).length > 0 ||
@@ -267,7 +268,9 @@ function updateCardSaveBar() {
       bar.innerHTML = '<span>⚠️ У вас есть несохранённые изменения</span>' +
         '<button class="btn btn-sm" id="cardSaveBtn" onclick="window.saveCard(false)">💾 Сохранить</button>' +
         '<button class="btn btn-sm btn-ghost" id="cardResetBtn" onclick="window._resetCardDraft()">↩️ Сбросить</button>';
-      document.body.appendChild(bar);
+      host.appendChild(bar);
+    } else if (host && bar.parentElement !== host) {
+      host.appendChild(bar);
     }
     bar.style.display = 'flex';
   } else {
@@ -277,6 +280,10 @@ function updateCardSaveBar() {
 window.updateCardSaveBar = updateCardSaveBar;
 
 function go(page) {
+  if (page !== 'card') {
+    var staleUnsavedBar = document.getElementById('card_unsaved_bar');
+    if (staleUnsavedBar) staleUnsavedBar.style.display = 'none';
+  }
   if (page === 'tasks') {
     S.lastOpenedTaskId = null;
   }

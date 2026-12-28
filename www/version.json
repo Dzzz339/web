@@ -1,8 +1,8 @@
 {
-  "version": "2.1.3",
+  "version": "2.1.4",
   "branch": "phone-master",
-  "commit": "2.1.3-designer-icons-fix",
-  "updatedAt": "2026-12-19T01:10:00Z",
-  "message": "v2.1.3: свежая сборка APK с 42 дизайнерскими иконками и исправлением проверки обновлений на Android",
+  "commit": "2.1.4-mobile-bugfixes",
+  "updatedAt": "2026-12-28T18:30:00Z",
+  "message": "v2.1.4: починка скачивания XLSX и Приложения №1 на Android, единая палитра и геометрия СМР, пикер прайса, свайп КЖ, сворачиваемый чек-лист и чистка дублей в модалках",
   "apkUrl": "https://github.com/Dzzz339/web/releases/download/latest/app-release.apk"
 }

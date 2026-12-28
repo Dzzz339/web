@@ -6,8 +6,34 @@
 .mob-v2-sheet-overlay,
 .mob-ship-list,
 .mob-only-worker-smr-card,
-.mob-doc-modal-overlay {
+.mob-doc-modal-overlay,
+.kj-mob-pager {
   display: none;
+}
+
+.smr-chk-toggle-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid #E4E4E7;
+  background: #FFFFFF;
+  color: #18181B;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.smr-chk-card.is-collapsed .smr-chk-list {
+  display: none !important;
+}
+
+.smr-chk-card.is-collapsed .smr-chk-head {
+  margin-bottom: 0 !important;
 }
 
 body.mobile-layout-active .mob-v2-hide-on-mobile {
@@ -1877,14 +1903,25 @@ body.mobile-layout-active .smr-chk-card {
   border-radius: 11px !important;
 }
 body.mobile-layout-active .smr-chk-head {
-  flex-wrap: nowrap !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px 8px !important;
+  margin-bottom: 6px !important;
+}
+body.mobile-layout-active .smr-chk-head-l {
+  flex: 1 1 190px !important;
+  min-width: 190px !important;
+}
+body.mobile-layout-active .smr-chk-head-r {
+  display: inline-flex !important;
   align-items: center !important;
   gap: 6px !important;
-  margin-bottom: 6px !important;
+  margin-left: auto !important;
 }
 body.mobile-layout-active .smr-chk-title {
   font-size: 12.5px !important;
-  line-height: 1.25 !important;
+  line-height: 1.3 !important;
 }
 body.mobile-layout-active .smr-chk-sub {
   display: none !important;
@@ -2219,4 +2256,696 @@ body.mobile-layout-active .fo-check-btns label.btn {
   text-decoration: none;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+/* ─── UNIFIED MOBILE POLISH & BUGFIXES (v2.1.4) ─────────────────────────────── */
+
+/* 1. Верхние переключатели режимов скрыты на телефоне (десктоп не меняется) */
+body.mobile-layout-active .tasks-mode-switcher {
+  display: none !important;
+}
+
+/* 2. Панель несохранённых изменений строго НАД нижней навигацией карточки */
+body.mobile-layout-active #card_unsaved_bar {
+  position: fixed !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: calc(64px + var(--safe-bottom, 0px)) !important;
+  z-index: 1010 !important;
+  background: #FFFFFF !important;
+  border-top: 1.5px solid #FF6200 !important;
+  border-radius: 12px 12px 0 0 !important;
+  box-shadow: 0 -6px 20px rgba(15, 23, 42, 0.14) !important;
+  padding: 7px 12px !important;
+  margin: 0 !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap !important;
+  gap: 6px;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-layout-active.in-phone-frame #card_unsaved_bar {
+  position: absolute !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: calc(64px + var(--safe-bottom, 0px)) !important;
+  width: 100% !important;
+  transform: none !important;
+}
+
+body.mobile-layout-active #card_unsaved_bar > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #18181B;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body.mobile-layout-active #card_unsaved_bar #cardSaveBtn,
+body.mobile-layout-active #card_unsaved_bar #cardResetBtn {
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  flex-shrink: 0;
+}
+
+body.mobile-layout-active.mob-card-page-active:not(.mob-v2-hub-mode) .app-layout main.main {
+  padding-bottom: calc(124px + var(--safe-bottom, 0px)) !important;
+}
+
+/* 3. Единая цветовая палитра (графит #18181B, поверхность #FFFFFF, фон #F4F5F7, рамка #E4E4E7, акцент #FF6200) */
+body.mobile-layout-active .mob-task-map-btn {
+  background: #FFF4EE !important;
+  border: 1px solid #FFD6BC !important;
+  color: #CC4E00 !important;
+}
+
+body.mobile-layout-active .mob-card-btn {
+  background: #FFFFFF !important;
+  border: 1px solid #E4E4E7 !important;
+  color: #18181B !important;
+}
+
+body.mobile-layout-active .mob-card-btn.is-green {
+  background: #F0FDF4 !important;
+  border-color: #BBF7D0 !important;
+  color: #15803D !important;
+}
+
+body.mobile-layout-active .mob-task-card .badge.b-blue {
+  background: #FFF4EE !important;
+  border-color: #FFD6BC !important;
+  color: #CC4E00 !important;
+}
+
+/* 4. Вкладка СМР: чистка лишнего, единая палитра и геометрическая сетка равных кнопок */
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-hdr-badges,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-hdr-subtitle,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-btn-custom-work,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-tech-edit-btn,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-tax-calc-box,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-fin-balance-box,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-split-bottom-wrap,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-tp-sub,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-tp-badge {
+  display: none !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-card-shell {
+  padding: 10px !important;
+  border: 1px solid #E4E4E7 !important;
+  border-radius: 14px !important;
+  background: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-card-head {
+  gap: 6px !important;
+  margin-bottom: 8px !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-hdr-route {
+  width: 100%;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-route-btn {
+  width: 100%;
+  min-height: 36px !important;
+  height: 36px !important;
+  justify-content: center;
+  border-radius: 10px !important;
+  border: 1px solid #E4E4E7 !important;
+  background: #F4F5F7 !important;
+  color: #18181B !important;
+  font-size: 12px !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-materials-banner,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-unassigned-banner,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-contr-box,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-tp-box,
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-box {
+  background: #FFFFFF !important;
+  border: 1px solid #E4E4E7 !important;
+  border-radius: 12px !important;
+  padding: 10px !important;
+  margin-bottom: 10px !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-unassigned-banner {
+  background: #FFF4EE !important;
+  border-color: #FFD6BC !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-materials-title,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-unassigned-banner *,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-tp-title,
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-head,
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-field,
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-pay-title,
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-chk,
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-final {
+  color: #18181B !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-materials-sub {
+  color: #71717A !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-materials-actions,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-toolbar-actions,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-tp-chips {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+  width: 100% !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-materials-actions > *,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-toolbar-actions > *,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-tp-chips > * {
+  width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-materials-actions > .smr-tech-empty {
+  grid-column: 1 / -1;
+  color: #71717A !important;
+  font-size: 11.5px !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-materials-actions a.btn,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-materials-actions button.btn,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-toolbar-actions button.btn,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-toolbar-actions .smr-price-picker-wrap > button.btn,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-toolbar-actions .smr-docs-dropdown-wrap > button.btn {
+  width: 100% !important;
+  min-height: 38px !important;
+  height: 38px !important;
+  padding: 4px 8px !important;
+  border-radius: 10px !important;
+  font-size: 11.5px !important;
+  line-height: 1.15 !important;
+  justify-content: center !important;
+  text-align: center !important;
+  white-space: normal !important;
+  border: 1px solid #E4E4E7 !important;
+  background: #F4F5F7 !important;
+  color: #18181B !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-toolbar-actions .btn-primary,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-unassigned-banner .btn-primary,
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-save-btn,
+body.mobile-layout-active #cardSmrCalculatorBlock #save_smr_spec_btn {
+  background: #FF6200 !important;
+  border: 1px solid #FF6200 !important;
+  color: #FFFFFF !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-toolbar-own {
+  width: 100% !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock div[id^="card_smr_docs_menu_"] {
+  left: auto !important;
+  right: 0 !important;
+  min-width: 185px !important;
+  max-width: calc(100vw - 24px) !important;
+  border-color: #E4E4E7 !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-toolbar-own select {
+  flex: 1 1 auto !important;
+  min-height: 36px !important;
+  height: 36px !important;
+  border: 1px solid #E4E4E7 !important;
+  border-radius: 10px !important;
+  font-size: 12px !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-tp-chips > button.btn {
+  min-height: 34px !important;
+  height: 34px !important;
+  padding: 3px 6px !important;
+  border-radius: 9px !important;
+  border: 1px solid #E4E4E7 !important;
+  background: #F4F5F7 !important;
+  color: #18181B !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  justify-content: center !important;
+  text-align: center !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-tp-wrap tr.smr-tp-total-row {
+  background: #F4F5F7 !important;
+  border-top: 1px solid #E4E4E7 !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-tp-wrap tr.smr-tp-total-row td {
+  color: #18181B !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-total-pill {
+  background: #FFF4EE !important;
+  color: #CC4E00 !important;
+  border: 1px solid #FFD6BC !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-params-row {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 6px 8px !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-field {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: center !important;
+  background: #F4F5F7;
+  padding: 5px 8px;
+  border-radius: 8px;
+  gap: 3px !important;
+  white-space: nowrap;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-field > span {
+  font-size: 11px !important;
+  white-space: nowrap !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-field > .sub-order-unit {
+  display: none !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-box .sub-order-inp {
+  width: 100% !important;
+  border: 1px solid #E4E4E7 !important;
+  border-radius: 7px !important;
+  height: 28px !important;
+  text-align: left !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-final-amt {
+  background: #FFF4EE !important;
+  color: #CC4E00 !important;
+  border: 1px solid #FFD6BC !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-contr-box a,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-contr-box .btn-link {
+  color: #CC4E00 !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-contr-box .btn {
+  min-height: 36px !important;
+  border-radius: 10px !important;
+  font-size: 11.5px !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-contr-box .btn-ghost {
+  background: #F4F5F7 !important;
+  border: 1px solid #E4E4E7 !important;
+  color: #18181B !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-contr-box .btn-primary {
+  background: #FF6200 !important;
+  border-color: #FF6200 !important;
+  color: #FFFFFF !important;
+}
+
+/* Единая палитра и 2-колоночная геометрия кнопок КЖ / Закрытия СМР */
+body.mobile-layout-active #smrClosingBlock {
+  background: #FFFFFF !important;
+  border: 1px solid #E4E4E7 !important;
+  border-radius: 14px !important;
+}
+
+body.mobile-layout-active #smrClosingBlock .badge.b-blue,
+body.mobile-layout-active #portsBlock .badge.b-blue,
+body.mobile-layout-active #portsCountBadge {
+  background: #FFF4EE !important;
+  color: #CC4E00 !important;
+  border: 1px solid #FFD6BC !important;
+}
+
+body.mobile-layout-active #portsBlock .kj-actions-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+  width: 100% !important;
+}
+
+body.mobile-layout-active #portsBlock .kj-actions-grid > * {
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 36px !important;
+  height: 36px !important;
+  padding: 4px 8px !important;
+  border-radius: 10px !important;
+  font-size: 11.5px !important;
+  line-height: 1.15 !important;
+  justify-content: center !important;
+  text-align: center !important;
+  white-space: normal !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-layout-active #portsBlock .kj-actions-grid > button:not(.btn-primary),
+body.mobile-layout-active #portsBlock .kj-actions-grid > label.btn {
+  background: #F4F5F7 !important;
+  border: 1px solid #E4E4E7 !important;
+  color: #18181B !important;
+  --ic-accent: #FF6200 !important;
+}
+
+body.mobile-layout-active #portsBlock .kj-actions-grid > .btn-primary {
+  background: #FF6200 !important;
+  border: 1px solid #FF6200 !important;
+  color: #FFFFFF !important;
+  --ic-accent: #FFE4D0 !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-pay-row,
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-footer {
+  border-top-color: #E4E4E7 !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-save-btn,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-save-bar,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-save-bar #save_smr_spec_btn {
+  width: 100% !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-save-btn,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-save-bar #save_smr_spec_btn {
+  min-height: 40px !important;
+  border-radius: 10px !important;
+  justify-content: center !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+}
+
+body.mobile-layout-active .smr-chk-card {
+  background: #FFFFFF !important;
+  border: 1px solid #E4E4E7 !important;
+  border-radius: 12px !important;
+}
+
+body.mobile-layout-active .smr-chk-title {
+  color: #18181B !important;
+}
+
+/* 5. Нижний шит выбора позиций прайс-листа (#_smr_pricelist_picker_modal) */
+.smr-price-picker-overlay {
+  align-items: flex-end !important;
+  justify-content: center !important;
+  padding: 0 !important;
+}
+
+.smr-price-picker-sheet {
+  width: 100%;
+  max-width: 520px;
+  max-height: 82dvh;
+  background: #FFFFFF;
+  border-radius: 18px 18px 0 0;
+  border-top: 1px solid #E4E4E7;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 -10px 32px rgba(15, 23, 42, 0.22);
+  padding-bottom: calc(10px + var(--safe-bottom, 0px));
+}
+
+.smr-price-picker-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #E4E4E7;
+  background: #FFFFFF;
+}
+
+.smr-price-picker-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #18181B;
+}
+
+.smr-price-picker-close {
+  border: 1px solid #E4E4E7;
+  background: #F4F5F7;
+  color: #18181B;
+  border-radius: 9px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.smr-price-picker-search-wrap {
+  padding: 10px 14px;
+  border-bottom: 1px solid #E4E4E7;
+  background: #F4F5F7;
+}
+
+.smr-price-picker-search {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid #E4E4E7;
+  background: #FFFFFF;
+  color: #18181B;
+  font-size: 13px;
+  box-sizing: border-box;
+}
+
+.smr-price-picker-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 8px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.smr-price-picker-cat {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #71717A;
+  padding: 6px 2px 2px;
+}
+
+.smr-price-picker-row {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid #E4E4E7;
+  background: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.smr-price-picker-row-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.smr-price-picker-row-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #18181B;
+  line-height: 1.25;
+}
+
+.smr-price-picker-row-meta {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #CC4E00;
+}
+
+.smr-price-picker-row-add {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #FFF4EE;
+  border: 1px solid #FFD6BC;
+  color: #FF6200;
+  font-size: 17px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* 6. Мобильный просмотрщик XLSX (#_xlsx_preview_modal) */
+.xlsx-preview-overlay {
+  align-items: flex-end !important;
+  justify-content: center !important;
+  padding: 0 !important;
+}
+
+.xlsx-preview-sheet {
+  width: 100%;
+  max-width: 720px;
+  height: 88dvh;
+  max-height: 88dvh;
+  background: #FFFFFF;
+  border-radius: 18px 18px 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 -10px 32px rgba(15, 23, 42, 0.24);
+  padding-bottom: var(--safe-bottom, 0px);
+}
+
+.xlsx-preview-hdr {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid #E4E4E7;
+  background: #FFFFFF;
+}
+
+.xlsx-preview-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #18181B;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.xlsx-preview-hdr-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.xlsx-preview-dl-btn {
+  flex: 1 1 auto;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: none;
+  background: #FF6200;
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  --ic-accent: #FFE4D0;
+}
+
+.xlsx-preview-close-btn {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid #E4E4E7;
+  background: #F4F5F7;
+  color: #18181B;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.xlsx-preview-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 8px 14px;
+  background: #F4F5F7;
+  border-bottom: 1px solid #E4E4E7;
+  overflow-x: auto;
+}
+
+.xlsx-preview-tab {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid #E4E4E7;
+  background: #FFFFFF;
+  color: #18181B;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.xlsx-preview-tab.is-active {
+  background: #FFF4EE;
+  border-color: #FF6200;
+  color: #CC4E00;
+}
+
+.xlsx-preview-body {
+  flex: 1 1 auto;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px 12px;
+  background: #FFFFFF;
+}
+
+.xlsx-preview-pane {
+  display: none;
+}
+
+.xlsx-preview-pane.is-active {
+  display: block;
+}
+
+.xlsx-preview-pane table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 100%;
+  font-size: 12px;
+}
+
+.xlsx-preview-pane tr:first-child td,
+.xlsx-preview-pane tr:first-child th {
+  background: #F4F5F7;
+  font-weight: 700;
+}
+
+.xlsx-preview-pane td,
+.xlsx-preview-pane th {
+  border: 1px solid #E4E4E7;
+  padding: 6px 8px;
+  text-align: left;
+  color: #18181B;
+  white-space: nowrap;
 }

@@ -1266,9 +1266,70 @@ function withAuthToken(url) {
 }
 window.withAuthToken = withAuthToken;
 
+// Сохранение Blob на диск / открытие на Android через Native FileProvider мост
+function saveBlobFile(blob, filename, mimeType) {
+  var safeName = filename || 'document';
+  var resolvedMime = mimeType || (blob && blob.type) || 'application/octet-stream';
+
+  if (typeof window !== 'undefined' &&
+      window.StockeasyNativeFiles &&
+      typeof window.StockeasyNativeFiles.saveAndOpenBase64 === 'function') {
+    return new Promise(function(resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function() {
+        try {
+          var dataUrl = String(reader.result || '');
+          var commaIdx = dataUrl.indexOf(',');
+          var base64 = commaIdx !== -1 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+          var rawRes = window.StockeasyNativeFiles.saveAndOpenBase64(base64, safeName, resolvedMime);
+          var parsed = { ok: true };
+          if (typeof rawRes === 'string' && rawRes.trim()) {
+            try { parsed = JSON.parse(rawRes); } catch (e) {}
+          }
+          if (parsed && parsed.ok === false) {
+            var errMsg = parsed.error || 'Не удалось открыть файл';
+            if (typeof showToast === 'function') showToast(errMsg, 'error');
+            reject(new Error(errMsg));
+            return;
+          }
+          if (typeof showToast === 'function') {
+            showToast('Файл открыт: ' + safeName, 'success');
+          }
+          resolve(parsed);
+        } catch (err) {
+          if (typeof showToast === 'function') {
+            showToast('Ошибка сохранения файла: ' + err.message, 'error');
+          }
+          reject(err);
+        }
+      };
+      reader.onerror = function() {
+        var err = new Error('Не удалось прочитать файл для сохранения');
+        if (typeof showToast === 'function') showToast(err.message, 'error');
+        reject(err);
+      };
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  var bUrl = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = bUrl;
+  a.download = safeName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(function() { URL.revokeObjectURL(bUrl); }, 15000);
+  if (typeof showToast === 'function') {
+    showToast('Файл успешно скачан: ' + safeName, 'success');
+  }
+  return Promise.resolve({ ok: true, filename: safeName });
+}
+window.saveBlobFile = saveBlobFile;
+
 // Авторизованное скачивание файла через fetch (Blob) с корректным именем из Content-Disposition
 function downloadAuthFile(url, defaultFilename) {
-  if (!url) return;
+  if (!url) return Promise.resolve();
   var authUrl = withAuthToken(url);
   var token = (window.S && window.S.token) || localStorage.getItem('token') || '';
 
@@ -1276,7 +1337,7 @@ function downloadAuthFile(url, defaultFilename) {
     showToast('Скачивание файла...', 'info');
   }
 
-  fetch(authUrl, {
+  return fetch(authUrl, {
     headers: token ? { 'Authorization': 'Bearer ' + token } : {}
   })
     .then(function(res) {
@@ -1297,21 +1358,15 @@ function downloadAuthFile(url, defaultFilename) {
         }
       }
       return res.blob().then(function(blob) {
-        var bUrl = URL.createObjectURL(blob);
-        var a = document.createElement('a');
-        a.href = bUrl;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        setTimeout(function() { URL.revokeObjectURL(bUrl); }, 15000);
-        if (typeof showToast === 'function') {
-          showToast('Файл успешно скачан: ' + filename, 'success');
-        }
+        return saveBlobFile(blob, filename, blob.type);
       });
     })
     .catch(function(err) {
-      alert('Ошибка скачивания файла: ' + err.message);
+      if (typeof showToast === 'function') {
+        showToast('Ошибка скачивания файла: ' + err.message, 'error');
+      } else {
+        alert('Ошибка скачивания файла: ' + err.message);
+      }
     });
 }
 window.downloadAuthFile = downloadAuthFile;

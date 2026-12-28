@@ -877,6 +877,9 @@
       return res.blob();
     })
     .then(function(blob) {
+      if (typeof window.saveBlobFile === 'function') {
+        return window.saveBlobFile(blob, cleanFilename, blob.type || 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      }
       var url = URL.createObjectURL(blob);
       var a = document.createElement('a');
       a.href = url;
@@ -916,13 +919,17 @@
       '</style></head><body>' + sheet.innerHTML + '</body></html>';
 
     var blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = cleanFilename;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(function() { a.remove(); URL.revokeObjectURL(url); }, 500);
+    if (typeof window.saveBlobFile === 'function') {
+      window.saveBlobFile(blob, cleanFilename, 'text/html');
+    } else {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = cleanFilename;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function() { a.remove(); URL.revokeObjectURL(url); }, 500);
+    }
 
     var dd = document.getElementById('_doc_download_dropdown');
     if (dd) dd.style.display = 'none';

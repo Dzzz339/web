@@ -1343,15 +1343,15 @@ function buildMobileTaskCardHtml(ctx) {
     ? '<span class="badge b-blue" style="font-size:.66rem;padding:2px 6px;font-family:monospace">ЭДО: ' + highlight(t.edoNumber, q) + '</span>'
     : '';
 
-  var custName = escHtml(t.customer || 'Заказчик');
   var vspSub = t.vsp ? ('ВСП № ' + escHtml(t.vsp)) : '';
-  var customerRow = '<div class="mob-task-meta-row">' +
-    '<span class="mob-task-meta-ic">' + ICONS.contractors + '</span>' +
-    '<div class="mob-task-meta-body">' +
-      '<span class="mob-task-meta-strong">' + custName + '</span>' +
-      (vspSub ? '<span class="mob-task-meta-sub">' + vspSub + '</span>' : '') +
-    '</div>' +
-  '</div>';
+  var customerRow = vspSub ? (
+    '<div class="mob-task-meta-row mob-task-vsp-row">' +
+      '<span class="mob-task-meta-ic">' + ICONS.contractors + '</span>' +
+      '<div class="mob-task-meta-body">' +
+        '<span class="mob-task-meta-sub">' + vspSub + '</span>' +
+      '</div>' +
+    '</div>'
+  ) : '';
 
   var contrHtml = '';
   var canMobAssignContr = (typeof window.mobileRoleCan === 'function') ? window.mobileRoleCan('task_assign_contractor') : true;
@@ -1463,7 +1463,6 @@ function buildMobileTaskCardHtml(ctx) {
         '<button type="button" class="mob-card-btn" onclick="exportTask(\'' + tid + '\')" title="Скачать XLSX">' +
           ICONS.download + '<span>XLSX</span>' +
         '</button>' +
-        '<button type="button" class="mob-card-btn is-primary" onclick="openCard(\'' + tid + '\')">Открыть</button>' +
       '</div>' +
     '</div>' +
   '</article>';

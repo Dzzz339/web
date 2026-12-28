@@ -178,6 +178,40 @@
         '<button type="button" class="mobile-sheet-close">Закрыть</button></div>';
       modalBox.insertBefore(sheetBar, modalBox.firstChild);
 
+      // Убираем дублирующую кнопку закрытия ("✕" / "Закрыть") внутри шапки модалки,
+      // т.к. mobile-sheet-bar уже содержит кнопку "Закрыть"
+      (function hideDuplicateInnerCloseButtons() {
+        var candidates = [];
+        var headerScope = modalBox.querySelector('.modal-header, .wf-modal-header') || sheetBar.nextElementSibling;
+        if (headerScope && headerScope !== sheetBar) {
+          headerScope.querySelectorAll('button').forEach(function(b) { candidates.push(b); });
+        }
+        var foundBtn = findCloseButton(sheetBar.nextElementSibling, modalBox);
+        if (foundBtn) candidates.push(foundBtn);
+        modalBox.querySelectorAll('button').forEach(function(b) {
+          if (sheetBar.contains(b)) return;
+          var txt = (b.textContent || '').trim();
+          var lower = txt.toLowerCase();
+          if (txt === '✕' || txt === '×' || txt === '⨯' || txt === '✖' || lower === 'x' || b.classList.contains('wiz-inner-close-btn') || b.classList.contains('btn-close') || b.classList.contains('close')) {
+            candidates.push(b);
+          }
+        });
+
+        candidates.forEach(function(btn) {
+          if (!btn || sheetBar.contains(btn)) return;
+          if (btn.closest('.modal-footer, .mob-modal-footer, .shipment-modal-footer, .ks2-modal-actions, .mob-acc-actions, .sub-order-footer, table, tbody, .smr-spec-wrap, .smr-tp-wrap, #wiz_c_selected_box')) return;
+          var txt = (btn.textContent || '').trim();
+          var titleAttr = ((btn.getAttribute('title') || '') + ' ' + (btn.getAttribute('aria-label') || '')).toLowerCase();
+          var onclickAttr = (btn.getAttribute('onclick') || '').toLowerCase();
+          if (/удалить|delete/i.test(titleAttr) || /removerow|deleteportrow|remove/i.test(onclickAttr) && !/modal|backdrop|overlay/i.test(onclickAttr)) return;
+          var isShortCloseTxt = (txt === '✕' || txt === '×' || txt === '⨯' || txt === '✖' || txt.toLowerCase() === 'x' || txt === '' || /^закрыть$/i.test(txt));
+          var isExplicitCloseBtn = btn.classList.contains('wiz-inner-close-btn') || btn.classList.contains('btn-close') || btn.classList.contains('close') || (titleAttr.includes('закрыть') && txt.length <= 10);
+          if (isShortCloseTxt || isExplicitCloseBtn) {
+            btn.classList.add('mob-dup-close-hidden');
+          }
+        });
+      })();
+
       var swipeStartY = null;
       var swipeDistance = 0;
 
@@ -792,7 +826,7 @@
 
     // 17. Любое другое модальное окно с .modal-overlay и .modal-box
     if (node.classList && (node.classList.contains('modal-overlay') || node.classList.contains('wf-modal-overlay'))) {
-      if (node.id === 'cardConfirmOverlay') return; // небольшое подтверждение внутри карточки не превращаем в окно
+      if (node.id === 'cardConfirmOverlay' || node.id === '_xlsx_preview_modal' || node.id === '_smr_pricelist_picker_modal') return; // управляются напрямую without double sheet bar
       var genericBox = node.querySelector('.modal-box, .card');
       if (genericBox && !genericBox.querySelector('.win-ctrls-wrap')) {
         var origClose = findCloseButton(genericBox);
