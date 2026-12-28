@@ -761,9 +761,14 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const tbody = document.getElementById('portsTableBody');
       const card = document.querySelector('#portsTableBody .kj-card-row');
       const pager = document.getElementById('kjMobPager');
+      const sumGrid = document.querySelector('#portsList .kj-summary-grid');
+      const countBadge = document.getElementById('portsCountBadge');
       const infoBefore = document.getElementById('kjMobPagerInfo')?.textContent?.trim() || '';
       const overflowX = tbody ? getComputedStyle(tbody).overflowX : '';
       const cardHeight = card ? Math.round(card.getBoundingClientRect().height) : 999;
+      const sumGridHeight = sumGrid ? Math.round(sumGrid.getBoundingClientRect().height) : 999;
+      const badgeRect = countBadge ? countBadge.getBoundingClientRect() : null;
+      const badgeText = countBadge ? countBadge.textContent.trim() : '';
       document.getElementById('kjMobNext')?.click();
       await new Promise(r => setTimeout(r, 380));
       const scrollAfter = tbody ? Math.round(tbody.scrollLeft) : 0;
@@ -774,6 +779,9 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
         pagerVisible: Boolean(pager && getComputedStyle(pager).display !== 'none'),
         overflowX,
         cardHeight,
+        sumGridHeight,
+        badgeHeight: badgeRect ? Math.round(badgeRect.height) : 999,
+        badgeText,
         infoBefore,
         scrollAfter,
         infoAfter,
@@ -782,6 +790,9 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(kjSwipeCheck.pagerVisible, true, 'Mobile KJ swipe pager must be visible');
     assert.equal(kjSwipeCheck.overflowX, 'auto', 'KJ tbody must scroll horizontally on mobile');
     assert.ok(kjSwipeCheck.cardHeight <= 460, `KJ mobile port card must fit on one screen (<=460px), got ${kjSwipeCheck.cardHeight}px`);
+    assert.ok(kjSwipeCheck.sumGridHeight <= 165, `KJ 2x2 summary grid must be compact (<=165px), got ${kjSwipeCheck.sumGridHeight}px`);
+    assert.ok(kjSwipeCheck.badgeHeight <= 28, `portsCountBadge must stay single-line (<=28px), got ${kjSwipeCheck.badgeHeight}px`);
+    assert.equal(kjSwipeCheck.badgeText, '2 порта · 57.0 м');
     assert.equal(kjSwipeCheck.infoBefore, 'Порт 1 из 2 · Свайп');
     assert.ok(kjSwipeCheck.scrollAfter > 100, `KJ next button must scroll horizontally, got scrollLeft=${kjSwipeCheck.scrollAfter}`);
     assert.equal(kjSwipeCheck.infoAfter, 'Порт 2 из 2 · Свайп');
@@ -921,10 +932,13 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const bRect = cardBnav ? cardBnav.getBoundingClientRect() : null;
       const app1Btn = document.querySelector('#cardSmrCalculatorBlock .smr-btn-app1');
       const docxBtn = document.querySelector('#cardSmrCalculatorBlock .smr-btn-subcontract-docx');
+      const firstRowEl = document.querySelector('#cardSmrCalculatorBlock .smr-spec-row');
+      const firstRowHeight = firstRowEl ? Math.round(firstRowEl.getBoundingClientRect().height) : 999;
       return {
         beforeRows,
         afterRows,
         editable,
+        firstRowHeight,
         hdrBadgesHidden: !isElVis(document.querySelector('#cardSmrCalculatorBlock .smr-hdr-badges')),
         hdrSubHidden: !isElVis(document.querySelector('#cardSmrCalculatorBlock .smr-hdr-subtitle')),
         customBtnHidden: !isElVis(document.querySelector('#cardSmrCalculatorBlock .smr-btn-custom-work')),
@@ -942,6 +956,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       };
     })()`);
     assert.equal(smrCheck.editable, true, 'SMR calculator inputs must be editable on mobile');
+    assert.ok(smrCheck.firstRowHeight <= 135, `SMR spec row must be compact (<=135px), got ${smrCheck.firstRowHeight}px`);
     assert.equal(smrCheck.afterRows, smrCheck.beforeRows + 1, 'Adding SMR custom line must add row');
     assert.equal(smrCheck.noteCount, 0);
     assert.equal(smrCheck.hdrBadgesHidden, true, 'SMR Прайс-лист / Заявка badge line must be hidden on mobile');

@@ -2949,3 +2949,234 @@ body.mobile-layout-active .smr-chk-title {
   color: #18181B;
   white-space: nowrap;
 }
+
+/* 7. Компактные строки спецификации СМР, 2x2 сводка КЖ и однострочный бейдж портов */
+body.mobile-layout-active .smr-spec-table tr.smr-spec-row {
+  display: grid !important;
+  grid-template-columns: 22px 28px 46px minmax(0, 1fr) 50px 26px !important;
+  grid-template-areas:
+    "num name name name name del"
+    "unit unit qty price sum sum" !important;
+  gap: 5px 5px !important;
+  padding: 7px 8px !important;
+  margin-bottom: 6px !important;
+  border: 1px solid #E4E4E7 !important;
+  border-radius: 10px !important;
+  background: #FFFFFF !important;
+  box-shadow: none !important;
+  align-items: end !important;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell-num {
+  grid-area: num !important;
+  align-self: center !important;
+  justify-content: center !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  color: #71717A !important;
+  text-align: center !important;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell-num::before,
+body.mobile-layout-active .smr-spec-table td.smr-cell-name::before {
+  display: none !important;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell-name {
+  grid-area: name !important;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell-del {
+  grid-area: del !important;
+  align-self: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  border-top: none !important;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell-del button {
+  width: 26px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  border-radius: 7px !important;
+  font-size: 12px !important;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell-unit {
+  grid-area: unit !important;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell-qty {
+  grid-area: qty !important;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell-price {
+  grid-area: price !important;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell-sum {
+  grid-area: sum !important;
+  text-align: right !important;
+  align-items: flex-end !important;
+  justify-content: flex-end !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  line-height: 28px !important;
+  white-space: nowrap !important;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell::before {
+  font-size: 9px !important;
+  line-height: 1.1 !important;
+  color: #71717A !important;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell-name input {
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 2px 7px !important;
+  font-size: 12.5px !important;
+  border: 1px solid #E4E4E7 !important;
+  border-radius: 8px !important;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell:not(.smr-cell-name) input {
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 2px 4px !important;
+  font-size: 12px !important;
+  border: 1px solid #E4E4E7 !important;
+  border-radius: 7px !important;
+}
+
+body.mobile-layout-active .smr-spec-table .smr-price-wrap {
+  gap: 3px !important;
+}
+
+body.mobile-layout-active .smr-spec-table .smr-price-wrap button {
+  height: 28px !important;
+  min-height: 28px !important;
+  min-width: 24px !important;
+  width: 24px !important;
+  padding: 0 !important;
+  border-radius: 7px !important;
+}
+
+body.mobile-layout-active .smr-tp-table tr.smr-tp-row {
+  display: grid !important;
+  grid-template-columns: 20px minmax(0, 1.15fr) minmax(0, 0.85fr) 26px !important;
+  grid-template-areas:
+    "num name name del"
+    "perf perf sum sum"
+    "payer payer payer payer" !important;
+  gap: 5px 6px !important;
+  padding: 7px 8px !important;
+  margin-bottom: 6px !important;
+  border: 1px solid #E4E4E7 !important;
+  border-radius: 10px !important;
+  background: #FFFFFF !important;
+  box-shadow: none !important;
+}
+
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell-num {
+  grid-area: num !important;
+  align-self: center !important;
+  font-size: 11px !important;
+  color: #71717A !important;
+}
+
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell-num::before,
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell-name::before {
+  display: none !important;
+}
+
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell-name {
+  grid-area: name !important;
+}
+
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell-del {
+  grid-area: del !important;
+  align-self: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  border-top: none !important;
+}
+
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell-perf {
+  grid-area: perf !important;
+}
+
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell-sum {
+  grid-area: sum !important;
+}
+
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell-payer {
+  grid-area: payer !important;
+}
+
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell::before {
+  font-size: 9px !important;
+  line-height: 1.1 !important;
+  color: #71717A !important;
+}
+
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell input,
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell select {
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 2px 6px !important;
+  font-size: 12px !important;
+  border: 1px solid #E4E4E7 !important;
+  border-radius: 7px !important;
+}
+
+body.mobile-layout-active #portsList .kj-summary-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+  margin-bottom: 8px !important;
+}
+
+body.mobile-layout-active #portsList .kj-summary-grid > div {
+  padding: 6px 8px !important;
+  border-radius: 9px !important;
+  background: #F4F5F7 !important;
+  border: 1px solid #E4E4E7 !important;
+  min-width: 0;
+}
+
+body.mobile-layout-active #portsList .kj-summary-grid > div > div:first-child {
+  font-size: 9px !important;
+  line-height: 1.15 !important;
+}
+
+body.mobile-layout-active #portsList .kj-summary-grid > div > div:nth-child(2) {
+  font-size: 14.5px !important;
+  line-height: 1.2 !important;
+  margin-top: 1px !important;
+}
+
+body.mobile-layout-active #portsList .kj-summary-grid > div > div:nth-child(3) {
+  font-size: 10px !important;
+  line-height: 1.2 !important;
+  margin-top: 1px !important;
+}
+
+body.mobile-layout-active #portsBlock .sec-title {
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 5px 8px !important;
+  line-height: 1.25 !important;
+}
+
+body.mobile-layout-active #portsCountBadge {
+  white-space: nowrap !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  flex-shrink: 0 !important;
+  padding: 3px 9px !important;
+  border-radius: 999px !important;
+  font-size: 11px !important;
+  line-height: 1.2 !important;
+}

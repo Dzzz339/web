@@ -7127,9 +7127,21 @@ function refreshPortsList(taskId) {
       window.updateMobileHubCache(taskId, { ports: allRows });
     }
 
+function _formatPortsCountLabel(count) {
+  var n = Math.abs(parseInt(count, 10) || 0);
+  var mod100 = n % 100;
+  var mod10 = n % 10;
+  var word = 'портов';
+  if (mod100 < 11 || mod100 > 14) {
+    if (mod10 === 1) word = 'порт';
+    else if (mod10 >= 2 && mod10 <= 4) word = 'порта';
+  }
+  return n + ' ' + word;
+}
+
     var badgeEl = document.getElementById('portsCountBadge');
     if (badgeEl) {
-      badgeEl.textContent = pCount + ' портов' + (totalLen > 0 ? (' · ' + totalLen.toFixed(1) + ' м') : '');
+      badgeEl.textContent = _formatPortsCountLabel(pCount) + (totalLen > 0 ? (' · ' + totalLen.toFixed(1) + ' м') : '');
       badgeEl.className = pCount > 0 ? 'badge b-blue' : 'badge b-gray';
     }
 
@@ -7174,7 +7186,7 @@ function refreshPortsList(taskId) {
     }
 
     var summaryHeaderHtml = sharedToolbarHtml +
-      '<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));gap:8px;margin-bottom:12px">' +
+      '<div class="kj-summary-grid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(160px, 1fr));gap:8px;margin-bottom:12px">' +
       '<div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px 10px">' +
         '<div style="font-size:.68rem;color:var(--text-3);text-transform:uppercase;font-weight:700">По плану / РД</div>' +
         '<div style="font-size:1.15rem;font-weight:700;color:var(--text)">' + (planPorts ? (planPorts + ' шт.') : '—') + '</div>' +
@@ -7541,7 +7553,7 @@ function _updatePortsTotalsUI(taskId) {
 
   var badgeEl = document.getElementById('portsCountBadge');
   if (badgeEl) {
-    badgeEl.textContent = pCount + ' портов' + (totalLen > 0 ? (' · ' + totalLen.toFixed(1) + ' м') : '');
+    badgeEl.textContent = _formatPortsCountLabel(pCount) + (totalLen > 0 ? (' · ' + totalLen.toFixed(1) + ' м') : '');
     badgeEl.className = pCount > 0 ? 'badge b-blue' : 'badge b-gray';
   }
 
