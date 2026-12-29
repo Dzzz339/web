@@ -2018,6 +2018,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
         tabRadius: tabSt ? tabSt.borderRadius : '',
         tabBottomColor: tabSt ? tabSt.borderBottomColor : '',
         inBannerBg: inBanner ? getComputedStyle(inBanner).backgroundColor : '',
+        inBannerWeight: inBanner ? getComputedStyle(inBanner).fontWeight : '',
         finCardBg: innerStatBox ? getComputedStyle(innerStatBox).backgroundColor : '',
         blueHits,
         scrollWidth: document.documentElement.scrollWidth,
@@ -2030,6 +2031,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(finAudit.tabRadius, '0px', 'Economy subtabs must not have rounded pills');
     assert.equal(finAudit.tabBottomColor, 'rgb(17, 24, 39)', 'Economy active subtab underline must be #111827');
     assert.equal(finAudit.inBannerBg, 'rgb(255, 255, 255)', 'Economy inflow banner must be crisp white without blue tint');
+    assert.equal(finAudit.inBannerWeight, '400', 'Economy inflow banner must not be bold on mobile');
     assert.equal(finAudit.finCardBg, 'rgb(255, 255, 255)', 'Economy card must sit white on #EFEFF4 gray');
     assert.deepEqual(finAudit.blueHits, [], `Economy inflow must have zero blue elements, found: ${JSON.stringify(finAudit.blueHits)}`);
     assert.ok(finAudit.scrollWidth <= finAudit.innerWidth + 2);
@@ -2049,6 +2051,10 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       return {
         activeSlide: pane.getAttribute('data-active-fin-slide'),
         innerMetricBg: innerMetric ? getComputedStyle(innerMetric).backgroundColor : '',
+        marginBadgeHidden: (() => {
+          const b = pane.querySelector('.econ-balance-margin-badge');
+          return !b || getComputedStyle(b).display === 'none';
+        })(),
         blueHits: ${v216BlueFinder}(pane),
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
@@ -2056,6 +2062,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     })()`);
     assert.equal(finBalAudit.activeSlide, 'balance');
     assert.equal(finBalAudit.innerMetricBg, 'rgb(246, 247, 250)', 'Nested metric boxes inside Economy cards must use #F6F7FA contrast surface');
+    assert.equal(finBalAudit.marginBadgeHidden, true, 'Profit/loss badge in Economy balance must be hidden on mobile');
     assert.deepEqual(finBalAudit.blueHits, [], `Economy balance must have zero blue, found: ${JSON.stringify(finBalAudit.blueHits)}`);
     await cdp.screenshot('e2e_v216_finance_balance.png');
 
@@ -2282,10 +2289,12 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     await cdp.eval(`setCardTab('finance');`);
     await waitFor(() => cdp.eval(`Boolean(document.querySelector('#cardTabPane-finance .econ-col-in'))`), 4000);
     const desktopFinAllVisible = await cdp.eval(`(() => {
-      const cards = Array.from(document.querySelectorAll('#cardTabPane-finance [data-fin-slide]'));
-      return cards.length === 4 && cards.every(el => getComputedStyle(el).display !== 'none');
+      const pane = document.getElementById('cardTabPane-finance');
+      const cards = Array.from(pane.querySelectorAll('[data-fin-slide]'));
+      const badge = pane.querySelector('.econ-balance-margin-badge');
+      return cards.length === 4 && cards.every(el => getComputedStyle(el).display !== 'none') && Boolean(badge && getComputedStyle(badge).display !== 'none');
     })()`);
-    assert.equal(desktopFinAllVisible, true, 'Desktop Economy must show all 4 groups simultaneously in 2 columns');
+    assert.equal(desktopFinAllVisible, true, 'Desktop Economy must show all 4 groups and profit badge simultaneously in 2 columns');
 
     // Desktop parity check for v2 containers on Card main tab, Tasks & Dashboard: Hub/DashV2 stay hidden, desktop KPI & switcher stay visible
     await cdp.eval(`setCardTab('main');`);

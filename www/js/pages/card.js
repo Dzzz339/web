@@ -4123,7 +4123,7 @@ function pageCard() {
                 '<div class="sec-title" style="margin:0;color:' + (operatingMargin >= 0 ? '#166534' : '#991b1b') + '">📊 Финансовый баланс объекта</div>' +
                 '<div style="font-size:.76rem;color:var(--text-3);margin-top:2px">Сквозной расчет: Доход Заказчика − 5 статей затрат − Налог НДС</div>' +
               '</div>' +
-              '<span class="badge ' + (operatingMargin >= 0 ? 'b-green' : 'b-red') + '" style="font-size:.76rem;font-weight:700">' +
+              '<span class="badge econ-balance-margin-badge ' + (operatingMargin >= 0 ? 'b-green' : 'b-red') + '" style="font-size:.76rem;font-weight:700">' +
                 (operatingMargin >= 0 ? '✓ Прибыль ' + (marginPercent > 0 ? '+' : '') + marginPercent + '%' : '⚠️ Убыток ' + marginPercent + '%') +
               '</span>' +
             '</div>' +

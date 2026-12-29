@@ -5118,7 +5118,11 @@ body.mobile-layout-active #cardTabPane-finance .econ-col-banner {
   padding: 9px 12px !important;
   color: #111827 !important;
   font-size: 13px !important;
-  font-weight: 600 !important;
+  font-weight: 400 !important;
+}
+
+body.mobile-layout-active #cardTabPane-finance .econ-balance-margin-badge {
+  display: none !important;
 }
 
 body.mobile-layout-active #cardTabPane-finance .card [style*="background:#ffffff" i],
