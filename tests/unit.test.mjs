@@ -924,6 +924,7 @@ test('v2.1.2 designer two-tone SVG icon set replaces emojis on key mobile views'
 test('updater.js native Android check is never suppressed by stale localStorage and opens APK URL without writing app_installed_release', async () => {
   const opened = [];
   const appended = [];
+  const fetchedUrls = [];
   const storage = makeStorage();
   const session = makeStorage();
   // Simulate stale localStorage from an earlier update tap on an old APK
@@ -944,15 +945,18 @@ test('updater.js native Android check is never suppressed by stale localStorage 
     matchMedia: () => ({ matches: true }),
     addEventListener() {},
     open: (url, target) => opened.push({ url, target }),
-    fetch: async () => ({
-      ok: true,
-      json: async () => ({
-        version: '9.9.9',
-        commit: 'future',
-        message: 'Future release',
-        apkUrl: 'https://example.com/stockeasy-v999.apk',
-      }),
-    }),
+    fetch: async (url) => {
+      fetchedUrls.push(url);
+      return {
+        ok: true,
+        json: async () => ({
+          version: '9.9.9',
+          commit: 'future',
+          message: 'Future release',
+          apkUrl: 'https://example.com/stockeasy-v999.apk',
+        }),
+      };
+    },
     document: {
       visibilityState: 'visible',
       addEventListener() {},
@@ -975,6 +979,8 @@ test('updater.js native Android check is never suppressed by stale localStorage 
   ctx.checkForAppUpdate(false);
   await new Promise((r) => setTimeout(r, 20));
 
+  assert.equal(fetchedUrls.length, 1);
+  assert.match(fetchedUrls[0], /\/android-live\/www\/version\.json/, 'Native Android check must read atomic android-live tag');
   assert.equal(appended.length, 1, 'Native APK check must still open update modal even when localStorage has remote release key');
   assert.equal(appended[0].innerHTML.includes('Скачать обновление (APK)'), true);
 
@@ -982,7 +988,118 @@ test('updater.js native Android check is never suppressed by stale localStorage 
   ctx.applyAppUpdate();
 
   assert.equal(storage.getItem('app_installed_release'), null, 'Native applyAppUpdate must NOT mark release installed before APK finishes installing');
-  assert.deepEqual(opened, [{ url: 'https://example.com/stockeasy-v999.apk', target: '_system' }]);
+  assert.deepEqual(opened, [{ url: 'https://example.com/stockeasy-v999.apk?_v=9.9.9%40future', target: '_system' }]);
+});
+
+test('v2.1.7 updater blocks downgrades, clears stale commit SHA, and falls back to release manifest on native Android', async () => {
+  const code = fs.readFileSync(path.join(ROOT, 'www/js/updater.js'), 'utf8');
+
+  function makeUpdaterEnv({ rawResponse, releaseResponse, initialStorage = {} }) {
+    const appended = [];
+    const fetchedUrls = [];
+    const toasts = [];
+    const storage = makeStorage();
+    for (const [k, v] of Object.entries(initialStorage)) storage.setItem(k, v);
+    const session = makeStorage();
+
+    const ctx = {
+      console,
+      Date,
+      Promise,
+      String,
+      Boolean,
+      Math,
+      parseInt,
+      encodeURIComponent,
+      setTimeout: () => 0,
+      setInterval: () => 0,
+      localStorage: storage,
+      sessionStorage: session,
+      navigator: { userAgent: 'Android' },
+      Capacitor: { isNativePlatform: () => true },
+      matchMedia: () => ({ matches: true }),
+      addEventListener() {},
+      showToast: (msg, type) => toasts.push({ msg, type }),
+      open() {},
+      fetch: async (url) => {
+        fetchedUrls.push(url);
+        if (url.includes('/android-live/www/version.json')) {
+          return rawResponse();
+        }
+        if (url.includes('/releases/tags/latest')) {
+          return releaseResponse();
+        }
+        throw new Error(`Unexpected fallback fetch URL on native Android: ${url}`);
+      },
+      document: {
+        visibilityState: 'visible',
+        addEventListener() {},
+        getElementById: () => null,
+        querySelector: () => null,
+        createElement: () => ({ id: '', className: '', innerHTML: '', remove() {} }),
+        body: {
+          classList: { contains: () => true },
+          appendChild: (el) => appended.push(el),
+        },
+      },
+    };
+    ctx.window = ctx;
+    ctx.globalThis = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(code, ctx, { filename: 'www/js/updater.js' });
+    return { ctx, appended, fetchedUrls, toasts, storage };
+  }
+
+  // 1. Downgrade blocked: remote 2.1.6 against embedded 2.1.7 -> 0 modals + clears stale commit SHA
+  const downgradeEnv = makeUpdaterEnv({
+    initialStorage: { app_installed_commit_sha: 'deadbeef123' },
+    rawResponse: async () => ({
+      ok: true,
+      json: async () => ({ version: '2.1.6', commit: '2.1.6-mobile-swipes-palette' }),
+    }),
+    releaseResponse: async () => ({ ok: false }),
+  });
+  downgradeEnv.ctx.checkForAppUpdate(false);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(downgradeEnv.appended.length, 0, 'Downgrade to 2.1.6 must never open update modal');
+  assert.equal(downgradeEnv.storage.getItem('app_installed_commit_sha'), null, 'Stale commit SHA must be cleared');
+  assert.equal(downgradeEnv.ctx._updaterUtils.compareSemver('2.1.6', '2.1.7'), -1);
+  assert.equal(downgradeEnv.ctx._updaterUtils.compareSemver('2.1.10', '2.1.7'), 1);
+
+  // 2. Same release clears stale commit SHA and opens zero modals
+  const sameEnv = makeUpdaterEnv({
+    initialStorage: { app_installed_commit_sha: 'oldsha' },
+    rawResponse: async () => ({
+      ok: true,
+      json: async () => ({ version: '2.1.7', commit: '2.1.7-atomic-updater' }),
+    }),
+    releaseResponse: async () => ({ ok: false }),
+  });
+  sameEnv.ctx.checkForAppUpdate(false);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(sameEnv.appended.length, 0, 'Matching version release must not open update modal');
+  assert.equal(sameEnv.storage.getItem('app_installed_commit_sha'), null);
+
+  // 3. Raw fails on native Android -> falls back to releases/tags/latest manifest, never commits/phone-master
+  const fallbackEnv = makeUpdaterEnv({
+    rawResponse: async () => ({ ok: false, status: 404 }),
+    releaseResponse: async () => ({
+      ok: true,
+      json: async () => ({
+        body: 'Release notes\n<!-- STOCKEASY_RELEASE_MANIFEST:{"version":"2.2.0","commit":"2.2.0-next","message":"Next update","apkUrl":"https://fallback/old.apk"} -->',
+        assets: [
+          { name: 'app-release.apk', browser_download_url: 'https://assets.example.com/app-release.apk' },
+          { name: 'stockeasy-v2.2.0.apk', browser_download_url: 'https://assets.example.com/stockeasy-v2.2.0.apk' },
+        ],
+      }),
+    }),
+  });
+  fallbackEnv.ctx.checkForAppUpdate(false);
+  await new Promise((r) => setTimeout(r, 25));
+  assert.equal(fallbackEnv.fetchedUrls.some((u) => u.includes('/commits/')), false, 'Native Android must never call commits/phone-master fallback');
+  assert.equal(fallbackEnv.fetchedUrls.some((u) => u.includes('/releases/tags/latest')), true);
+  assert.equal(fallbackEnv.appended.length, 1, 'Valid future release manifest from Release API must open modal');
+  assert.equal(fallbackEnv.appended[0].innerHTML.includes('v2.2.0'), true);
 });
 
 test('v2.1.4 exports, Android FileProvider bridge, derived SMR order params, collapsible checklist, and CSS fixes', () => {
@@ -1056,8 +1173,8 @@ test('v2.1.5 mobile typography tokens, tabular-nums, and sentence-case CSS guard
 
   const ver = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/version.json'), 'utf8'));
   const updSrc = fs.readFileSync(path.join(ROOT, 'www/js/updater.js'), 'utf8');
-  assert.equal(ver.version, '2.1.6');
-  assert.match(updSrc, /EMBEDDED_VERSION = '2\.1\.6'/);
+  assert.equal(ver.version, '2.1.7');
+  assert.match(updSrc, /EMBEDDED_VERSION = '2\.1\.7'/);
 
   // MobileUiSanitizer strips system emojis while keeping typographic arrows/checkmarks
   const uiCtx = runScriptInSandbox('www/js/mobile-ui.js', {

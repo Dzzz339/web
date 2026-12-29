@@ -1,8 +1,8 @@
 {
-  "version": "2.1.6",
+  "version": "2.1.7",
   "branch": "phone-master",
-  "commit": "2.1.6-mobile-swipes-palette",
-  "updatedAt": "2026-12-29T13:35:00Z",
-  "message": "v2.1.6: исправлены значки пояснений в Экономике, убраны синий и фиолетовый цвета в СМР/ТМЦ, добавлен контраст слоёв и горизонтальные свайпы с плоским меню выбора",
-  "apkUrl": "https://github.com/Dzzz339/web/releases/download/latest/app-release.apk"
+  "commit": "2.1.7-atomic-updater",
+  "updatedAt": "2026-12-29T06:55:00Z",
+  "message": "v2.1.7: атомарная публикация обновлений после сборки APK, версионное имя файла и защита от повторных уведомлений",
+  "apkUrl": "https://github.com/Dzzz339/web/releases/download/latest/stockeasy-v2.1.7.apk"
 }

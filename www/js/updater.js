@@ -6,21 +6,92 @@
   var GITHUB_OWNER = 'Dzzz339';
   var GITHUB_REPO = 'web';
   var GITHUB_BRANCH = 'phone-master';
+  var GITHUB_LIVE_TAG = 'android-live';
   var CHECK_INTERVAL_MS = 5 * 60 * 1000; // Фоновая проверка каждые 5 минут (без перегрузки API)
   var MIN_CHECK_GAP_MS = 60 * 1000;      // Не чаще раза в минуту на focus / visibilitychange
 
   // Текущая встроенная версия и детерминированный ключ релиза (совпадает с www/version.json)
-  var EMBEDDED_VERSION = '2.1.6';
-  var EMBEDDED_BUILD_ID = '2.1.6-mobile-swipes-palette';
+  var EMBEDDED_VERSION = '2.1.7';
+  var EMBEDDED_BUILD_ID = '2.1.7-atomic-updater';
   var EMBEDDED_RELEASE_KEY = EMBEDDED_VERSION + '@' + EMBEDDED_BUILD_ID;
   var RELEASE_STORAGE_KEY = 'app_installed_release';
   var COMMIT_STORAGE_KEY = 'app_installed_commit_sha';
+  var LAST_EMBEDDED_KEY = 'app_last_embedded_release';
 
   window.APP_VERSION = EMBEDDED_VERSION;
+
+  // После установки нового APK очищаем устаревший fallback SHA и синхронизируем встроенный ключ релиза
+  try {
+    if (localStorage.getItem(LAST_EMBEDDED_KEY) !== EMBEDDED_RELEASE_KEY) {
+      localStorage.setItem(LAST_EMBEDDED_KEY, EMBEDDED_RELEASE_KEY);
+      localStorage.setItem(RELEASE_STORAGE_KEY, EMBEDDED_RELEASE_KEY);
+      localStorage.removeItem(COMMIT_STORAGE_KEY);
+    }
+  } catch (_) {}
 
   var isUpdatePending = false;
   var latestUpdateData = null;
   var lastCheckAt = 0;
+
+  function parseSemverParts(v) {
+    if (v === null || v === undefined) return null;
+    var core = String(v).trim().replace(/^v/i, '').split('-')[0].trim();
+    if (!core || !/^\d+(?:\.\d+)*$/.test(core)) return null;
+    return core.split('.').map(function(n) { return parseInt(n, 10); });
+  }
+
+  function compareSemver(a, b) {
+    var pa = parseSemverParts(a);
+    var pb = parseSemverParts(b);
+    if (!pa || !pb) return null;
+    var len = Math.max(pa.length, pb.length);
+    for (var i = 0; i < len; i++) {
+      var va = i < pa.length ? pa[i] : 0;
+      var vb = i < pb.length ? pb[i] : 0;
+      if (va < vb) return -1;
+      if (va > vb) return 1;
+    }
+    return 0;
+  }
+
+  function parseReleaseManifestFromReleaseApi(rel) {
+    if (!rel || typeof rel !== 'object') return null;
+    var body = String(rel.body || '');
+    var m = body.match(/<!--\s*STOCKEASY_RELEASE_MANIFEST:\s*(\{[\s\S]*?\})\s*-->/);
+    if (!m) return null;
+    var ver;
+    try {
+      ver = JSON.parse(m[1]);
+    } catch (_) {
+      return null;
+    }
+    if (!ver || (!ver.version && !ver.commit)) return null;
+    if (Array.isArray(rel.assets) && rel.assets.length) {
+      var expectedName = ver.version ? ('stockeasy-v' + ver.version + '.apk') : '';
+      var matchedAsset = null;
+      if (expectedName) {
+        matchedAsset = rel.assets.find(function(a) { return a && a.name === expectedName; }) || null;
+      }
+      if (!matchedAsset) {
+        matchedAsset = rel.assets.find(function(a) { return a && a.name === 'app-release.apk'; }) || null;
+      }
+      if (matchedAsset && matchedAsset.browser_download_url) {
+        ver.apkUrl = matchedAsset.browser_download_url;
+      }
+    }
+    return ver;
+  }
+
+  function buildDownloadUrl(rawUrl, releaseKey) {
+    var base = String(rawUrl || ('https://github.com/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/releases/download/latest/app-release.apk'));
+    if (!releaseKey) return base;
+    var hashIdx = base.indexOf('#');
+    var hashPart = hashIdx >= 0 ? base.slice(hashIdx) : '';
+    var beforeHash = hashIdx >= 0 ? base.slice(0, hashIdx) : base;
+    if (/[?&]_v=/.test(beforeHash)) return base;
+    var sep = beforeHash.indexOf('?') >= 0 ? '&' : '?';
+    return beforeHash + sep + '_v=' + encodeURIComponent(String(releaseKey)) + hashPart;
+  }
 
   function isNativeCapacitor() {
     return typeof window.Capacitor !== 'undefined' &&
@@ -80,6 +151,9 @@
     var verTag = latestUpdateData.version ? ('v' + escText(latestUpdateData.version)) : '';
     var shortSha = latestUpdateData.commitSha ? latestUpdateData.commitSha.slice(0, 7) : '';
     var metaBadge = verTag || (shortSha ? ('<code>' + escText(shortSha) + '</code>') : '');
+    var verSummary = latestUpdateData.version
+      ? ('Установлена <b>v' + escText(EMBEDDED_VERSION) + '</b> → доступна <b>v' + escText(latestUpdateData.version) + '</b>.')
+      : ('Опубликована новая стабильная версия в <b>' + GITHUB_BRANCH + '</b>' + (metaBadge ? ' (' + metaBadge + ')' : '') + '.');
     var dateStr = latestUpdateData.date ? new Date(latestUpdateData.date).toLocaleString('ru-RU') : 'Только что';
 
     modal.innerHTML =
@@ -92,7 +166,7 @@
           '</svg>' +
         '</div>' +
         '<h3 class="update-modal-title">Доступно обновление Stockeasy</h3>' +
-        '<p class="update-modal-sub">Опубликована новая стабильная версия в <b>' + GITHUB_BRANCH + '</b>' + (metaBadge ? ' (' + metaBadge + ')' : '') + '.</p>' +
+        '<p class="update-modal-sub">' + verSummary + '</p>' +
         '<div class="update-modal-notes">' +
           '<div style="font-size:0.72rem;color:#94a3b8;margin-bottom:4px;font-weight:700;text-transform:uppercase;letter-spacing:0.3px;">Что нового (' + dateStr + '):</div>' +
           '<div style="font-weight:600;color:#0f172a;">' + escText(commitMsg) + '</div>' +
@@ -121,8 +195,9 @@
     var isNative = isNativeCapacitor();
     if (isNative) {
       var apkUrl = (latestUpdateData && latestUpdateData.apkUrl) || 'https://github.com/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/releases/download/latest/app-release.apk';
+      var downloadUrl = buildDownloadUrl(apkUrl, latestUpdateData && latestUpdateData.key);
       dismissUpdateModal();
-      window.open(apkUrl, '_system');
+      window.open(downloadUrl, '_system');
       return;
     }
 
@@ -154,11 +229,13 @@
 
     var remoteKey = ver.version ? (ver.version + '@' + (ver.commit || '')) : String(ver.commit);
     var savedRelease = localStorage.getItem(RELEASE_STORAGE_KEY);
+    var semverCmp = (ver.version && EMBEDDED_VERSION) ? compareSemver(ver.version, EMBEDDED_VERSION) : null;
 
-    if (remoteKey === EMBEDDED_RELEASE_KEY) {
+    if (remoteKey === EMBEDDED_RELEASE_KEY || (semverCmp !== null && semverCmp < 0)) {
       if (savedRelease !== EMBEDDED_RELEASE_KEY) {
         localStorage.setItem(RELEASE_STORAGE_KEY, EMBEDDED_RELEASE_KEY);
       }
+      localStorage.removeItem(COMMIT_STORAGE_KEY);
       isUpdatePending = false;
       latestUpdateData = null;
       renderUpdateTopbarButton(null);
@@ -248,6 +325,39 @@
       return;
     }
 
+    if (isNativeCapacitor()) {
+      var liveRawUrl = 'https://raw.githubusercontent.com/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/' + GITHUB_LIVE_TAG + '/www/version.json?_t=' + now;
+      var releaseApiUrl = 'https://api.github.com/repos/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/releases/tags/latest?_t=' + now;
+
+      fetch(liveRawUrl, { cache: 'no-store' })
+        .then(function(res) {
+          if (!res.ok) throw new Error('Live manifest HTTP ' + res.status);
+          return res.json();
+        })
+        .then(function(ver) {
+          if (!ver || (!ver.version && !ver.commit)) throw new Error('Invalid live manifest');
+          handleManifestResult(ver, silent !== false);
+        })
+        .catch(function() {
+          fetch(releaseApiUrl, { cache: 'no-store' })
+            .then(function(res) {
+              if (!res.ok) throw new Error('Release API HTTP ' + res.status);
+              return res.json();
+            })
+            .then(function(rel) {
+              var manifest = parseReleaseManifestFromReleaseApi(rel);
+              if (!manifest) throw new Error('Missing release manifest');
+              handleManifestResult(manifest, silent !== false);
+            })
+            .catch(function() {
+              if (!silent) {
+                notifyUpdateStatus('Не удалось проверить обновления: нет связи с GitHub', 'warning');
+              }
+            });
+        });
+      return;
+    }
+
     var rawUrl = 'https://raw.githubusercontent.com/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/' + GITHUB_BRANCH + '/www/version.json?_t=' + now;
     var apiUrl = 'https://api.github.com/repos/' + GITHUB_OWNER + '/' + GITHUB_REPO + '/commits/' + GITHUB_BRANCH + '?_t=' + now;
 
@@ -291,6 +401,11 @@
   window.dismissUpdateModal = dismissUpdateModal;
   window.applyAppUpdate = applyAppUpdate;
   window.refreshUpdateUI = function() { renderUpdateTopbarButton(latestUpdateData); };
+  window._updaterUtils = {
+    compareSemver: compareSemver,
+    parseReleaseManifestFromReleaseApi: parseReleaseManifestFromReleaseApi,
+    buildDownloadUrl: buildDownloadUrl
+  };
 
   // Запуск фоновой проверки обновлений
   setTimeout(function() { checkForAppUpdate(true); }, 2500);

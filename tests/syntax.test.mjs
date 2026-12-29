@@ -35,7 +35,7 @@ test('version.json, updater.js, capacitor.config.json, and package.json are vali
   assert.equal(versionJson.branch, 'phone-master');
   assert.ok(versionJson.version, 'version.json.version required');
   assert.ok(versionJson.commit, 'version.json.commit required');
-  assert.ok(versionJson.apkUrl.endsWith('/app-release.apk'), 'version.json.apkUrl should point to app-release.apk');
+  assert.ok(versionJson.apkUrl.endsWith('/stockeasy-v' + versionJson.version + '.apk'), 'version.json.apkUrl should point to versioned APK');
 
   const updaterSrc = fs.readFileSync(path.join(ROOT, 'www/js/updater.js'), 'utf8');
   assert.match(updaterSrc, new RegExp(`EMBEDDED_VERSION\\s*=\\s*'${versionJson.version}'`));
@@ -69,6 +69,9 @@ test('Android Gradle signingConfigs.release and GitHub workflow assembleRelease 
 
   const workflow = fs.readFileSync(path.join(ROOT, '.github/workflows/build-android.yml'), 'utf8');
   assert.match(workflow, /\.\/gradlew\s+assembleRelease/);
+  assert.match(workflow, /APP_APK_FILENAME/);
   assert.match(workflow, /app-release\.apk/);
+  assert.match(workflow, /STOCKEASY_RELEASE_MANIFEST/);
+  assert.match(workflow, /refs\/tags\/android-live/);
   assert.match(workflow, /ANDROID_KEYSTORE_BASE64/);
 });

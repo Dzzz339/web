@@ -34,6 +34,39 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
+      - name: Read App Version
+        run: |
+          node -e '
+            const fs = require("fs");
+            const ver = JSON.parse(fs.readFileSync("www/version.json", "utf8"));
+            const version = String(ver.version || "").trim();
+            if (!version) throw new Error("Missing version in www/version.json");
+            const apkName = `stockeasy-v${version}.apk`;
+            const manifest = {
+              version,
+              commit: ver.commit || `${version}-release`,
+              updatedAt: new Date().toISOString(),
+              message: String(ver.message || "").split("\n")[0],
+              apkUrl: `https://github.com/Dzzz339/web/releases/download/latest/${apkName}`,
+            };
+            const body = [
+              `Автоматическая стабильная сборка мобильного приложения **Stockeasy v${version}** (ветка \`phone-master\`).`,
+              "",
+              `Основные файлы: \`${apkName}\`, \`app-release.apk\`.`,
+              "",
+              `<!-- STOCKEASY_RELEASE_MANIFEST:${JSON.stringify(manifest)} -->`,
+            ].join("\n");
+            const envLines = [
+              `APP_VERSION=${version}`,
+              `APP_APK_FILENAME=${apkName}`,
+              "RELEASE_BODY<<STOCKEASY_RELEASE_BODY_EOF",
+              body,
+              "STOCKEASY_RELEASE_BODY_EOF",
+              "",
+            ].join("\n");
+            fs.appendFileSync(process.env.GITHUB_ENV, envLines);
+          '
+
       - name: Decode Optional Release Keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -71,7 +104,8 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
-          ./gradlew assembleRelease -PappVersionCode=${{ github.run_number }} -PappVersionName="1.4.${{ github.run_number }}" --stacktrace
+          ./gradlew assembleRelease -PappVersionCode=${{ github.run_number }} -PappVersionName="${{ env.APP_VERSION }}" --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/${{ env.APP_APK_FILENAME }}"
           cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/app-debug.apk
 
       - name: Upload Release APK Artifact
@@ -79,6 +113,7 @@ jobs:
         with:
           name: stockeasy-release-apk
           path: |
+            android/app/build/outputs/apk/release/${{ env.APP_APK_FILENAME }}
             android/app/build/outputs/apk/release/app-release.apk
             android/app/build/outputs/apk/release/app-debug.apk
           retention-days: 14
@@ -88,10 +123,17 @@ jobs:
         if: github.ref == 'refs/heads/phone-master'
         with:
           tag_name: latest
-          name: "Stockeasy Latest Mobile Build"
-          body: "Автоматическая стабильная сборка мобильного приложения (ветка phone-master)."
+          name: "Stockeasy v${{ env.APP_VERSION }}"
+          body: ${{ env.RELEASE_BODY }}
           files: |
+            android/app/build/outputs/apk/release/${{ env.APP_APK_FILENAME }}
             android/app/build/outputs/apk/release/app-release.apk
             android/app/build/outputs/apk/release/app-debug.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish Atomic Android Live Tag
+        if: github.ref == 'refs/heads/phone-master'
+        run: |
+          git tag -f android-live "$GITHUB_SHA"
+          git push -f origin refs/tags/android-live
