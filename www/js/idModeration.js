@@ -173,7 +173,7 @@
 
       // Список документов чек-листа ИД
       '<div style="flex:1;overflow-y:auto;padding:12px">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px">' +
+        '<div class="id-mod-chk-bar" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px">' +
           '<span class="id-mod-chk-title" style="font-size:.82rem;font-weight:700;color:#0f172a">Чек-лист документов ИД</span>' +
           '<div style="display:flex;align-items:center;gap:6px">' +
             '<button type="button" class="btn btn-xs btn-outline" id="btnChecklistConfig" title="Настроить состав документов альбома ИД" style="font-size:.7rem;padding:2px 6px;font-weight:600">' +
@@ -214,7 +214,7 @@
             (d.comment ? '<br><i>«' + esc(d.comment) + '»</i>' : '') +
           '</div>'
         ) : '') +
-        '<div style="display:flex;justify-content:flex-end;gap:6px;margin-top:8px">' +
+        '<div class="id-mod-doc-actions" style="display:flex;justify-content:flex-end;gap:6px;margin-top:8px">' +
           '<button type="button" class="btn btn-xs ' + (st === 'approved' ? 'btn-primary' : 'btn-ghost') + '" data-action="approve-doc" data-doc-key="' + esc(d.key) + '" ' +
             (d.available === false
               ? 'disabled aria-disabled="true" style="opacity:.5;cursor:not-allowed;font-size:.72rem;padding:2px 8px;font-weight:700" title="Документ не сформирован или недоступен для одобрения"'
@@ -267,7 +267,7 @@
           '<span style="font-weight:700;font-size:.9rem">' + esc(activeDoc.title || 'Просмотр документа') + '</span>' +
           '<span class="badge b-gray" style="font-size:.68rem">' + esc(activeDoc.code || 'ИД') + '</span>' +
         '</div>' +
-        '<div style="display:flex;gap:6px">' +
+        '<div class="id-mod-preview-actions" style="display:flex;gap:6px">' +
           kjHeaderNav +
           '<button type="button" class="btn btn-xs btn-ghost" id="btnOpenFullAlbum" style="color:#fff;border:1px solid #475569">📑 Открыть полный Альбом PDF ↗</button>' +
           '<button type="button" class="btn btn-xs btn-ghost" id="btnDownloadDoc" style="color:#fff;border:1px solid #475569">📥 Скачать</button>' +

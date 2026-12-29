@@ -340,23 +340,47 @@ function createMockServer() {
       }
       if (apiPath === '/tasks/1001/shipments') return sendJson(res, 200, state.shipments);
       if (apiPath === '/tasks/1001/subcontracts') return sendJson(res, 200, state.subcontracts);
-      if (apiPath === '/tasks/1001/documents') return sendJson(res, 200, { documents: [], docs: [] });
+      if (apiPath === '/tasks/1001/documents') {
+        return sendJson(res, 200, [
+          {
+            id: 701,
+            doc_type: 'completion_act',
+            title: 'Акт выполненных работ № 1',
+            doc_number: 'АВР-01',
+            doc_date: '2026-12-20',
+            status: 'generated',
+            created_by_name: 'Петров И.В.',
+            meta: { amount: 39500, status: 'generated' },
+            file_url: '/api/documents/701/download',
+          },
+          {
+            id: 702,
+            doc_type: 'order_subcontract',
+            title: 'Приложение № 2 / Заявка № 1',
+            doc_number: 'З-01',
+            doc_date: '2026-12-19',
+            status: 'signed',
+            created_by_name: 'Петров И.В.',
+            meta: { amount: 47500, status: 'signed' },
+            file_url: '/images/logo.ico',
+          },
+        ]);
+      }
       if (apiPath === '/tasks/1001/history') return sendJson(res, 200, []);
       if (apiPath === '/tasks/1001/economics' || apiPath === '/tasks/1001/split-economics') {
         return sendJson(res, 200, { customer_budget: 100000, splits: [] });
       }
       if (apiPath === '/tasks/1001/id-checklist') return sendJson(res, 200, []);
       if (apiPath === '/tasks/1001/id-moderation') {
+        const modDocs = [
+          { id: 'doc-1', key: 'ks2', code: 'КС-2', title: 'КС-2 (Акт приёмки)', status: 'pending', required: true, available: true, file_url: '/images/logo.ico', file_name: 'ks2_preview.png' },
+          { id: 'doc-2', key: 'scheme', code: 'СХМ', title: 'Исполнительная схема', status: 'approved', required: true, available: true, file_url: '/images/logo.ico', file_name: 'scheme.png' },
+        ];
         return sendJson(res, 200, {
           task: state.task,
-          checklist: [
-            { id: 'doc-1', key: 'ks2', title: 'КС-2 (Акт приёмки)', status: 'pending', required: true, file_url: '/images/logo.ico', file_name: 'ks2_preview.png' },
-            { id: 'doc-2', key: 'scheme', title: 'Исполнительная схема', status: 'approved', required: true, file_url: '/images/logo.ico', file_name: 'scheme.png' },
-          ],
-          docs: [
-            { key: 'ks2', title: 'КС-2 (Акт приёмки)', status: 'pending', url: '/images/logo.ico', name: 'ks2_preview.png' },
-            { key: 'scheme', title: 'Исполнительная схема', status: 'approved', url: '/images/logo.ico', name: 'scheme.png' },
-          ],
+          checklist: modDocs,
+          docs: modDocs,
+          documents: modDocs,
           attachments: state.attachments,
         });
       }
@@ -934,6 +958,9 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const closeBtn = document.getElementById('btnIdModerationClose');
       const activeModTab = document.querySelector('#modal_id_moderation .id-mod-mob-tab.active');
       const modTabSt = activeModTab ? getComputedStyle(activeModTab) : null;
+      const docCards = document.querySelectorAll('#modal_id_moderation .moderation-doc-card');
+      const docActionBtns = Array.from(document.querySelectorAll('#modal_id_moderation .id-mod-doc-actions > button.btn'));
+      const footerBtns = Array.from(document.querySelectorAll('#modal_id_moderation .id-mod-actions > button.btn'));
       return {
         tabsOk: rightDisplay !== 'none' && leftDisplay !== 'none',
         boxText: box ? box.innerText : '',
@@ -943,6 +970,11 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
         tabRadius: modTabSt ? modTabSt.borderRadius : '',
         tabBottomColor: modTabSt ? modTabSt.borderBottomColor : '',
         tabBottomW: modTabSt ? parseFloat(modTabSt.borderBottomWidth) : 0,
+        docCardCount: docCards.length,
+        docBtnHeights: docActionBtns.map((b) => Math.round(b.getBoundingClientRect().height)),
+        docBtnRadii: docActionBtns.map((b) => getComputedStyle(b).borderRadius),
+        footerBtnHeights: footerBtns.map((b) => Math.round(b.getBoundingClientRect().height)),
+        footerBtnRadii: footerBtns.map((b) => getComputedStyle(b).borderRadius),
       };
     })()`);
     assert.equal(idModCheck.tabsOk, true);
@@ -953,6 +985,11 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(idModCheck.tabRadius, '0px', 'ID moderation active tab must not have rounded pill corners');
     assert.equal(idModCheck.tabBottomColor, 'rgb(17, 24, 39)', 'ID moderation active tab underline must be #111827');
     assert.ok(idModCheck.tabBottomW >= 2, `ID moderation active tab underline too thin: ${idModCheck.tabBottomW}`);
+    assert.ok(idModCheck.docCardCount >= 2, `Expected >=2 moderation doc cards, got ${idModCheck.docCardCount}`);
+    assert.ok(idModCheck.docBtnHeights.every((h) => h === 34), `ID mod doc action buttons must all be 34px tall: ${idModCheck.docBtnHeights}`);
+    assert.ok(idModCheck.docBtnRadii.every((r) => parseFloat(r) <= 8), `ID mod doc action buttons radius <=8px: ${idModCheck.docBtnRadii}`);
+    assert.ok(idModCheck.footerBtnHeights.every((h) => h === 40), `ID mod footer buttons must all be 40px tall: ${idModCheck.footerBtnHeights}`);
+    assert.ok(idModCheck.footerBtnRadii.every((r) => parseFloat(r) <= 8), `ID mod footer buttons radius <=8px: ${idModCheck.footerBtnRadii}`);
     await cdp.screenshot('e2e_v14_modal_id_mod.png');
     await cdp.eval(`document.querySelector('#modal_id_moderation')?.remove()`);
 
@@ -1211,13 +1248,21 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     const docEditorState = await cdp.eval(`(() => {
       const sheet = document.getElementById('_doc_sheet');
       const saveBtn = document.getElementById('_doc_save_btn');
+      const printBtn = document.getElementById('_doc_print_btn');
+      const closeBtn = document.getElementById('_doc_close_btn');
       const statusSel = document.getElementById('_doc_edit_status');
       const banner = document.getElementById('_doc_locked_banner');
+      const actionBtns = Array.from(document.querySelectorAll('#_doc_editor_modal .doc-ed-actions-row > button.btn:not(#_doc_close_btn), #_doc_editor_modal .doc-ed-dl-wrap > button.btn'));
       return {
         contentEditable: sheet ? sheet.getAttribute('contenteditable') : null,
         saveDisabled: saveBtn ? saveBtn.disabled : true,
         statusDisabled: statusSel ? statusSel.disabled : true,
         bannerDisplay: banner ? getComputedStyle(banner).display : null,
+        printBg: printBtn ? getComputedStyle(printBtn).backgroundColor : '',
+        closeTop: closeBtn ? Math.round(closeBtn.getBoundingClientRect().top) : 999,
+        closeRadius: closeBtn ? getComputedStyle(closeBtn).borderRadius : '',
+        actionHeights: actionBtns.map((b) => Math.round(b.getBoundingClientRect().height)),
+        actionRadii: actionBtns.map((b) => getComputedStyle(b).borderRadius),
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
       };
@@ -1226,6 +1271,12 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(docEditorState.saveDisabled, false, 'A4 save button must be enabled on mobile');
     assert.equal(docEditorState.statusDisabled, false, 'A4 status selector must be enabled on mobile');
     assert.equal(docEditorState.bannerDisplay, 'none', 'A4 locked banner must remain hidden when document is editable');
+    assert.equal(docEditorState.printBg, 'rgb(255, 255, 255)', 'Print/PDF button must be calm white secondary button on mobile');
+    assert.ok(docEditorState.closeTop <= 20, `Close button must sit neatly at top-right: ${docEditorState.closeTop}`);
+    assert.ok(parseFloat(docEditorState.closeRadius) <= 8, `Close button radius <=8px: ${docEditorState.closeRadius}`);
+    assert.equal(docEditorState.actionHeights.length, 4, `Expected 4 editor header buttons, got ${docEditorState.actionHeights.length}`);
+    assert.ok(docEditorState.actionHeights.every((h) => h === 36), `All 4 doc editor buttons must be 36px tall: ${docEditorState.actionHeights}`);
+    assert.ok(docEditorState.actionRadii.every((r) => parseFloat(r) <= 8), `Doc editor buttons radius <=8px: ${docEditorState.actionRadii}`);
     assert.ok(docEditorState.scrollWidth <= docEditorState.innerWidth + 2, `A4 editor overflow: ${docEditorState.scrollWidth} > ${docEditorState.innerWidth}`);
     await cdp.screenshot('e2e_v15_doc_editor.png');
     await cdp.eval(`document.getElementById('_doc_editor_modal')?.remove()`);
@@ -2162,6 +2213,41 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.deepEqual(tmcV216Audit.blueHits, [], `Supply/TMC tab must have zero blue: ${JSON.stringify(tmcV216Audit.blueHits)}`);
     await cdp.screenshot('e2e_v216_supply_tmc.png');
 
+    // Files & Document Registry tab audit: uniform grids, crisp 7-8px rounding, zero blue
+    await cdp.eval(`setCardTab('files');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#cardTabPane-files .docs-registry-toolbar > .btn') && document.querySelector('#cardDocumentsContainer .docs-registry-table tbody tr'))`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+    const filesAudit = await cdp.eval(`(() => {
+      const pane = document.getElementById('cardTabPane-files');
+      const toolbarBtns = Array.from(pane.querySelectorAll('.docs-registry-toolbar > .btn')).filter((b) => getComputedStyle(b).display !== 'none');
+      const finBtns = Array.from(pane.querySelectorAll('.docs-fin-upload-row > .btn'));
+      const rowActions = Array.from(document.querySelectorAll('#cardDocumentsContainer .docs-reg-actions-cell > button.btn, #cardDocumentsContainer .docs-reg-actions-cell > a.badge'));
+      return {
+        toolbarCount: toolbarBtns.length,
+        toolbarHeights: toolbarBtns.map((b) => Math.round(b.getBoundingClientRect().height)),
+        toolbarRadii: toolbarBtns.map((b) => parseFloat(getComputedStyle(b).borderRadius)),
+        finHeights: finBtns.map((b) => Math.round(b.getBoundingClientRect().height)),
+        finRadii: finBtns.map((b) => parseFloat(getComputedStyle(b).borderRadius)),
+        docRows: document.querySelectorAll('#cardDocumentsContainer .docs-registry-table tbody tr').length,
+        rowActionHeights: rowActions.map((b) => Math.round(b.getBoundingClientRect().height)),
+        rowActionRadii: rowActions.map((b) => parseFloat(getComputedStyle(b).borderRadius)),
+        blueHits: ${v216BlueFinder}(pane),
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.ok(filesAudit.toolbarCount >= 6, `Expected >=6 toolbar buttons in Files tab, got ${filesAudit.toolbarCount}`);
+    assert.ok(filesAudit.toolbarHeights.every((h) => h === 40), `Files toolbar buttons must all be 40px tall: ${filesAudit.toolbarHeights}`);
+    assert.ok(filesAudit.toolbarRadii.every((r) => r <= 8), `Files toolbar buttons must have crisp <=8px radius: ${filesAudit.toolbarRadii}`);
+    assert.ok(filesAudit.finHeights.every((h) => h === 38), `Files bottom upload buttons must all be 38px tall: ${filesAudit.finHeights}`);
+    assert.ok(filesAudit.finRadii.every((r) => r <= 8), `Files bottom upload buttons must have <=8px radius: ${filesAudit.finRadii}`);
+    assert.ok(filesAudit.docRows >= 2, `Expected >=2 doc registry cards, got ${filesAudit.docRows}`);
+    assert.ok(filesAudit.rowActionHeights.every((h) => h === 32), `Doc row action buttons must all be 32px tall: ${filesAudit.rowActionHeights}`);
+    assert.ok(filesAudit.rowActionRadii.every((r) => r <= 8), `Doc row action buttons must have <=8px radius: ${filesAudit.rowActionRadii}`);
+    assert.deepEqual(filesAudit.blueHits, [], `Files tab must have zero blue accents: ${JSON.stringify(filesAudit.blueHits)}`);
+    assert.ok(filesAudit.scrollWidth <= filesAudit.innerWidth + 2, `Files tab overflow: ${filesAudit.scrollWidth} > ${filesAudit.innerWidth}`);
+    await cdp.screenshot('e2e_v217_files_registry.png');
+
     // App-wide horizontal swipes: Supply page, Tasks page, Company Hub, Chat sidebar
     await cdp.eval(`go('supply');`);
     await waitFor(() => cdp.eval(`Boolean(document.querySelector('.mob-supply-tabs .btn'))`), 4000);
@@ -2295,6 +2381,11 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       return cards.length === 4 && cards.every(el => getComputedStyle(el).display !== 'none') && Boolean(badge && getComputedStyle(badge).display !== 'none');
     })()`);
     assert.equal(desktopFinAllVisible, true, 'Desktop Economy must show all 4 groups and profit badge simultaneously in 2 columns');
+
+    await cdp.eval(`setCardTab('files');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#cardDocumentsContainer .docs-registry-table'))`), 4000);
+    const desktopDocsTableDisplay = await cdp.eval(`getComputedStyle(document.querySelector('#cardDocumentsContainer .docs-registry-table')).display`);
+    assert.equal(desktopDocsTableDisplay, 'table', 'Desktop document registry must stay a normal table');
 
     // Desktop parity check for v2 containers on Card main tab, Tasks & Dashboard: Hub/DashV2 stay hidden, desktop KPI & switcher stay visible
     await cdp.eval(`setCardTab('main');`);

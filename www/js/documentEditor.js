@@ -52,8 +52,8 @@
     modal.innerHTML = 
       '<div class="doc-editor-container" style="display:flex;flex-direction:column;width:100%;height:100vh;background:#f1f5f9;overflow:hidden">' +
         // 1. Верхняя панель управления (Header)
-        '<header style="display:flex;justify-content:space-between;align-items:center;padding:8px 16px;background:#fff;border-bottom:1px solid var(--border);box-shadow:0 1px 3px rgba(0,0,0,0.05);z-index:20;flex-wrap:wrap;gap:8px">' +
-          '<div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1">' +
+        '<header class="doc-ed-header" style="display:flex;justify-content:space-between;align-items:center;padding:8px 16px;background:#fff;border-bottom:1px solid var(--border);box-shadow:0 1px 3px rgba(0,0,0,0.05);z-index:20;flex-wrap:wrap;gap:8px">' +
+          '<div class="doc-ed-head-main" style="display:flex;align-items:center;gap:12px;min-width:0;flex:1">' +
             '<span style="font-size:1.4rem" title="Редактор документов">📄</span>' +
             '<div style="display:flex;flex-direction:column;min-width:0;flex:1">' +
               '<input type="text" id="_doc_edit_title" value="Загрузка документа..." style="font-weight:700;font-size:1rem;color:var(--text);border:1px solid transparent;border-radius:4px;padding:2px 6px;max-width:550px;background:transparent" title="Нажмите для редактирования названия документа" onfocus="this.style.background=\'#fff\';this.style.borderColor=\'var(--blue)\'" onblur="this.style.background=\'transparent\';this.style.borderColor=\'transparent\'" />' +
@@ -76,7 +76,7 @@
           '</div>' +
 
           // Центральный переключатель шаблонов
-          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%">' +
+          '<div class="doc-ed-template-row" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%">' +
             '<span style="font-size:.78rem;color:var(--text-2);white-space:nowrap">Шаблон:</span>' +
             '<select id="_doc_edit_template_sel" style="font-size:.8rem;padding:4px 8px;border-radius:6px;border:1px solid var(--border);max-width:260px;font-weight:500" onchange="window._onSwitchDocTemplate(this.value)">' +
               '<option value="">Выбор шаблона...</option>' +
@@ -84,7 +84,7 @@
           '</div>' +
 
           // Правые кнопки действий
-          '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%">' +
+          '<div class="doc-ed-actions-row" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%">' +
             '<button type="button" class="btn btn-sm btn-primary" id="_doc_save_btn" onclick="window._saveDocEditor()" style="display:inline-flex;align-items:center;gap:5px;font-weight:600">' +
               '<span>💾</span> Сохранить' +
             '</button>' +
@@ -97,7 +97,7 @@
             '</button>' +
 
             // Меню скачивания на всякий случай
-            '<div style="position:relative;display:inline-block">' +
+            '<div class="doc-ed-dl-wrap" style="position:relative;display:inline-block">' +
               '<button type="button" class="btn btn-sm btn-ghost" onclick="window._toggleDocDownloadMenu()" style="display:inline-flex;align-items:center;gap:4px;border:1px solid var(--border);font-size:.78rem" title="Скачать файл на компьютер">' +
                 '<span>📥 Скачать</span> ▾' +
               '</button>' +

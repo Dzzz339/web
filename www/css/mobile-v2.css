@@ -2451,6 +2451,12 @@ body.mobile-layout-active #cardSmrCalculatorBlock .smr-materials-actions > .smr-
   font-size: 11.5px !important;
 }
 
+body.mobile-layout-active .smr-materials-actions a.btn,
+body.mobile-layout-active .mob-sh-pri-btn,
+body.mobile-layout-active .mob-sh-sec-btn {
+  border-radius: 8px;
+}
+
 body.mobile-layout-active #cardSmrCalculatorBlock .smr-materials-actions a.btn,
 body.mobile-layout-active #cardSmrCalculatorBlock .smr-materials-actions button.btn,
 body.mobile-layout-active #cardSmrCalculatorBlock .smr-toolbar-actions button.btn,
@@ -2460,7 +2466,7 @@ body.mobile-layout-active #cardSmrCalculatorBlock .smr-toolbar-actions .smr-docs
   min-height: 38px !important;
   height: 38px !important;
   padding: 4px 8px !important;
-  border-radius: 10px !important;
+  border-radius: 8px !important;
   font-size: 11.5px !important;
   line-height: 1.15 !important;
   justify-content: center !important;
@@ -4437,11 +4443,17 @@ body.mobile-layout-active textarea {
   border-radius: 10px !important;
 }
 
-/* Единые спокойные кнопки во всём мобильном интерфейсе */
-body.mobile-layout-active .btn {
+/* Единые спокойные кнопки во всём мобильном интерфейсе (умеренное скругление 8px) */
+body.mobile-layout-active .btn:where(:not(.carousel-card):not(.mob-quick-chip):not(.mob-card-subtab-pill):not(.mob-sec-tab):not(.id-mod-mob-tab)),
+body.mobile-layout-active .mob-modal-footer > .btn,
+body.mobile-layout-active .mob-modal-footer-actions > .btn,
+body.mobile-layout-active .ks2-modal-actions > .btn,
+body.mobile-layout-active .shipment-modal-footer-actions > .btn,
+body.mobile-layout-active .app-confirm-actions .btn,
+body.mobile-layout-active .mobile-dialog-actions .btn {
   font-weight: 500 !important;
   justify-content: center;
-  border-radius: 10px;
+  border-radius: 8px !important;
   box-shadow: none !important;
 }
 
@@ -5283,4 +5295,505 @@ body.mobile-layout-active .mob-slide-enter-right {
 
 body.mobile-layout-active .mob-slide-enter-left {
   animation: mobSlideFromLeft 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 7. Единые аккуратные кнопки и сетки: Файлы, Реестр документов, Акт вып. работ, Модерация ИД */
+body.mobile-layout-active #cardTabPane-files .card {
+  background: #FFFFFF !important;
+  border: 1px solid #E2E5EC !important;
+  border-radius: 12px !important;
+  padding: 12px !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+}
+
+body.mobile-layout-active #cardTabPane-files .docs-registry-head {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 10px !important;
+}
+
+body.mobile-layout-active #cardTabPane-files .docs-registry-toolbar {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 7px !important;
+  width: 100% !important;
+}
+
+body.mobile-layout-active #cardTabPane-files .docs-registry-toolbar > .btn {
+  width: 100% !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  min-width: 0 !important;
+  padding: 4px 8px !important;
+  margin: 0 !important;
+  border-radius: 7px !important;
+  font-size: 11.5px !important;
+  line-height: 1.18 !important;
+  font-weight: 500 !important;
+  white-space: normal !important;
+  text-align: center !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  background: #F6F7FA !important;
+  border: 1px solid #E2E5EC !important;
+  color: #18181B !important;
+  --ic-accent: #C2571A !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-layout-active #cardTabPane-files .docs-registry-toolbar > .btn:last-child:nth-child(odd) {
+  grid-column: 1 / -1 !important;
+}
+
+body.mobile-layout-active #cardTabPane-files .docs-registry-toolbar > .btn.docs-btn-id-mod {
+  background: #FFFBF4 !important;
+  border-color: #EEDAC2 !important;
+  color: #9A3412 !important;
+}
+
+body.mobile-layout-active #cardTabPane-files .docs-registry-submit-row {
+  text-align: left !important;
+}
+
+body.mobile-layout-active #cardTabPane-files .docs-registry-submit-row .btn {
+  width: 100% !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  border-radius: 8px !important;
+  margin: 0 !important;
+}
+
+body.mobile-layout-active #cardTabPane-files .b-blue,
+body.mobile-layout-active #cardTabPane-files .badge[style*="eff6ff" i],
+body.mobile-layout-active #cardTabPane-files .badge[style*="1d4ed8" i] {
+  background: #F3F4F6 !important;
+  color: #374151 !important;
+  border: 1px solid #E2E5EC !important;
+}
+
+body.mobile-layout-active #cardTabPane-files [style*="var(--blue)" i],
+body.mobile-layout-active #cardTabPane-files [style*="#2563eb" i],
+body.mobile-layout-active #cardTabPane-files [style*="#1d4ed8" i] {
+  color: #111827 !important;
+  border-color: #E2E5EC !important;
+}
+
+body.mobile-layout-active #cardTabPane-files [style*="background:#2563eb" i],
+body.mobile-layout-active #cardTabPane-files [style*="background: #2563eb" i] {
+  background: #F6F7FA !important;
+}
+
+body.mobile-layout-active #cardDocumentsContainer {
+  color: #18181B !important;
+}
+
+body.mobile-layout-active #cardDocumentsContainer > div {
+  overflow-x: visible !important;
+}
+
+body.mobile-layout-active #cardDocumentsContainer .docs-registry-table,
+body.mobile-layout-active #cardDocumentsContainer .docs-registry-table > tbody {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  background: transparent !important;
+}
+
+body.mobile-layout-active #cardDocumentsContainer .docs-registry-table > thead {
+  display: none !important;
+}
+
+body.mobile-layout-active #cardDocumentsContainer .docs-registry-table > tbody > tr {
+  display: block !important;
+  width: 100% !important;
+  background: #F6F7FA !important;
+  border: 1px solid #E2E5EC !important;
+  border-radius: 10px !important;
+  padding: 10px !important;
+  margin-bottom: 8px !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-layout-active #cardDocumentsContainer .docs-registry-table > tbody > tr:last-child {
+  margin-bottom: 0 !important;
+}
+
+body.mobile-layout-active #cardDocumentsContainer .docs-registry-table > tbody > tr > td[data-label] {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 3px 0 !important;
+  border: none !important;
+  white-space: normal !important;
+  text-align: right !important;
+  font-size: 12px !important;
+  color: #18181B !important;
+}
+
+body.mobile-layout-active #cardDocumentsContainer .docs-registry-table > tbody > tr > td[data-label]::before {
+  content: attr(data-label);
+  font-size: 11px;
+  color: #6B7280;
+  font-weight: 500;
+  text-align: left;
+  flex-shrink: 0;
+}
+
+body.mobile-layout-active #cardDocumentsContainer .docs-registry-table > tbody > tr > td.docs-reg-title-cell {
+  display: block !important;
+  padding: 0 0 7px !important;
+  margin-bottom: 5px !important;
+  border-bottom: 1px solid #E2E5EC !important;
+  text-align: left !important;
+}
+
+body.mobile-layout-active #cardDocumentsContainer .docs-registry-table > tbody > tr > td.docs-reg-title-cell::before {
+  display: none !important;
+}
+
+body.mobile-layout-active #cardDocumentsContainer .docs-reg-title-cell a {
+  color: #111827 !important;
+  text-decoration: none !important;
+  font-weight: 600 !important;
+  font-size: 13px !important;
+  line-height: 1.3 !important;
+  flex-wrap: wrap !important;
+}
+
+body.mobile-layout-active #cardDocumentsContainer .docs-registry-table > tbody > tr > td.docs-reg-actions-cell {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 8px 0 0 !important;
+  margin-top: 6px !important;
+  border-top: 1px solid #E2E5EC !important;
+  border-bottom: none !important;
+  text-align: left !important;
+  white-space: normal !important;
+}
+
+body.mobile-layout-active #cardDocumentsContainer .docs-reg-actions-cell > button.btn,
+body.mobile-layout-active #cardDocumentsContainer .docs-reg-actions-cell > a.badge {
+  flex: 1 1 0 !important;
+  width: 0 !important;
+  min-width: 0 !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 6px !important;
+  margin: 0 !important;
+  border-radius: 7px !important;
+  background: #FFFFFF !important;
+  border: 1px solid #E2E5EC !important;
+  color: #18181B !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-decoration: none !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-layout-active #cardTabPane-files .docs-portal-card {
+  background: #FFFFFF !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 8px !important;
+}
+
+body.mobile-layout-active #cardTabPane-files .docs-fin-upload-row {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 7px !important;
+  width: 100% !important;
+  margin-top: 6px !important;
+}
+
+body.mobile-layout-active #cardTabPane-files .docs-fin-upload-row > label.btn {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 0 6px !important;
+  margin: 0 !important;
+  border-radius: 7px !important;
+  background: #F6F7FA !important;
+  border: 1px solid #E2E5EC !important;
+  color: #18181B !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-layout-active #cardTabPane-files #cardChecklistDocsBlock .btn,
+body.mobile-layout-active #cardTabPane-files #remarksBlock .btn {
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 10px !important;
+  border-radius: 7px !important;
+  background: #F6F7FA !important;
+  border: 1px solid #E2E5EC !important;
+  color: #18181B !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+}
+
+/* Редактор документов / Акт выполненных работ (#_doc_editor_modal) */
+body.mobile-layout-active #_doc_editor_modal .doc-ed-header {
+  position: relative !important;
+  padding: 10px 12px !important;
+  gap: 8px !important;
+  background: #FFFFFF !important;
+  border-bottom: 1px solid #E2E5EC !important;
+  box-shadow: none !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal .doc-ed-head-main {
+  padding-right: 40px !important;
+  gap: 6px !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal .doc-ed-head-main > span[title="Редактор документов"] {
+  display: none !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal #_doc_edit_title {
+  padding: 2px 0 !important;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal .doc-ed-head-main > div > div {
+  padding-left: 0 !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal #_doc_close_btn {
+  position: absolute !important;
+  top: 8px !important;
+  right: 10px !important;
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 7px !important;
+  background: #F6F7FA !important;
+  border: 1px solid #E2E5EC !important;
+  color: #374151 !important;
+  font-size: 18px !important;
+  line-height: 1 !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal .doc-ed-template-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: 100% !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal #_doc_edit_template_sel,
+body.mobile-layout-active #_doc_editor_modal #_doc_edit_status {
+  height: 34px !important;
+  min-height: 34px !important;
+  border-radius: 7px !important;
+  border: 1px solid #E2E5EC !important;
+  background: #F6F7FA !important;
+  font-size: 12.5px !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal .doc-ed-actions-row {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+  width: 100% !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal .doc-ed-dl-wrap {
+  display: block !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal .doc-ed-actions-row > button.btn:not(#_doc_close_btn),
+body.mobile-layout-active #_doc_editor_modal .doc-ed-dl-wrap > button.btn {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 10px !important;
+  margin: 0 !important;
+  border-radius: 7px !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal #_doc_save_btn:not(:disabled) {
+  background: #C2571A !important;
+  border: 1px solid #C2571A !important;
+  color: #FFFFFF !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal #_doc_upload_scan_btn:not(:disabled),
+body.mobile-layout-active #_doc_editor_modal #_doc_print_btn,
+body.mobile-layout-active #_doc_editor_modal .doc-ed-dl-wrap > button.btn {
+  background: #FFFFFF !important;
+  border: 1px solid #D1D5DB !important;
+  color: #18181B !important;
+}
+
+body.mobile-layout-active #_doc_editor_modal #_doc_toolbar button {
+  height: 30px !important;
+  min-height: 30px !important;
+  min-width: 30px !important;
+  border-radius: 6px !important;
+  padding: 0 8px !important;
+  background: #FFFFFF !important;
+  border: 1px solid #E2E5EC !important;
+  color: #18181B !important;
+  font-size: 12px !important;
+}
+
+/* Модерация ИД (#modal_id_moderation) — аккуратные карточки, кнопки и меньшее скругление */
+body.mobile-layout-active #modal_id_moderation .id-mod-left {
+  background: #EFEFF4 !important;
+}
+
+body.mobile-layout-active #modal_id_moderation #btnIdModerationClose {
+  width: 34px !important;
+  height: 34px !important;
+  min-width: 34px !important;
+  min-height: 34px !important;
+  padding: 0 !important;
+  border-radius: 7px !important;
+  background: #F6F7FA !important;
+  border: 1px solid #E2E5EC !important;
+  color: #374151 !important;
+}
+
+body.mobile-layout-active #modal_id_moderation #btnNavShipments {
+  width: 100% !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  border-radius: 7px !important;
+  background: #F6F7FA !important;
+  border: 1px solid #E2E5EC !important;
+  color: #18181B !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+}
+
+body.mobile-layout-active #modal_id_moderation .id-mod-chk-bar #btnChecklistConfig {
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 10px !important;
+  border-radius: 7px !important;
+  font-size: 12px !important;
+  white-space: nowrap !important;
+  background: #FFFFFF !important;
+  border: 1px solid #E2E5EC !important;
+  color: #18181B !important;
+}
+
+body.mobile-layout-active #modal_id_moderation .id-mod-chk-bar .badge {
+  white-space: nowrap !important;
+  border-radius: 6px !important;
+}
+
+body.mobile-layout-active #modal_id_moderation .moderation-doc-card {
+  background: #FFFFFF !important;
+  border: 1px solid #E2E5EC !important;
+  border-radius: 10px !important;
+  padding: 11px !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+}
+
+body.mobile-layout-active #modal_id_moderation .moderation-doc-card[style*="var(--blue)" i] {
+  border: 1.5px solid #18181B !important;
+  background: #FFFFFF !important;
+}
+
+body.mobile-layout-active #modal_id_moderation .moderation-doc-card [data-action="nav-kj"] {
+  color: #C2571A !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  border-radius: 6px !important;
+}
+
+body.mobile-layout-active #modal_id_moderation .id-mod-doc-actions {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 7px !important;
+  width: 100% !important;
+  margin-top: 9px !important;
+}
+
+body.mobile-layout-active #modal_id_moderation .id-mod-doc-actions > button.btn {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 8px !important;
+  margin: 0 !important;
+  border-radius: 7px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-layout-active #modal_id_moderation .id-mod-doc-actions > button.btn.btn-danger {
+  background: #DC2626 !important;
+  border: 1px solid #DC2626 !important;
+  color: #FFFFFF !important;
+}
+
+body.mobile-layout-active #modal_id_moderation .id-mod-actions .btn {
+  width: 100% !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  padding: 0 12px !important;
+  margin: 0 !important;
+  border-radius: 8px !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-layout-active #modal_id_moderation .id-mod-preview-actions {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 6px !important;
+  width: 100% !important;
+}
+
+body.mobile-layout-active #modal_id_moderation .id-mod-preview-actions > button.btn:last-child:nth-child(odd) {
+  grid-column: 1 / -1 !important;
+}
+
+body.mobile-layout-active #modal_id_moderation .id-mod-preview-actions > button.btn {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  padding: 0 8px !important;
+  border-radius: 7px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
 }

@@ -3611,7 +3611,7 @@ function pageCard() {
   '</div>';
 
   var docsRegistryToolbar = isWorker
-    ? ('<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+    ? ('<div class="docs-registry-toolbar" style="display:flex;gap:6px;flex-wrap:wrap">' +
         '<button type="button" class="btn btn-sm" id="btnDocWorkerViewOrder" title="Просмотреть Приложение № 2 / Заявку (только просмотр)">' + uiIcon('document', 'se-ic-sm') + ' Приложение № 2 / Заявка (Заказ)</button>' +
         '<button type="button" class="btn btn-sm btn-ghost" id="btnDocWorkerViewSpec" title="Скачать / просмотреть спецификацию оборудования и материалов (только просмотр)">' + uiIcon('chart', 'se-ic-sm') + ' Спецификация ТМЦ (Прил. №2)</button>' +
         '<button type="button" class="btn btn-sm btn-ghost" id="btnDocWorkerCompletionAct" title="Создать или просмотреть Акт выполненных работ">' + uiIcon('handshake', 'se-ic-sm') + ' Акт вып. работ</button>' +
@@ -3620,7 +3620,7 @@ function pageCard() {
         '<button type="button" class="btn btn-sm" id="btnDocWorkerScheme" title="Открыть графический редактор схемы СКС: создать или просмотреть схему">' + uiIcon('ruler', 'se-ic-sm') + ' Нарисовать схему СКС</button>' +
         '<button type="button" class="btn btn-sm btn-ghost" id="btnDocWorkerViewAccess" title="Просмотреть оформленный Допуск на объект (только просмотр)">🪪 Допуск на объект</button>' +
       '</div>')
-    : ('<div style="display:flex;gap:6px;flex-wrap:wrap">' +
+    : ('<div class="docs-registry-toolbar" style="display:flex;gap:6px;flex-wrap:wrap">' +
         (cardMobCan('docs_generate') ? '<button type="button" class="btn btn-sm btn-primary" onclick="generateTaskDoc(\'' + eid + '\', \'order_subcontract\')" title="Сформировать Приложение № 2 (Заявка на выполнение работ) к Договору субподряда">' + uiIcon('document', 'se-ic-sm') + ' Приложение № 2 / Заявка (Заказ)</button>' : '') +
         '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid #2563eb;color:#1d4ed8;font-weight:700" onclick="window.downloadAuthFile(\'/api/tasks/\' + encodeURIComponent(\'' + eid + '\') + \'/materials/export-excel\', \'' + eid + '_Приложение_2_Спецификация_ТМЦ.xlsx\')" title="Скачать спецификацию оборудования и материалов (Приложение № 2) в Excel">' + uiIcon('chart', 'se-ic-sm') + ' Спецификация ТМЦ (Прил. №2)</button>' +
         (cardMobCan('docs_generate') ? (
@@ -3629,15 +3629,15 @@ function pageCard() {
           '<button type="button" class="btn btn-sm btn-ghost" onclick="generateTaskDoc(\'' + eid + '\', \'tmc_act\')" title="Отчет монтажника по израсходованным материалам (Акт ТМЦ)">' + uiIcon('box', 'se-ic-sm') + ' Отчет монтажника (ТМЦ)</button>'
         ) : '') +
         '<button type="button" class="btn btn-sm btn-ghost" style="border:1.5px solid #16a34a;color:#15803d;font-weight:700" onclick="window.downloadAuthFile(\'/api/tasks/' + encodeURIComponent(t.id) + '/id-album.xlsx\', \'ID_Album_' + encodeURIComponent(t.id) + '.xlsx\')" title="Скачать альбом ИД в Excel (.xlsx) по ГОСТу">' + uiIcon('chart', 'se-ic-sm') + ' Альбом ИД (.xlsx)</button>' +
-        (cardMobCan('id_moderation') ? '<button type="button" class="btn btn-sm btn-primary" onclick="window.openIdModerationModal(\'' + eid + '\')" style="background:#0f766e;font-weight:700;--ic-accent:#FFE4D0" title="Интерактивная модерация комплекта ИД (Сплит-скрин)">' + uiIcon('eye', 'se-ic-sm') + ' Модерация ИД</button>' : '') +
+        (cardMobCan('id_moderation') ? '<button type="button" class="btn btn-sm btn-primary docs-btn-id-mod" onclick="window.openIdModerationModal(\'' + eid + '\')" style="background:#0f766e;font-weight:700;--ic-accent:#FFE4D0" title="Интерактивная модерация комплекта ИД (Сплит-скрин)">' + uiIcon('eye', 'se-ic-sm') + ' Модерация ИД</button>' : '') +
         (cardMobCan('smr_field_work') ? '<button type="button" class="btn btn-sm" style="background:#2563eb;color:#fff;font-weight:700;--ic-accent:#FFE4D0" onclick="window.openSchemeEditor(\'' + eid + '\')" title="Открыть графический редактор схемы СКС: нарисовать трассы кабеля, розетки и шкаф или загрузить план БТИ">' + uiIcon('ruler', 'se-ic-sm') + ' Нарисовать схему СКС</button>' : '') +
         (cardMobCan('docs_generate') ? '<button type="button" class="btn btn-sm btn-ghost" onclick="openAccessLetterModal(\'' + eid + '\')" title="Допуск на объект: Письмо на допуск, Заказ-наряд или Наряд-допуск" style="border:1px solid #fed7aa;background:#fff7ed;color:#c2410c;font-weight:700">🪪 Допуск на объект ▾</button>' : '') +
         (cardMobCan('docs_ks2_ks3') ? '<button type="button" class="btn btn-sm btn-primary" id="btnOfficeKs2Ks3" data-task-id="' + eid + '" title="Сформировать КС-2 и КС-3 в Excel (.xlsx)">' + uiIcon('chart', 'se-ic-sm') + ' КС-2 / КС-3 (.xlsx)</button>' : '') +
         (cardMobCan('docs_generate') ? '<button type="button" class="btn btn-sm btn-outline" onclick="openUploadTaskDocModal(\'' + eid + '\')" title="Учесть входящий счет, акт выполненных работ или скан от контрагента" style="font-weight:700;border:1.5px dashed var(--blue);color:var(--blue)">📎 Учесть Счет / Акт контрагента</button>' : '') +
       '</div>');
 
-  var docsRegistryBlock = '<div class="card p mb" style="border:1.5px solid var(--border)">' +
-    '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:.75rem">' +
+  var docsRegistryBlock = '<div class="card p mb docs-registry-card" style="border:1.5px solid var(--border)">' +
+    '<div class="docs-registry-head" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:.75rem">' +
       '<div>' +
         '<div class="sec-title" style="margin:0;font-size:1.05rem;display:inline-flex;align-items:center;gap:6px">' + uiIcon('clipboard', 'se-ic-md') + '<span>Реестр документов по заявке</span></div>' +
         '<div style="font-size:.78rem;color:var(--text-3);margin-top:2px">' +
@@ -3650,7 +3650,7 @@ function pageCard() {
     '</div>' +
     '<div id="cardDocumentsContainer" class="t3">Загрузка документов…</div>' +
     ((!isWorker && cardMobCan('id_submit_review'))
-      ? ('<div style="margin-top:10px;text-align:right;">' +
+      ? ('<div class="docs-registry-submit-row" style="margin-top:10px;text-align:right;">' +
           (t.status_id !== 'review' && t.status_id !== 'done' ? '<button class="btn btn-sm btn-primary" onclick="submitIdReview(\''+eid+'\')">📤 Отправить ИД на проверку</button>' : '<span class="badge b-blue">ИД отправлена</span>') +
         '</div>')
       : '') +
@@ -3672,7 +3672,7 @@ function pageCard() {
       var isMob = (typeof window.isMobileLayoutActive === 'function') && window.isMobileLayoutActive();
       var canPortalOrder = !isMob || (typeof canUserEditField !== 'function') || canUserEditField(S.user, 'supplierOrderSigned');
       var canPortalId = !isMob || (typeof canUserEditField !== 'function') || canUserEditField(S.user, 'supplierIdUploaded');
-      return '<div class="card p mb" style="display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap;padding:10px 14px;background:#f8fafc;border:1px solid var(--border)">' +
+      return '<div class="card p mb docs-portal-card" style="display:flex;align-items:center;gap:1.5rem;flex-wrap:wrap;padding:10px 14px;background:#f8fafc;border:1px solid var(--border)">' +
         '<span style="font-size:.78rem;font-weight:700;color:var(--text)">🌐 Отметки Портала поставщика:</span>' +
         '<label style="display:inline-flex;align-items:center;gap:6px;font-size:.8rem;cursor:' + (canPortalOrder ? 'pointer' : 'not-allowed;opacity:.65') + ';user-select:none">' +
           '<input type="checkbox" name="supplierOrderSigned" data-key="supplierOrderSigned" ' + (t.supplierOrderSigned ? 'checked ' : '') + (canPortalOrder ? '' : 'disabled ') + 'style="width:16px;height:16px;cursor:pointer"> ' +
@@ -3684,11 +3684,11 @@ function pageCard() {
         '</label>' +
       '</div>';
     })() : '') +
-    '<div class="card p mb">' +
+    '<div class="card p mb docs-fin-card">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.5rem">' +
         '<div class="sec-title" style="margin:0">Акты и финансовые документы</div>' +
       '</div>' +
-      '<div style="display:flex;gap:.4rem;margin-top:.8rem;flex-wrap:wrap">' +
+      '<div class="docs-fin-upload-row" style="display:flex;gap:.4rem;margin-top:.8rem;flex-wrap:wrap">' +
         '<label class="btn btn-sm btn-ghost">📄 Акт<input type="file" multiple accept="image/*,.pdf,.flw" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'act\',this.files)"></label>' +
         '<label class="btn btn-sm btn-ghost">🧾 Чек<input type="file" multiple accept="image/*,.pdf" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'receipt\',this.files)"></label>' +
         '<label class="btn btn-sm btn-ghost">📊 Excel ПИ<input type="file" multiple accept=".xlsx,.xls" style="display:none" onchange="handleAttachmentUpload(\''+t.id+'\',\'pi_excel\',this.files)"></label>' +
@@ -10738,7 +10738,7 @@ function loadCardDocuments(taskId) {
         return;
       }
 
-      var html = '<div style="overflow-x:auto"><table class="table" style="font-size:.82rem;margin-top:.4rem;width:100%">' +
+      var html = '<div style="overflow-x:auto"><table class="table docs-registry-table" style="font-size:.82rem;margin-top:.4rem;width:100%">' +
         '<thead><tr style="text-align:left;border-bottom:1.5px solid var(--border)">' +
           '<th style="padding:6px 8px">Документ</th>' +
           '<th style="padding:6px 8px">Тип</th>' +
@@ -10859,13 +10859,13 @@ function loadCardDocuments(taskId) {
           : '';
 
         html += '<tr style="border-bottom:1px solid var(--border)">' +
-          '<td style="padding:6px 8px">' + titleHtml + '</td>' +
-          '<td style="padding:6px 8px;white-space:nowrap">' + typeBadge + '</td>' +
-          '<td style="padding:6px 8px;white-space:nowrap">' + escHtml(d.doc_number || 'б/н') + ' <span style="color:var(--text-3)">от</span> ' + dateStr + '</td>' +
-          '<td style="padding:6px 8px;white-space:nowrap">' + amountStr + '</td>' +
-          '<td style="padding:6px 8px;white-space:nowrap">' + statusBadge + '</td>' +
-          '<td style="padding:6px 8px;white-space:nowrap;color:var(--text-2);font-size:.76rem">' + authorStr + '</td>' +
-          '<td style="padding:6px 8px;white-space:nowrap;text-align:right">' +
+          '<td class="docs-reg-title-cell" data-label="Документ" style="padding:6px 8px">' + titleHtml + '</td>' +
+          '<td data-label="Тип" style="padding:6px 8px;white-space:nowrap">' + typeBadge + '</td>' +
+          '<td data-label="№ и Дата" style="padding:6px 8px;white-space:nowrap">' + escHtml(d.doc_number || 'б/н') + ' <span style="color:var(--text-3)">от</span> ' + dateStr + '</td>' +
+          '<td data-label="Сумма" style="padding:6px 8px;white-space:nowrap">' + amountStr + '</td>' +
+          '<td data-label="Статус" style="padding:6px 8px;white-space:nowrap">' + statusBadge + '</td>' +
+          '<td data-label="Автор" style="padding:6px 8px;white-space:nowrap;color:var(--text-2);font-size:.76rem">' + authorStr + '</td>' +
+          '<td class="docs-reg-actions-cell" style="padding:6px 8px;white-space:nowrap;text-align:right">' +
             '<button type="button" class="btn btn-sm btn-ghost" style="padding:2px 6px;font-size:.75rem" onclick="window.openDocumentEditor(' + editorOptsStr + ')" title="' + (docReadOnly ? 'Просмотреть документ' : 'Открыть в редакторе Stockeasy') + '">👁️</button> ' +
             scanActionHtml +
             (d.file_url ? '<button type="button" class="btn btn-sm btn-ghost" style="padding:2px 6px;font-size:.75rem" onclick="window.downloadAuthFile(\'' + escHtml(d.file_url) + '\', \'' + escHtml(d.title || 'document') + '\')" title="Скачать файл">📥</button> ' : '') +
