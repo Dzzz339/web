@@ -1,8 +1,8 @@
 {
-  "version": "2.1.4",
+  "version": "2.1.5",
   "branch": "phone-master",
-  "commit": "2.1.4-mobile-bugfixes",
-  "updatedAt": "2026-12-28T18:30:00Z",
-  "message": "v2.1.4: починка скачивания XLSX и Приложения №1 на Android, единая палитра и геометрия СМР, пикер прайса, свайп КЖ, сворачиваемый чек-лист и чистка дублей в модалках",
+  "commit": "2.1.5-typography-hierarchy",
+  "updatedAt": "2026-12-29T13:00:00Z",
+  "message": "v2.1.5: спокойная типографика без перебора жирности и капса, tabular-nums для цифр, контрастная Сводка, underline-фильтры и чистые карточки Заявок и СМР",
   "apkUrl": "https://github.com/Dzzz339/web/releases/download/latest/app-release.apk"
 }

@@ -1039,3 +1039,23 @@ test('v2.1.4 exports, Android FileProvider bridge, derived SMR order params, col
   assert.equal(derived.work_days, 5);
   assert.equal(derived.payment_days, 21);
 });
+
+test('v2.1.5 mobile typography tokens, tabular-nums, and sentence-case CSS guards', () => {
+  const styleCss = fs.readFileSync(path.join(ROOT, 'www/css/style.css'), 'utf8');
+  assert.match(styleCss, /tabular-nums lining-nums/);
+  assert.match(styleCss, /\.smr-total-lbl,\s*\.smr-tp-total-lbl\s*\{\s*text-transform:\s*uppercase;/);
+
+  const v2Css = fs.readFileSync(path.join(ROOT, 'www/css/mobile-v2.css'), 'utf8');
+  assert.match(v2Css, /font-variant-numeric:\s*tabular-nums lining-nums/);
+  assert.match(v2Css, /\.mob-tasks-quick-chips\.swipe-carousel-row/);
+  assert.match(v2Css, /\.sub-order-params-row[\s\S]*?repeat\(4,\s*minmax\(0,\s*1fr\)\)/);
+
+  const wizSrc = fs.readFileSync(path.join(ROOT, 'www/js/subcontractWizard.js'), 'utf8');
+  assert.match(wizSrc, /class="smr-total-lbl"[^>]*>Итого по работам:/);
+  assert.match(wizSrc, /class="smr-tp-total-lbl"[^>]*>Итого доп\. расходы:/);
+
+  const ver = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/version.json'), 'utf8'));
+  const updSrc = fs.readFileSync(path.join(ROOT, 'www/js/updater.js'), 'utf8');
+  assert.equal(ver.version, '2.1.5');
+  assert.match(updSrc, /EMBEDDED_VERSION = '2\.1\.5'/);
+});

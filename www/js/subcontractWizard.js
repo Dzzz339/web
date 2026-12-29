@@ -1711,7 +1711,7 @@
       '<div class="smr-card-head" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:.85rem">' +
         '<div>' +
           '<div class="sec-title" style="margin:0;font-size:1.05rem;display:flex;align-items:center;gap:6px">' +
-            '<span>🛠️ Спецификация и расчет стоимости СМР</span>' +
+            '<span><span class="mob-hide-on-mobile">🛠️ </span>Спецификация и расчет стоимости СМР</span>' +
             '<span class="smr-hdr-badges" style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap">' +
               '<span class="badge b-blue" style="font-size:.72rem">Прайс-лист</span>' +
               '<span style="font-size:.8rem;font-weight:600;color:var(--blue);margin-left:4px">· Заявка (соглашение) к договору</span>' +
@@ -2037,7 +2037,7 @@
         '</tr></thead>' +
         '<tbody>' + rowsHtml + '</tbody>' +
         '<tfoot><tr class="smr-total-row" style="background:var(--bg);font-size:.82rem;font-weight:700;border-top:2px solid var(--border)">' +
-          '<td colspan="5" style="padding:8px 10px;text-align:right;color:var(--text-2)">ИТОГО ПО РАБОТАМ:</td>' +
+          '<td colspan="5" class="smr-total-lbl" style="padding:8px 10px;text-align:right;color:var(--text-2)">Итого по работам:</td>' +
           '<td id="smr_spec_total_' + escHtml(taskId) + '" style="padding:8px;text-align:right;color:var(--text);font-size:.92rem">' + window.fmtMoneyPrecise(taxCalc.totalWithTax) + '</td>' +
           '<td></td>' +
         '</tr></tfoot>' +
@@ -2169,8 +2169,8 @@
       ) : '') +
       '<div id="sub_order_params_box_' + escHtml(taskId) + '" class="sub-order-box">' +
         '<div class="sub-order-head">' +
-          '<span>📋 Параметры Заявки и условия оплаты' + (hideSmrControls ? ' <span class="badge b-gray">Только просмотр</span>' : '') + '</span>' +
-          '<span class="sub-order-total-pill">Сумма Заявки: <b id="sub_order_total_display_' + escHtml(taskId) + '">' + window.fmtMoneyPrecise(totOrdAmt) + '</b></span>' +
+          '<span class="sub-order-title"><span class="mob-hide-on-mobile">📋 </span>Параметры Заявки и условия оплаты' + (hideSmrControls ? ' <span class="badge b-gray">Только просмотр</span>' : '') + '</span>' +
+          '<span class="sub-order-total-pill"><span class="sub-order-total-lbl">Сумма Заявки:</span> <b id="sub_order_total_display_' + escHtml(taskId) + '">' + window.fmtMoneyPrecise(totOrdAmt) + '</b></span>' +
         '</div>' +
         '<div class="sub-order-params-row">' +
           '<label class="sub-order-field" for="sub_order_appendix_num_' + escHtml(taskId) + '">' +
@@ -2228,7 +2228,7 @@
           '</div>' +
           (!hideSmrControls ? (
             '<button type="button" class="btn btn-sm btn-primary sub-order-save-btn" id="btnSaveAndCreateAgreement_' + escHtml(taskId) + '">' +
-              '📄 Сохранить и создать соглашение' +
+              '<span class="mob-hide-on-mobile">📄 </span>Сохранить и создать соглашение' +
             '</button>'
           ) : '') +
         '</div>' +
@@ -2240,7 +2240,7 @@
       '<div class="smr-tp-head" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">' +
         '<div>' +
           '<div class="smr-tp-title" style="font-weight:700;font-size:.88rem;color:#581c87;display:flex;align-items:center;gap:6px">' +
-            '<span>🚜 Дополнительные расходы по объекту (проезд, проживание, спецтехника, инструмент)</span>' +
+            '<span><span class="mob-hide-on-mobile">🚜 </span>Дополнительные расходы по объекту<span class="mob-hide-on-mobile"> (проезд, проживание, спецтехника, инструмент)</span></span>' +
             '<span class="badge smr-tp-badge" style="background:#f3e8ff;color:#7e22ce;border:1px solid #d8b4fe;font-size:.7rem">Доп. расходы</span>' +
           '</div>' +
           '<div class="smr-tp-sub" style="font-size:.76rem;color:#6b21a8;margin-top:2px">' +
@@ -2282,7 +2282,7 @@
           '</tr></thead>' +
           '<tbody>' + tpRowsHtml + '</tbody>' +
           '<tfoot><tr class="smr-tp-total-row" style="background:#f5f3ff;font-size:.8rem;font-weight:700;border-top:1.5px solid #d8b4fe">' +
-            '<td colspan="4" style="padding:6px 10px;text-align:right;color:#6b21a8">ИТОГО ДОП. РАСХОДЫ:</td>' +
+            '<td colspan="4" class="smr-tp-total-lbl" style="padding:6px 10px;text-align:right;color:#6b21a8">Итого доп. расходы:</td>' +
             '<td id="tp_spec_total_' + escHtml(taskId) + '" style="padding:6px 8px;text-align:right;color:#581c87;font-size:.88rem">' + window.fmtMoneyPrecise(totalThirdPartyAmount) + '</td>' +
             '<td></td>' +
           '</tr></tfoot>' +
@@ -2330,7 +2330,7 @@
       '</div>' +
       '<div class="smr-save-bar" style="display:flex;justify-content:flex-end;align-items:center">' +
         '<button type="button" class="btn btn-sm btn-primary" id="save_smr_spec_btn" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._saveCardSmrSpec(\'' + escHtml(taskId) + '\')"') + ' style="padding:6px 16px;font-weight:700">' +
-          '💾 Сохранить изменения' +
+          '<span class="mob-hide-on-mobile">💾 </span>Сохранить изменения' +
         '</button>' +
       '</div>'
     ) : (!isSmrLockedForUi ? (
@@ -3101,7 +3101,7 @@
       throw err;
     })
     .finally(function() {
-      if (btn && !options.silent) { btn.disabled = false; btn.textContent = '💾 Сохранить изменения'; }
+      if (btn && !options.silent) { btn.disabled = false; btn.innerHTML = '<span class="mob-hide-on-mobile">💾 </span>Сохранить изменения'; }
     });
   };
 

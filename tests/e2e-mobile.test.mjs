@@ -683,6 +683,12 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const card = document.querySelector('.mob-task-card');
       const switcher = document.querySelector('.tasks-mode-switcher');
       const actionTexts = card ? Array.from(card.querySelectorAll('.mob-task-actions button')).map(b => b.textContent.trim()) : [];
+      const idPill = card?.querySelector('.mob-task-id-pill');
+      const statusPill = card?.querySelector('.mob-status-pill');
+      const titleBtn = card?.querySelector('.mob-task-title-btn');
+      const actBtn = card?.querySelector('.mob-card-btn');
+      const activeChip = document.querySelector('.mob-quick-chip.active');
+      const stStyle = statusPill ? getComputedStyle(statusPill) : null;
       return {
         mobileActive: document.body.classList.contains('mobile-layout-active'),
         scrollWidth: document.documentElement.scrollWidth,
@@ -694,6 +700,13 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
         hasCustomerName: Boolean(card && card.innerText.includes('Облачные технологии')),
         hasVsp: Boolean(card && card.innerText.includes('ВСП № 068')),
         hasDeadlineLine: Boolean(card && card.innerText.includes('Порты:')),
+        bodyTabular: getComputedStyle(document.body).fontVariantNumeric,
+        idWeight: idPill ? parseInt(getComputedStyle(idPill).fontWeight, 10) : 999,
+        statusWeight: stStyle ? parseInt(stStyle.fontWeight, 10) : 999,
+        statusBg: stStyle ? stStyle.backgroundColor : '',
+        titleWeight: titleBtn ? parseInt(getComputedStyle(titleBtn).fontWeight, 10) : 0,
+        actWeight: actBtn ? parseInt(getComputedStyle(actBtn).fontWeight, 10) : 999,
+        chipBorderBottom: activeChip ? parseFloat(getComputedStyle(activeChip).borderBottomWidth) : 0,
       };
     })()`);
     assert.equal(tasksAudit.mobileActive, true);
@@ -705,6 +718,13 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(tasksAudit.hasCustomerName, false, 'Mobile task card must omit redundant customer name row');
     assert.equal(tasksAudit.hasVsp, true, 'Mobile task card must keep compact ВСП number');
     assert.equal(tasksAudit.hasDeadlineLine, true, 'Mobile task card must keep deadline & ports info row');
+    assert.match(tasksAudit.bodyTabular, /tabular-nums/, 'Mobile body must enforce tabular-nums');
+    assert.ok(tasksAudit.idWeight <= 500, `Task ID pill weight too heavy: ${tasksAudit.idWeight}`);
+    assert.ok(tasksAudit.statusWeight <= 500, `Status pill weight too heavy: ${tasksAudit.statusWeight}`);
+    assert.notEqual(tasksAudit.statusBg, 'rgb(255, 98, 0)', 'Status pill should use calm pastel background');
+    assert.equal(tasksAudit.titleWeight, 600, `Task title weight must be semibold 600, got ${tasksAudit.titleWeight}`);
+    assert.ok(tasksAudit.actWeight <= 500, `Action button weight too heavy: ${tasksAudit.actWeight}`);
+    assert.ok(tasksAudit.chipBorderBottom >= 2, `Active quick filter tab must show 2px underline, got ${tasksAudit.chipBorderBottom}`);
     await cdp.screenshot('e2e_v214_tasks_clean.png');
 
     await cdp.eval(`document.querySelector('.mob-task-card .mob-task-actions button[title="Скачать XLSX"]')?.click();`);
@@ -934,6 +954,13 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const docxBtn = document.querySelector('#cardSmrCalculatorBlock .smr-btn-subcontract-docx');
       const firstRowEl = document.querySelector('#cardSmrCalculatorBlock .smr-spec-row');
       const firstRowHeight = firstRowEl ? Math.round(firstRowEl.getBoundingClientRect().height) : 999;
+      const smrSecTitle = document.querySelector('#cardSmrCalculatorBlock .sec-title');
+      const smrTotalLbl = document.querySelector('#cardSmrCalculatorBlock .smr-total-lbl');
+      const tpTotalLbl = document.querySelector('#cardSmrCalculatorBlock .smr-tp-total-lbl');
+      const smrSpecTotal = document.getElementById('smr_spec_total_1001');
+      const ordSaveBtn = document.querySelector('#cardSmrCalculatorBlock .sub-order-save-btn');
+      const paramsRow = ordBox?.querySelector('.sub-order-params-row');
+      const paramFieldTops = paramsRow ? Array.from(paramsRow.querySelectorAll('.sub-order-field')).map(el => Math.round(el.getBoundingClientRect().top)) : [];
       return {
         beforeRows,
         afterRows,
@@ -950,6 +977,15 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
         sameToolbarHeight: Boolean(app1Btn && docxBtn && Math.abs(app1Btn.getBoundingClientRect().height - docxBtn.getBoundingClientRect().height) <= 2),
         unsavedVisible: isElVis(unsavedBar),
         unsavedAboveBnav: Boolean(uRect && bRect && uRect.bottom <= bRect.top + 1),
+        smrSecTransform: smrSecTitle ? getComputedStyle(smrSecTitle).textTransform : '',
+        smrTotalTransform: smrTotalLbl ? getComputedStyle(smrTotalLbl).textTransform : '',
+        tpTotalTransform: tpTotalLbl ? getComputedStyle(tpTotalLbl).textTransform : '',
+        specTotalTabular: smrSpecTotal ? getComputedStyle(smrSpecTotal).fontVariantNumeric : '',
+        ordSaveBg: ordSaveBtn ? getComputedStyle(ordSaveBtn).backgroundColor : '',
+        ordSaveWeight: ordSaveBtn ? parseInt(getComputedStyle(ordSaveBtn).fontWeight, 10) : 999,
+        saveBtnWeight: saveBtn ? parseInt(getComputedStyle(saveBtn).fontWeight, 10) : 999,
+        params4ColSingleRow: paramFieldTops.length === 4 && Math.max(...paramFieldTops) - Math.min(...paramFieldTops) <= 2,
+        paramsOverflow: paramsRow ? paramsRow.scrollWidth - paramsRow.clientWidth : 0,
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
         noteCount: document.querySelectorAll('#cardSmrCalculatorBlock .mobile-readonly-note').length,
@@ -970,6 +1006,15 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(smrCheck.sameToolbarHeight, true, 'SMR toolbar buttons must have uniform geometric height');
     assert.equal(smrCheck.unsavedVisible, true, '#card_unsaved_bar must become visible on SMR edit');
     assert.equal(smrCheck.unsavedAboveBnav, true, '#card_unsaved_bar must sit cleanly above .mob-card-bottom-bar without overlap');
+    assert.equal(smrCheck.smrSecTransform, 'none', 'SMR section title must be sentence-case on mobile');
+    assert.equal(smrCheck.smrTotalTransform, 'none', 'SMR total label must be sentence-case on mobile');
+    assert.equal(smrCheck.tpTotalTransform, 'none', 'SMR additional expenses total label must be sentence-case on mobile');
+    assert.match(smrCheck.specTotalTabular, /tabular-nums/, 'SMR total must enforce tabular-nums');
+    assert.equal(smrCheck.ordSaveBg, 'rgb(255, 255, 255)', 'Order agreement button must use outlined white style');
+    assert.ok(smrCheck.ordSaveWeight <= 500, `Order agreement button weight too heavy: ${smrCheck.ordSaveWeight}`);
+    assert.ok(smrCheck.saveBtnWeight <= 500, `Main Save button weight too heavy: ${smrCheck.saveBtnWeight}`);
+    assert.equal(smrCheck.params4ColSingleRow, true, 'Order params must align cleanly in a 4-column single strip');
+    assert.ok(smrCheck.paramsOverflow <= 1, `Order params row horizontal overflow: ${smrCheck.paramsOverflow}px`);
     assert.ok(smrCheck.scrollWidth <= smrCheck.innerWidth + 2, `SMR horizontal overflow: ${smrCheck.scrollWidth} > ${smrCheck.innerWidth}`);
     await cdp.eval(`document.querySelector('#portsList')?.scrollIntoView({ block: 'start' })`);
     await cdp.screenshot('e2e_v214_unsaved_bar.png');
@@ -1376,11 +1421,20 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const stages = document.querySelectorAll('#mobDashStagesGrid .mob-stage-tile').length;
       const navDashLbl = document.querySelector('#mobile-bottom-nav .mob-nav-item[data-tab="dashboard"] .mob-nav-label')?.textContent?.trim() || '';
       const gapToBottomNav = (bnav && quick) ? Math.round(bnav.getBoundingClientRect().top - quick.getBoundingClientRect().bottom) : -1;
+      const stageAmt = document.querySelector('#mobDashStagesGrid .mob-stage-amt');
+      const stageName = document.querySelector('#mobDashStagesGrid .mob-stage-name');
+      const stageAmtSt = stageAmt ? getComputedStyle(stageAmt) : null;
+      const stageNameSt = stageName ? getComputedStyle(stageName) : null;
       return {
         dashVisible: isElVis(dash),
         stages,
         navDashLbl,
         gapToBottomNav,
+        stageAmtSize: stageAmtSt ? parseFloat(stageAmtSt.fontSize) : 0,
+        stageNameSize: stageNameSt ? parseFloat(stageNameSt.fontSize) : 99,
+        stageAmtWeight: stageAmtSt ? parseInt(stageAmtSt.fontWeight, 10) : 999,
+        stageNameWeight: stageNameSt ? parseInt(stageNameSt.fontWeight, 10) : 999,
+        stageAmtTabular: stageAmtSt ? stageAmtSt.fontVariantNumeric : '',
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
       };
@@ -1389,6 +1443,10 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(dashV2Check.stages, 5, 'Summary stages grid must render 5 stage tiles');
     assert.equal(dashV2Check.navDashLbl, 'Сводка', 'Mobile dashboard nav label must be Сводка');
     assert.ok(dashV2Check.gapToBottomNav >= 0 && dashV2Check.gapToBottomNav <= 28, `Summary gap to bottom nav out of range: ${dashV2Check.gapToBottomNav}px`);
+    assert.ok(dashV2Check.stageAmtSize >= dashV2Check.stageNameSize + 6, `Stage amount font-size (${dashV2Check.stageAmtSize}) must clearly dominate stage name (${dashV2Check.stageNameSize})`);
+    assert.ok(dashV2Check.stageNameWeight <= 500, `Stage name weight too heavy: ${dashV2Check.stageNameWeight}`);
+    assert.ok(dashV2Check.stageAmtWeight <= 600, `Stage amount weight must be <= 600, got ${dashV2Check.stageAmtWeight}`);
+    assert.match(dashV2Check.stageAmtTabular, /tabular-nums/, 'Stage amount must use tabular-nums');
     assert.ok(dashV2Check.scrollWidth <= dashV2Check.innerWidth + 2, `Summary overflow: ${dashV2Check.scrollWidth}`);
     await cdp.screenshot('e2e_v20_summary_stages.png');
 
@@ -1821,6 +1879,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const smrFin = document.querySelector('.smr-fin-balance-box');
       const shipTable = document.querySelector('#shipmentsListContainer .shipments-desktop-wrap table');
       const shipMobList = document.querySelector('#shipmentsListContainer .mob-ship-list');
+      const desktopSecTitle = document.querySelector('.sec-title');
       return {
         mobileActive: document.body.classList.contains('mobile-layout-active'),
         hiddenStates,
@@ -1832,6 +1891,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
         smrFinVisible: Boolean(smrFin && getComputedStyle(smrFin).display !== 'none'),
         shipTableDisplay: shipTable ? getComputedStyle(shipTable).display : null,
         shipMobHidden: !shipMobList || getComputedStyle(shipMobList).display === 'none',
+        secTitleTransform: desktopSecTitle ? getComputedStyle(desktopSecTitle).textTransform : '',
       };
     })()`);
     assert.equal(desktopCheck.mobileActive, false);
@@ -1846,6 +1906,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(desktopCheck.smrFinVisible, true, 'Desktop SMR financial balance must stay visible');
     assert.equal(desktopCheck.shipTableDisplay, 'table');
     assert.equal(desktopCheck.shipMobHidden, true);
+    assert.equal(desktopCheck.secTitleTransform, 'uppercase', 'Desktop .sec-title text-transform must stay unchanged');
     await cdp.screenshot('e2e_v14_desktop_1280.png');
 
     // Desktop parity check for v2 containers on Card main tab, Tasks & Dashboard: Hub/DashV2 stay hidden, desktop KPI & switcher stay visible
