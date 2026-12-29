@@ -4492,35 +4492,123 @@ body.mobile-layout-active #modal_id_moderation #btnFinalizeRework:disabled {
   box-shadow: none !important;
 }
 
-/* Единые вкладки во всех разделах (Люди, Договоры, Цепи, Канбан, Модерация ИД, Компания) */
-body.mobile-layout-active #app .swipe-carousel-row > .btn.carousel-card:not(.btn-ghost):not(.btn-outline):not(.btn-secondary):not(.mob-quick-chip):not(.mob-card-subtab-pill),
-body.mobile-layout-active #contract_detail_modal .swipe-carousel-row > .btn:not(.btn-ghost),
-body.mobile-layout-active .mob-supply-tabs .btn.btn-primary,
-body.mobile-layout-active .kanban-phase-tabs .kanban-phase-btn.active,
-body.mobile-layout-active #modal_id_moderation .id-mod-mob-tab.active,
-body.mobile-layout-active .ch-tab.active {
-  background: #18181B !important;
-  border-color: #18181B !important;
-  color: #FFFFFF !important;
-  font-weight: 500 !important;
-  box-shadow: none !important;
+/* Единые вкладки во всех разделах: плоские underline-табы (как в «Заявках») */
+body.mobile-layout-active #modal_id_moderation .id-mod-mob-tabs {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 0 !important;
+  padding: 0 12px !important;
+  background: #FFFFFF !important;
+  border-bottom: 1px solid #E5E7EB !important;
 }
 
-body.mobile-layout-active #app .swipe-carousel-row > .btn.carousel-card.btn-ghost,
-body.mobile-layout-active #contract_detail_modal .swipe-carousel-row > .btn.btn-ghost,
-body.mobile-layout-active .mob-supply-tabs .btn.btn-ghost,
-body.mobile-layout-active .kanban-phase-tabs .kanban-phase-btn:not(.active),
-body.mobile-layout-active #modal_id_moderation .id-mod-mob-tab:not(.active),
-body.mobile-layout-active .ch-tab:not(.active) {
+body.mobile-layout-active .mob-card-subtab-bar.swipe-carousel-row,
+body.mobile-layout-active #contract_detail_modal .swipe-carousel-row,
+body.mobile-layout-active #app .swipe-carousel-row:has(> .btn.carousel-card),
+body.mobile-layout-active #app .swipe-carousel-row:has(> .tmpl-cat-btn),
+body.mobile-layout-active .mob-supply-tabs.swipe-carousel-row,
+body.mobile-layout-active .kanban-phase-tabs.swipe-carousel-row,
+body.mobile-layout-active #nt_docs_container .swipe-carousel-row {
+  gap: 4px !important;
+  padding: 0 !important;
+  margin-bottom: 10px !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  border-bottom: 1px solid #E5E7EB !important;
+}
+
+body.mobile-layout-active #contract_detail_modal .swipe-carousel-row {
+  padding: 0 14px !important;
+  margin-bottom: 0 !important;
+}
+
+body.mobile-layout-active #nt_docs_container .swipe-carousel-row {
+  margin-bottom: 0 !important;
+  border-bottom: none !important;
+}
+
+body.mobile-layout-active .ch-tabs {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border-bottom: 1px solid #E5E7EB !important;
+}
+
+body.mobile-layout-active .xlsx-preview-tabs {
+  gap: 4px !important;
+  padding: 0 14px !important;
   background: #FFFFFF !important;
-  border: 1px solid #E5E7EB !important;
+  border-bottom: 1px solid #E5E7EB !important;
+}
+
+body.mobile-layout-active #app .swipe-carousel-row > .btn.carousel-card:not(.mob-quick-chip):not(.mob-card-subtab-pill),
+body.mobile-layout-active #contract_detail_modal .swipe-carousel-row > .btn,
+body.mobile-layout-active .mob-card-subtab-bar .mob-card-subtab-pill,
+body.mobile-layout-active .mob-supply-tabs .btn,
+body.mobile-layout-active .kanban-phase-tabs .kanban-phase-btn,
+body.mobile-layout-active #app .swipe-carousel-row > .tmpl-cat-btn,
+body.mobile-layout-active #nt_docs_container .swipe-carousel-row > .btn,
+body.mobile-layout-active #modal_id_moderation .id-mod-mob-tab,
+body.mobile-layout-active .ch-tab,
+body.mobile-layout-active .xlsx-preview-tab {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: #6B7280 !important;
+  font-weight: 400 !important;
+  padding: 8px 10px 9px !important;
+  min-height: 0 !important;
+  height: auto !important;
+}
+
+body.mobile-layout-active .ch-tab {
+  padding: 7px 4px 8px !important;
+}
+
+body.mobile-layout-active .ch-tab span {
+  color: #6B7280 !important;
+  font-weight: 400 !important;
+}
+
+body.mobile-layout-active .ch-tab b {
+  color: #9CA3AF !important;
+  font-weight: 400 !important;
+}
+
+body.mobile-layout-active .mob-card-subtab-bar .mob-hub-return-pill {
+  background: transparent !important;
   color: #4B5563 !important;
   font-weight: 500 !important;
 }
 
-body.mobile-layout-active #modal_id_moderation .id-mod-mob-tabs {
-  background: #F9FAFB !important;
-  border-bottom-color: #E5E7EB !important;
+body.mobile-layout-active #app .swipe-carousel-row > .btn.carousel-card:not(.btn-ghost):not(.btn-outline):not(.btn-secondary):not(.mob-quick-chip):not(.mob-card-subtab-pill),
+body.mobile-layout-active #contract_detail_modal .swipe-carousel-row > .btn:not(.btn-ghost):not(.btn-outline),
+body.mobile-layout-active .mob-card-subtab-bar .mob-card-subtab-pill.active,
+body.mobile-layout-active .mob-supply-tabs .btn.btn-primary,
+body.mobile-layout-active .kanban-phase-tabs .kanban-phase-btn.active,
+body.mobile-layout-active #app .swipe-carousel-row > .tmpl-cat-btn.btn-primary,
+body.mobile-layout-active #nt_docs_container .swipe-carousel-row > .btn[style*="var(--orange-bg)"],
+body.mobile-layout-active #modal_id_moderation .id-mod-mob-tab.active,
+body.mobile-layout-active .ch-tab.active,
+body.mobile-layout-active .xlsx-preview-tab.is-active {
+  background: transparent !important;
+  border-color: transparent !important;
+  border-bottom: 2px solid #111827 !important;
+  border-radius: 0 !important;
+  color: #111827 !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+body.mobile-layout-active .ch-tab.active span,
+body.mobile-layout-active .ch-tab.active b {
+  color: #111827 !important;
+  font-weight: 600 !important;
 }
 
 /* Вкладки Чата (Диалоги / Заявки) — спокойный стиль с графитовым подчёркиванием */

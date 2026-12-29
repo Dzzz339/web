@@ -932,17 +932,27 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const box = document.querySelector('#modal_id_moderation .id-mod-box');
       const chkTitle = document.querySelector('#modal_id_moderation .id-mod-chk-title');
       const closeBtn = document.getElementById('btnIdModerationClose');
+      const activeModTab = document.querySelector('#modal_id_moderation .id-mod-mob-tab.active');
+      const modTabSt = activeModTab ? getComputedStyle(activeModTab) : null;
       return {
         tabsOk: rightDisplay !== 'none' && leftDisplay !== 'none',
         boxText: box ? box.innerText : '',
         chkTransform: chkTitle ? getComputedStyle(chkTitle).textTransform : '',
         closeBorder: closeBtn ? getComputedStyle(closeBtn).borderColor : '',
+        tabBg: modTabSt ? modTabSt.backgroundColor : '',
+        tabRadius: modTabSt ? modTabSt.borderRadius : '',
+        tabBottomColor: modTabSt ? modTabSt.borderBottomColor : '',
+        tabBottomW: modTabSt ? parseFloat(modTabSt.borderBottomWidth) : 0,
       };
     })()`);
     assert.equal(idModCheck.tabsOk, true);
     assert.doesNotMatch(idModCheck.boxText, /[👁📋⚠️⏳🚚⚙️↩🚀]/u, 'ID moderation modal must hide system emojis on mobile');
     assert.equal(idModCheck.chkTransform, 'none', 'ID moderation checklist heading must be sentence-case on mobile');
     assert.notEqual(idModCheck.closeBorder, 'rgb(255, 98, 0)', 'ID moderation close button must not keep loud orange border');
+    assert.equal(idModCheck.tabBg, 'rgba(0, 0, 0, 0)', 'ID moderation active tab must be flat transparent underline style');
+    assert.equal(idModCheck.tabRadius, '0px', 'ID moderation active tab must not have rounded pill corners');
+    assert.equal(idModCheck.tabBottomColor, 'rgb(17, 24, 39)', 'ID moderation active tab underline must be #111827');
+    assert.ok(idModCheck.tabBottomW >= 2, `ID moderation active tab underline too thin: ${idModCheck.tabBottomW}`);
     await cdp.screenshot('e2e_v14_modal_id_mod.png');
     await cdp.eval(`document.querySelector('#modal_id_moderation')?.remove()`);
 
@@ -953,13 +963,18 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     const contractModalAudit = await cdp.eval(`(() => {
       const m = document.getElementById('contract_detail_modal');
       const activeTab = m?.querySelector('.swipe-carousel-row > .btn:not(.btn-ghost)');
+      const st = activeTab ? getComputedStyle(activeTab) : null;
       return {
         text: m ? m.innerText : '',
-        activeTabBg: activeTab ? getComputedStyle(activeTab).backgroundColor : '',
+        activeTabBg: st ? st.backgroundColor : '',
+        activeTabRadius: st ? st.borderRadius : '',
+        activeTabBottomColor: st ? st.borderBottomColor : '',
       };
     })()`);
     assert.doesNotMatch(contractModalAudit.text, /[🟡🏛🏢📍📅⏳💰👤✏️]/u, 'Contract detail modal must hide emojis on mobile');
-    assert.equal(contractModalAudit.activeTabBg, 'rgb(24, 24, 27)', 'Contract detail modal active tab must use dark graphite #18181B');
+    assert.equal(contractModalAudit.activeTabBg, 'rgba(0, 0, 0, 0)', 'Contract detail modal active tab must use flat underline style');
+    assert.equal(contractModalAudit.activeTabRadius, '0px', 'Contract detail modal active tab must not be rounded pill');
+    assert.equal(contractModalAudit.activeTabBottomColor, 'rgb(17, 24, 39)', 'Contract detail modal active tab underline must be #111827');
     await cdp.eval(`document.querySelector('#contract_detail_modal_backdrop')?.remove()`);
     await verifyAndCloseModal(`openContractModal(501)`, '#contract_detail_modal_backdrop', 'e2e_v14_modal_contract.png');
 
@@ -1409,6 +1424,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const addCard = document.getElementById('user_add_card');
       const th = document.querySelector('#app thead th');
       const activeTab = document.querySelector('#app .swipe-carousel-row > .btn.carousel-card:not(.btn-ghost)');
+      const tabSt = activeTab ? getComputedStyle(activeTab) : null;
       return {
         hasAddUser: btns.some(b => b.textContent.includes('Добавить пользователя') || (b.getAttribute('onclick') || '').includes('toggleUserForm(')),
         hasEditUser: btns.some(b => (b.getAttribute('onclick') || '').includes('editUser(')),
@@ -1416,7 +1432,9 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
         addCardDisplay: addCard ? getComputedStyle(addCard).display : null,
         thTransform: th ? getComputedStyle(th).textTransform : '',
         thWeight: th ? parseInt(getComputedStyle(th).fontWeight, 10) : 999,
-        activeTabBg: activeTab ? getComputedStyle(activeTab).backgroundColor : '',
+        activeTabBg: tabSt ? tabSt.backgroundColor : '',
+        activeTabRadius: tabSt ? tabSt.borderRadius : '',
+        activeTabBottomColor: tabSt ? tabSt.borderBottomColor : '',
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
       };
@@ -1427,7 +1445,9 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(directorUsersCheck.addCardDisplay, 'none', 'Director toggleUserForm(true) must stay blocked on mobile');
     assert.equal(directorUsersCheck.thTransform, 'none', 'Users table header must not force uppercase on mobile');
     assert.ok(directorUsersCheck.thWeight <= 500, `Users table header weight too heavy: ${directorUsersCheck.thWeight}`);
-    assert.equal(directorUsersCheck.activeTabBg, 'rgb(24, 24, 27)', 'Users active tab must use dark graphite #18181B');
+    assert.equal(directorUsersCheck.activeTabBg, 'rgba(0, 0, 0, 0)', 'Users active tab must use flat underline style');
+    assert.equal(directorUsersCheck.activeTabRadius, '0px', 'Users active tab must not have rounded pill corners');
+    assert.equal(directorUsersCheck.activeTabBottomColor, 'rgb(17, 24, 39)', 'Users active tab underline must be #111827');
     assert.ok(directorUsersCheck.scrollWidth <= directorUsersCheck.innerWidth + 2);
     await cdp.screenshot('e2e_v16_director_users.png');
 
@@ -1706,15 +1726,22 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
         const lbl = el.querySelector('.mob-nav-label');
         return lbl && bnavRect && lbl.getBoundingClientRect().bottom <= bnavRect.bottom + 1;
       });
+      const chTabSt = document.querySelector('#companyHubRoot .ch-tab.active') ? getComputedStyle(document.querySelector('#companyHubRoot .ch-tab.active')) : null;
       return {
         tabNames: visibleTabs.map(el => el.getAttribute('data-tab')),
         labelsOk,
+        chTabBg: chTabSt ? chTabSt.backgroundColor : '',
+        chTabRadius: chTabSt ? chTabSt.borderRadius : '',
+        chTabBottomColor: chTabSt ? chTabSt.borderBottomColor : '',
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
       };
     })()`);
     assert.deepEqual(companyNavCheck.tabNames, ['tasks', 'company_hub', 'chat', 'profile'], 'Installer bottom nav must show 4 tabs including Компания');
     assert.equal(companyNavCheck.labelsOk, true, 'Bottom nav labels must not clip below nav bar');
+    assert.equal(companyNavCheck.chTabBg, 'rgba(0, 0, 0, 0)', 'Company hub active tab must use flat underline style');
+    assert.equal(companyNavCheck.chTabRadius, '0px', 'Company hub active tab must not have rounded corners');
+    assert.equal(companyNavCheck.chTabBottomColor, 'rgb(17, 24, 39)', 'Company hub active tab underline must be #111827');
     assert.ok(companyNavCheck.scrollWidth <= companyNavCheck.innerWidth + 2, `Company hub companies tab overflow: ${companyNavCheck.scrollWidth}`);
     await cdp.screenshot('e2e_v21_company_hub.png');
 
