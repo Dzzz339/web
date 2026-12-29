@@ -3640,7 +3640,7 @@ function pageCard() {
     '<div class="docs-registry-head" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:.75rem">' +
       '<div>' +
         '<div class="sec-title" style="margin:0;font-size:1.05rem;display:inline-flex;align-items:center;gap:6px">' + uiIcon('clipboard', 'se-ic-md') + '<span>Реестр документов по заявке</span></div>' +
-        '<div style="font-size:.78rem;color:var(--text-3);margin-top:2px">' +
+        '<div class="docs-registry-sub" style="font-size:.78rem;color:var(--text-3);margin-top:2px">' +
           (isWorker
             ? 'Документы по объекту: Заявка (Прил. №2), Спецификация ТМЦ, Допуск на объект, Схема СКС, Акты, Счёт и Отчет монтажника (ТМЦ)'
             : 'Управленческий учет: Заявка (Прил. №2), Акты выполненных работ, Счета, Отчеты монтажника (ТМЦ), Допуски на объект и Альбом ИД') +

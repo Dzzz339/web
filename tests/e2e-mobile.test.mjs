@@ -2222,8 +2222,10 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const toolbarBtns = Array.from(pane.querySelectorAll('.docs-registry-toolbar > .btn')).filter((b) => getComputedStyle(b).display !== 'none');
       const finBtns = Array.from(pane.querySelectorAll('.docs-fin-upload-row > .btn'));
       const rowActions = Array.from(document.querySelectorAll('#cardDocumentsContainer .docs-reg-actions-cell > button.btn, #cardDocumentsContainer .docs-reg-actions-cell > a.badge'));
+      const subEl = pane.querySelector('.docs-registry-sub');
       return {
         toolbarCount: toolbarBtns.length,
+        subHidden: !subEl || getComputedStyle(subEl).display === 'none',
         toolbarHeights: toolbarBtns.map((b) => Math.round(b.getBoundingClientRect().height)),
         toolbarRadii: toolbarBtns.map((b) => parseFloat(getComputedStyle(b).borderRadius)),
         finHeights: finBtns.map((b) => Math.round(b.getBoundingClientRect().height)),
@@ -2237,6 +2239,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       };
     })()`);
     assert.ok(filesAudit.toolbarCount >= 6, `Expected >=6 toolbar buttons in Files tab, got ${filesAudit.toolbarCount}`);
+    assert.equal(filesAudit.subHidden, true, 'Verbose document registry subtitle must be hidden on mobile');
     assert.ok(filesAudit.toolbarHeights.every((h) => h === 40), `Files toolbar buttons must all be 40px tall: ${filesAudit.toolbarHeights}`);
     assert.ok(filesAudit.toolbarRadii.every((r) => r <= 8), `Files toolbar buttons must have crisp <=8px radius: ${filesAudit.toolbarRadii}`);
     assert.ok(filesAudit.finHeights.every((h) => h === 38), `Files bottom upload buttons must all be 38px tall: ${filesAudit.finHeights}`);
@@ -2384,8 +2387,16 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
 
     await cdp.eval(`setCardTab('files');`);
     await waitFor(() => cdp.eval(`Boolean(document.querySelector('#cardDocumentsContainer .docs-registry-table'))`), 4000);
-    const desktopDocsTableDisplay = await cdp.eval(`getComputedStyle(document.querySelector('#cardDocumentsContainer .docs-registry-table')).display`);
-    assert.equal(desktopDocsTableDisplay, 'table', 'Desktop document registry must stay a normal table');
+    const desktopDocsCheck = await cdp.eval(`(() => {
+      const tbl = document.querySelector('#cardDocumentsContainer .docs-registry-table');
+      const sub = document.querySelector('#cardTabPane-files .docs-registry-sub');
+      return {
+        tableDisplay: tbl ? getComputedStyle(tbl).display : '',
+        subVisible: Boolean(sub && getComputedStyle(sub).display !== 'none'),
+      };
+    })()`);
+    assert.equal(desktopDocsCheck.tableDisplay, 'table', 'Desktop document registry must stay a normal table');
+    assert.equal(desktopDocsCheck.subVisible, true, 'Desktop document registry subtitle must stay visible');
 
     // Desktop parity check for v2 containers on Card main tab, Tasks & Dashboard: Hub/DashV2 stay hidden, desktop KPI & switcher stay visible
     await cdp.eval(`setCardTab('main');`);

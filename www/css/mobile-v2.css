@@ -5312,6 +5312,10 @@ body.mobile-layout-active #cardTabPane-files .docs-registry-head {
   gap: 10px !important;
 }
 
+body.mobile-layout-active #cardTabPane-files .docs-registry-sub {
+  display: none !important;
+}
+
 body.mobile-layout-active #cardTabPane-files .docs-registry-toolbar {
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
