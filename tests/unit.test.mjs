@@ -648,8 +648,8 @@ test('mobile-hub.js provides dynamic photo checklists, stage pipeline summary, a
   const installerHubHtml = context.renderMobileCardHub(subOrderTask, { isWorker: true });
   assert.equal(installerHubHtml.includes('id="mobHubOrderBtn"'), true, 'Top order params button must be present');
   assert.equal(installerHubHtml.includes('mob-hub-full-btn'), false, 'Installer hub must not show ⊞ Полная button');
-  assert.equal(installerHubHtml.includes('mob-hub-doc-btn'), true, 'Installer hub must show Бланк button');
-  assert.equal(installerHubHtml.includes('Бланк'), true, 'Installer hub Бланк label must be present');
+  assert.equal(installerHubHtml.includes('mob-hub-doc-btn'), true, 'Installer hub must show Заявка button');
+  assert.equal(installerHubHtml.includes('<span>Заявка</span>'), true, 'Installer hub Заявка label must be present');
   assert.equal(installerHubHtml.includes('<svg'), true, 'Installer hub must render SVG icons');
   const tileOrder = Array.from(installerHubHtml.matchAll(/data-tile-key="([^"]+)"/g)).map((m) => m[1]);
   assert.deepEqual(tileOrder, ['docs', 'shipments', 'tmc', 'scheme', 'kj', 'photo'], 'Installer tiles must follow logical field sequence');
@@ -1173,8 +1173,8 @@ test('v2.1.5 mobile typography tokens, tabular-nums, and sentence-case CSS guard
 
   const ver = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/version.json'), 'utf8'));
   const updSrc = fs.readFileSync(path.join(ROOT, 'www/js/updater.js'), 'utf8');
-  assert.equal(ver.version, '2.1.7');
-  assert.match(updSrc, /EMBEDDED_VERSION = '2\.1\.7'/);
+  assert.equal(ver.version, '2.1.8');
+  assert.match(updSrc, /EMBEDDED_VERSION = '2\.1\.8'/);
 
   // MobileUiSanitizer strips system emojis while keeping typographic arrows/checkmarks
   const uiCtx = runScriptInSandbox('www/js/mobile-ui.js', {
@@ -1236,4 +1236,92 @@ test('v2.1.6 MobileSwipeEngine computes swipe direction, bounds, and guard condi
   assert.equal(Sw.canStartHorizontalSwipe({
     isMobileActive: true, insideModal: false, insideHorizontalScroller: false, insideRangeOrCanvas: true, touchCount: 1,
   }), false);
+});
+
+test('v2.1.8 mobile order offer uses top task number, detects Sber standard auto-offer, locks on accept, and applies addendums', async () => {
+  const sberTask = {
+    id: '1126-01',
+    order_number: 1,
+    customer: 'ПАО Сбербанк',
+    contractor: 'СЗ Хомич А.И.',
+    amount: 300000,
+    inOrder: 46,
+    rawData: {
+      smrSpecification: [
+        { name: 'Монтаж порта СКС', unit: 'порт', qty: 46, price: 2500, sum: 115000 },
+        { name: 'Монтаж ТКШ', unit: 'шт', qty: 1, price: 15000, sum: 15000 },
+      ],
+      smrThirdParty: [],
+      orderParams: { appendix_num: 2, order_num: 1, work_days: 5, payment_days: 15 },
+    },
+  };
+  const customTask = {
+    id: '1126-02',
+    customer: 'АО «Московское протезно-ортопедическое предприятие»',
+    contractor: 'ООО «МонтажСтрой»',
+    rawData: {
+      smrSpecification: [{ name: 'Монтаж СКС', unit: 'порт', qty: 10, price: 3000, sum: 30000 }],
+      smrThirdParty: [{ name: 'Проезд / ГСМ', amount: 20000 }],
+    },
+  };
+
+  const ctx = runScriptInSandbox('www/js/mobile-hub.js', {
+    S: {
+      user: { id: 17, role: 'contractor', fullName: 'Хомич А.И.' },
+      tasks: [sberTask, customTask],
+      contracts: [],
+    },
+    api: async () => ({ ok: true }),
+    showToast() {},
+  });
+
+  // 1. Order number comes from top task.id, not fallback sub-order "1"
+  assert.equal(ctx.getMobileOrderNumber(sberTask), '1126-01');
+
+  // 2. Sber price-list auto-offer detection vs non-Sber / with third-party extras
+  const sberEval = ctx.evaluateMobileOrderOffer(sberTask);
+  assert.equal(sberEval.isSber, true);
+  assert.equal(sberEval.isSberStandardAuto, true);
+  assert.equal(sberEval.currentTotal, 130000);
+
+  const customEval = ctx.evaluateMobileOrderOffer(customTask);
+  assert.equal(customEval.isSber, false);
+  assert.equal(customEval.isSberStandardAuto, false);
+  assert.equal(customEval.currentTotal, 50000);
+
+  // 3. Accept offer creates immutable stamp, sets accepted lock, and blocks duplicate re-accept
+  const snap = ctx.acceptMobileOrderOffer('1126-01');
+  assert.ok(snap, 'acceptMobileOrderOffer must return acceptance snapshot');
+  assert.equal(snap.status, 'accepted');
+  assert.equal(snap.mode, 'sber_auto_standard');
+  assert.equal(snap.order_number, '1126-01');
+  assert.match(snap.signature_code, /^ACPT-1126-01-[0-9A-F]{4}$/);
+  assert.equal(ctx.isMobileOrderAccepted('1126-01'), true);
+
+  // 4. Addendum changes terms only via DS and updates current total & work days
+  const ds1 = ctx.submitMobileAddendum('1126-01', {
+    reason: 'Доп. сварка оптики',
+    delta_amount: 15000,
+    new_work_days: 7,
+    new_payment_days: 20,
+  });
+  assert.ok(ds1, 'submitMobileAddendum must return addendum entry');
+  assert.equal(ds1.number, 1);
+  assert.equal(ds1.previous_total, 130000);
+  assert.equal(ds1.new_total, 145000);
+  assert.match(ds1.signature_code, /^ACPT-DS-1126-01-1-[0-9A-F]{4}$/);
+
+  const afterEval = ctx.evaluateMobileOrderOffer(sberTask);
+  assert.equal(afterEval.isAccepted, true);
+  assert.equal(afterEval.baseTotal, 130000);
+  assert.equal(afterEval.currentTotal, 145000);
+  assert.equal(afterEval.currentWorkDays, 7);
+  assert.equal(afterEval.currentPaymentDays, 20);
+  assert.equal(afterEval.addendums.length, 1);
+
+  // 5. Verify subcontractWizard.js enforces mobile lock guards across all edit paths
+  const wizSrc = fs.readFileSync(path.join(ROOT, 'www/js/subcontractWizard.js'), 'utf8');
+  assert.match(wizSrc, /function isMobileOfferLocked\(/);
+  assert.match(wizSrc, /function guardMobileOfferLocked\(/);
+  assert.match(wizSrc, /smr-offer-accepted-banner/);
 });

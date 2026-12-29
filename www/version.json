@@ -1,8 +1,8 @@
 {
-  "version": "2.1.7",
+  "version": "2.1.8",
   "branch": "phone-master",
-  "commit": "2.1.7-atomic-updater",
-  "updatedAt": "2026-12-29T06:55:00Z",
-  "message": "v2.1.7: атомарная публикация обновлений после сборки APK, версионное имя файла и защита от повторных уведомлений",
-  "apkUrl": "https://github.com/Dzzz339/web/releases/download/latest/stockeasy-v2.1.7.apk"
+  "commit": "2.1.8-order-offer-accept",
+  "updatedAt": "2026-12-29T10:15:00Z",
+  "message": "v2.1.8: Заявка-оферта с электронным акцептом, двусторонней блокировкой правок, допсоглашениями и авто-стандартом Сбера по прайсу",
+  "apkUrl": "https://github.com/Dzzz339/web/releases/download/latest/stockeasy-v2.1.8.apk"
 }

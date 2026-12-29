@@ -1131,8 +1131,24 @@
     }
   };
 
+  function isMobileOfferLocked(taskId, optSub) {
+    var isMob = typeof window.isMobileLayoutActive === 'function' && window.isMobileLayoutActive();
+    if (!isMob || typeof window.isMobileOrderAccepted !== 'function') return false;
+    var curSub = optSub || ((window._curCardSubcontracts || []).find(function(s) { return s && String(s.task_id) === String(taskId); }) || null);
+    return window.isMobileOrderAccepted(taskId, curSub);
+  }
+
+  function guardMobileOfferLocked(taskId, silent) {
+    if (!isMobileOfferLocked(taskId)) return false;
+    if (!silent && typeof showToast === 'function') {
+      showToast('Заявка акцептована — изменения возможны только через Допсоглашение', 'warning');
+    }
+    return true;
+  }
+
   // Методы управления дополнительными расходами по объекту (проезд, проживание, бурильщики, спецтехника, инструмент)
   window._addThirdPartyLine = function(taskId, presetKey) {
+    if (guardMobileOfferLocked(taskId)) return;
     window._taskThirdPartySpec = window._taskThirdPartySpec || {};
     if (!window._taskThirdPartySpec[taskId]) window._taskThirdPartySpec[taskId] = [];
 
@@ -1152,6 +1168,7 @@
   };
 
   window._updateThirdPartyLine = function(taskId, idx, field, val) {
+    if (guardMobileOfferLocked(taskId)) return;
     var list = window._taskThirdPartySpec && window._taskThirdPartySpec[taskId];
     if (!list || !list[idx]) return;
     if (field === 'amount') {
@@ -1167,6 +1184,7 @@
   };
 
   window._removeThirdPartyLine = function(taskId, idx) {
+    if (guardMobileOfferLocked(taskId)) return;
     var list = window._taskThirdPartySpec && window._taskThirdPartySpec[taskId];
     if (!list) return;
     list.splice(idx, 1);
@@ -1820,8 +1838,9 @@
     var isWorker = typeof S !== 'undefined' && S.user && ['worker', 'installer', 'contractor', 'subcontractor', 'foreman', 'master', 'contractor_admin'].includes(String(S.user.role || '').toLowerCase());
     var mobCanEditSmr = (typeof window.mobileRoleCan === 'function') ? window.mobileRoleCan('smr_calc_edit') : true;
     var isOrderLocked = Boolean(curSub && (curSub.order_locked || curSub.status === 'in_progress' || t.status === 'progress' || t.status === 'in_progress'));
-    var isWorkerLocked = Boolean(isWorker && isOrderLocked);
-    var isSmrLockedForUi = isWorkerLocked || !mobCanEditSmr;
+    var isOfferAcceptedLock = isMobileOfferLocked(taskId, curSub);
+    var isWorkerLocked = Boolean(isWorker && (isOrderLocked || isOfferAcceptedLock));
+    var isSmrLockedForUi = isWorkerLocked || !mobCanEditSmr || isOfferAcceptedLock;
     var hideSmrControls = isWorker || !mobCanEditSmr;
     var contrName = (t.contractor && t.contractor.trim()) || (curSub && curSub.contractor_name) || '';
 
@@ -1940,7 +1959,7 @@
     var curOwnObj = ownList.find(function(oc){ return oc.id === curOwnId; }) || {};
     var curOwnName = curOwnObj.name_short || 'Генподрядчик';
 
-    var ownSelectHtml = '<select id="smr_spec_own_company" class="select" ' + (hideSmrControls ? 'disabled ' : 'onchange="window._onSmrOwnCompanyChange(\'' + escHtml(taskId) + '\', this.value)" ') + 'style="padding:4px 8px;border:1.5px solid var(--border);border-radius:6px;font-size:.8rem;font-weight:600">' +
+    var ownSelectHtml = '<select id="smr_spec_own_company" class="select" ' + ((hideSmrControls || isOfferAcceptedLock) ? 'disabled ' : 'onchange="window._onSmrOwnCompanyChange(\'' + escHtml(taskId) + '\', this.value)" ') + 'style="padding:4px 8px;border:1.5px solid var(--border);border-radius:6px;font-size:.8rem;font-weight:600">' +
       ownList.map(function(oc) {
         var isSel = (oc.id === curOwnId) ? ' selected' : '';
         return '<option value="' + oc.id + '"' + isSel + '>' + escHtml(oc.name_short) + ' (Директор: ' + escHtml(oc.director || '') + ')</option>';
@@ -1988,10 +2007,27 @@
       ? (thirdPartyDirectSum > 0 ? ('В т.ч. напрямую от Нас: ' + fmtMoney(thirdPartyDirectSum)) : 'Через основного подрядчика')
       : 'Нет затрат';
 
-    box.innerHTML = '<div class="smr-part-spec-body" data-smr-part="spec">' +
+    var offerLockEval = (isOfferAcceptedLock && typeof window.evaluateMobileOrderOffer === 'function')
+      ? window.evaluateMobileOrderOffer(t)
+      : null;
+    var offerLockBannerHtml = isOfferAcceptedLock ? (
+      '<div class="smr-offer-accepted-banner">' +
+        '<div class="smr-offer-lock-top">' +
+          '<span class="smr-offer-lock-badge">Акцепт ' + escHtml((offerLockEval && offerLockEval.offer && offerLockEval.offer.signature_code) || '') + '</span>' +
+          '<span class="smr-offer-lock-sum">' + (offerLockEval ? window.fmtMoneyPrecise(offerLockEval.currentTotal) : '') + '</span>' +
+        '</div>' +
+        '<div class="smr-offer-lock-txt">Заявка № ' + escHtml(String(t.id || taskId)) + ' акцептована сторонами — прямые правки сметы и условий заблокированы. Изменения оформляются только допсоглашением.</div>' +
+        '<div class="smr-offer-lock-btns">' +
+          '<button type="button" class="btn btn-sm btn-ghost" onclick="window.openMobileOrderDocument(\'' + escHtml(taskId) + '\')">Открыть Заявку</button>' +
+          '<button type="button" class="btn btn-sm btn-primary" onclick="window.openMobileAddendumModal(\'' + escHtml(taskId) + '\')">+ Допсоглашение</button>' +
+        '</div>' +
+      '</div>'
+    ) : '';
+
+    box.innerHTML = offerLockBannerHtml + '<div class="smr-part-spec-body" data-smr-part="spec">' +
       '<div class="smr-toolbar" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">' +
       '<div class="smr-toolbar-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
-        (!hideSmrControls ? priceListPickerHtml : '') +
+        ((!hideSmrControls && !isOfferAcceptedLock) ? priceListPickerHtml : '') +
         (!hideSmrControls ? '<button type="button" class="btn btn-sm btn-ghost smr-btn-split" id="btnAddSecondContractorTop_' + escHtml(taskId) + '" data-task-id="' + escHtml(taskId) + '" style="color:var(--blue);border:1.5px dashed #93c5fd;font-weight:700;font-size:.78rem;padding:4px 10px;display:inline-flex;align-items:center;gap:5px" title="Создать связанную дочернюю заявку для 2-го исполнителя (со скопированной спекой ТМЦ, общим КЖ и ИД)"><span class="mob-hide-on-mobile">🔀 </span>Разделить объект (2-й исполнитель)</button>' : '') +
         (!isSmrLockedForUi ? (
           '<button type="button" class="btn btn-sm btn-ghost smr-btn-custom-work" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._addCustomCardSmrLine(\'' + escHtml(taskId) + '\')"') + ' style="font-size:.78rem;font-weight:600;border:1.5px dashed var(--border);padding:4px 10px">' +
@@ -2134,7 +2170,7 @@
       '</div>' +
 
       // Блок округления до целых рублей (компактный: Да / Нет)
-      (!hideSmrControls ? (
+      ((!hideSmrControls && !isOfferAcceptedLock) ? (
         '<div id="smr_round_box_' + escHtml(taskId) + '" style="margin-top:8px;padding:6px 12px;background:#fff;border:1px solid #cbd5e1;border-radius:6px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">' +
           '<div style="display:flex;align-items:center;gap:6px">' +
             '<span style="font-size:1rem">🪙</span>' +
@@ -2232,7 +2268,7 @@
             '<b id="sub_order_final_amount_label_' + escHtml(taskId) + '" class="sub-order-final-amt">' + window.fmtMoneyPrecise(finAmt) + '</b>' +
           '</div>' +
           (!hideSmrControls ? (
-            '<button type="button" class="btn btn-sm btn-primary sub-order-save-btn" id="btnSaveAndCreateAgreement_' + escHtml(taskId) + '">' +
+            '<button type="button" class="btn btn-sm btn-primary sub-order-save-btn" id="btnSaveAndCreateAgreement_' + escHtml(taskId) + '"' + (isOfferAcceptedLock ? ' disabled' : '') + '>' +
               '<span class="mob-hide-on-mobile">📄 </span>Сохранить и создать соглашение' +
             '</button>'
           ) : '') +
@@ -2337,7 +2373,7 @@
         '</div>' +
       '</div>' +
       '<div class="smr-save-bar" data-smr-part="calc-save" style="display:flex;justify-content:flex-end;align-items:center">' +
-        '<button type="button" class="btn btn-sm btn-primary" id="save_smr_spec_btn" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._saveCardSmrSpec(\'' + escHtml(taskId) + '\')"') + ' style="padding:6px 16px;font-weight:700">' +
+        '<button type="button" class="btn btn-sm btn-primary" id="save_smr_spec_btn" ' + ((!isAccepted || isOfferAcceptedLock) ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._saveCardSmrSpec(\'' + escHtml(taskId) + '\')"') + ' style="padding:6px 16px;font-weight:700">' +
           '<span class="mob-hide-on-mobile">💾 </span>Сохранить изменения' +
         '</button>' +
       '</div>'
@@ -2881,6 +2917,7 @@
   };
 
   window._updateCardSmrLine = function(taskId, idx, field, val) {
+    if (guardMobileOfferLocked(taskId)) return;
     var spec = window._taskSmrSpec && window._taskSmrSpec[taskId];
     if (!spec || !spec[idx]) return;
     if (field === 'qty') {
@@ -2914,6 +2951,7 @@
   };
 
   window._addCustomCardSmrLine = function(taskId) {
+    if (guardMobileOfferLocked(taskId)) return;
     window._taskSmrSpec = window._taskSmrSpec || {};
     if (!window._taskSmrSpec[taskId]) window._taskSmrSpec[taskId] = [];
     window._taskSmrSpec[taskId].push({
@@ -2928,6 +2966,7 @@
   };
 
   window._removeCardSmrLine = function(taskId, idx) {
+    if (guardMobileOfferLocked(taskId)) return;
     var spec = window._taskSmrSpec && window._taskSmrSpec[taskId];
     if (!spec) return;
     spec.splice(idx, 1);
@@ -2936,6 +2975,7 @@
   };
 
   window._addCardSmrLine = function(taskId, itemKey, customObj) {
+    if (guardMobileOfferLocked(taskId)) return;
     window._taskSmrSpec = window._taskSmrSpec || {};
     if (!window._taskSmrSpec[taskId]) window._taskSmrSpec[taskId] = [];
     var spec = window._taskSmrSpec[taskId];
@@ -3009,6 +3049,9 @@
 
   window._saveCardSmrSpec = function(taskId, options) {
     options = options || {};
+    if (!options._allowOfferSync && guardMobileOfferLocked(taskId, options.silent)) {
+      return Promise.resolve({ locked: true });
+    }
     var t = (S.tasks || []).find(function(x) { return String(x.id) === String(taskId); });
     if (!t) return Promise.resolve();
     var spec = window._taskSmrSpec && window._taskSmrSpec[taskId] ? window._taskSmrSpec[taskId] : [];
@@ -3061,6 +3104,10 @@
       interim_amount: interimAmountEl ? parseFloat(interimAmountEl.value) || 0 : (existingOrderParams.interim_amount || 0)
     };
 
+    var offerStateMeta = (typeof window.getMobileOrderOfferState === 'function')
+      ? window.getMobileOrderOfferState(taskId, curSub)
+      : { offer: null, addendums: [] };
+
     var payload = {
       subcontract_id: curSub ? curSub.id : null,
       contractor_id: (curSub && curSub.contractor_id) || (cObj ? cObj.id : null),
@@ -3078,7 +3125,9 @@
         lines: spec,
         third_party_lines: thirdParty,
         tax_details: taxCalc,
-        order_params: orderParams
+        order_params: orderParams,
+        offer_acceptance: offerStateMeta.offer || undefined,
+        addendums: (offerStateMeta.addendums && offerStateMeta.addendums.length) ? offerStateMeta.addendums : undefined
       },
       ports_count: ports || parseInt(t.in_order ?? t.inOrder ?? 0, 10) || 0,
       distance_km: parseFloat(t.distance_km || 0)

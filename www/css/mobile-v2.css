@@ -1189,8 +1189,22 @@ body.mobile-layout-active .mob-sh-card-btns {
 body.mobile-layout-active .mob-sh-kv {
   display: flex;
   justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
   font-size: 12.5px;
   padding: 3px 0;
+}
+body.mobile-layout-active .mob-sh-kv > span {
+  flex-shrink: 0;
+  color: #6B7280;
+}
+body.mobile-layout-active .mob-sh-kv > b,
+body.mobile-layout-active .mob-sh-kv > a {
+  text-align: right;
+  max-width: 68%;
+  min-width: 0;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 body.mobile-layout-active .mob-sh-kv.is-total {
   font-size: 14px;
@@ -5800,4 +5814,368 @@ body.mobile-layout-active #modal_id_moderation .id-mod-preview-actions > button.
   border-radius: 7px !important;
   font-size: 12px !important;
   font-weight: 500 !important;
+}
+
+/* 8. Заявка-оферта, электронный акцепт, авто-стандарт Сбер и Допсоглашения (v2.1.8) */
+body.mobile-layout-active .mob-doc-paper {
+  border-radius: 12px !important;
+}
+
+body.mobile-layout-active .mob-doc-topbar {
+  background: #18181B !important;
+}
+
+body.mobile-layout-active .mob-doc-title {
+  font-weight: 600 !important;
+  font-size: 15px !important;
+  color: #111827 !important;
+}
+
+body.mobile-layout-active .mob-doc-kv-box {
+  background: #F6F7FA !important;
+  border-color: #E2E5EC !important;
+  border-radius: 10px !important;
+}
+
+body.mobile-layout-active .mob-doc-kv-box .mob-sh-kv {
+  align-items: flex-start !important;
+  gap: 10px !important;
+}
+
+body.mobile-layout-active .mob-doc-kv-box .mob-sh-kv > span {
+  flex-shrink: 0 !important;
+  color: #6B7280 !important;
+}
+
+body.mobile-layout-active .mob-doc-kv-box .mob-sh-kv > b {
+  text-align: right !important;
+  max-width: 68% !important;
+  min-width: 0 !important;
+  word-break: break-word !important;
+  overflow-wrap: anywhere !important;
+  color: #111827 !important;
+  font-weight: 500 !important;
+}
+
+body.mobile-layout-active .mob-doc-kv-box .mob-sh-kv.is-total > b {
+  font-weight: 600 !important;
+}
+
+body.mobile-layout-active .mob-doc-line {
+  background: #FFFFFF !important;
+  border-color: #E2E5EC !important;
+  border-radius: 8px !important;
+}
+
+body.mobile-layout-active .mob-doc-sec {
+  font-weight: 600 !important;
+  font-size: 12.5px !important;
+  color: #111827 !important;
+}
+
+body.mobile-layout-active .mob-doc-actions > button.mob-sh-pri-btn,
+body.mobile-layout-active .mob-doc-actions > button.mob-sh-sec-btn {
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+}
+
+body.mobile-layout-active .mob-doc-actions > button.mob-sh-pri-btn:not(:disabled) {
+  background: #C2571A !important;
+  border: 1px solid #C2571A !important;
+  color: #FFFFFF !important;
+}
+
+body.mobile-layout-active .mob-doc-actions > button.mob-sh-pri-btn:disabled {
+  background: #E5E7EB !important;
+  border: 1px solid #E5E7EB !important;
+  color: #9CA3AF !important;
+}
+
+body.mobile-layout-active .mob-doc-actions > button.mob-sh-sec-btn {
+  background: #F6F7FA !important;
+  border: 1px solid #E2E5EC !important;
+  color: #18181B !important;
+}
+
+body.mobile-layout-active .mob-doc-offer-banner {
+  border-radius: 9px !important;
+  padding: 9px 10px !important;
+  border: 1px solid #E2E5EC !important;
+  background: #F6F7FA !important;
+}
+
+body.mobile-layout-active .mob-doc-offer-banner.is-accepted {
+  background: #F0FDF4 !important;
+  border-color: #BBF7D0 !important;
+}
+
+body.mobile-layout-active .mob-doc-offer-banner.is-sber {
+  background: #FFFBF4 !important;
+  border-color: #EEDAC2 !important;
+}
+
+body.mobile-layout-active .mob-doc-offer-b-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #111827;
+}
+
+body.mobile-layout-active .mob-doc-offer-banner.is-accepted .mob-doc-offer-b-top b {
+  color: #166534;
+}
+
+body.mobile-layout-active .mob-doc-offer-banner.is-sber .mob-doc-offer-b-top b {
+  color: #9A3412;
+}
+
+body.mobile-layout-active .mob-doc-offer-b-top code {
+  font-size: 11px;
+  font-weight: 600;
+  background: #FFFFFF;
+  border: 1px solid #BBF7D0;
+  color: #166534;
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+
+body.mobile-layout-active .mob-doc-offer-b-top span {
+  font-size: 11px;
+  color: #6B7280;
+  font-weight: 500;
+}
+
+body.mobile-layout-active .mob-doc-offer-b-sub {
+  font-size: 11.5px;
+  color: #15803D;
+  margin-top: 2px;
+  font-weight: 500;
+}
+
+body.mobile-layout-active .mob-doc-offer-b-note {
+  font-size: 11px;
+  color: #4B5563;
+  margin-top: 4px;
+  line-height: 1.35;
+}
+
+body.mobile-layout-active .mob-doc-offer-box {
+  background: #FFFBF4;
+  border: 1px solid #EEDAC2;
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+body.mobile-layout-active .mob-doc-offer-box.is-locked {
+  background: #F6F7FA;
+  border-color: #E2E5EC;
+}
+
+body.mobile-layout-active .mob-doc-offer-txt {
+  font-size: 11.5px;
+  line-height: 1.38;
+  color: #374151;
+}
+
+body.mobile-layout-active .mob-doc-chk-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #18181B;
+  cursor: pointer;
+}
+
+body.mobile-layout-active .mob-doc-chk-row input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  flex-shrink: 0;
+  accent-color: #C2571A;
+}
+
+body.mobile-layout-active .mob-doc-accept-btn,
+body.mobile-layout-active .mob-doc-addendum-btn {
+  width: 100% !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  border-radius: 8px !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+}
+
+body.mobile-layout-active .mob-doc-addendums-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+body.mobile-layout-active .mob-doc-addendum-item {
+  background: #FFFFFF;
+  border: 1px solid #E2E5EC;
+  border-radius: 8px;
+  padding: 8px 9px;
+}
+
+body.mobile-layout-active .mob-doc-add-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+  color: #111827;
+}
+
+body.mobile-layout-active .mob-doc-add-reason {
+  font-size: 11.5px;
+  color: #374151;
+  margin-top: 3px;
+}
+
+body.mobile-layout-active .mob-doc-add-meta {
+  font-size: 10.5px;
+  color: #6B7280;
+  margin-top: 3px;
+}
+
+body.mobile-layout-active .mob-doc-add-meta code {
+  font-size: 10px;
+  background: #F6F7FA;
+  border: 1px solid #E2E5EC;
+  border-radius: 4px;
+  padding: 0 4px;
+}
+
+body.mobile-layout-active .mob-addendum-overlay {
+  z-index: 100080 !important;
+}
+
+body.mobile-layout-active .mob-addendum-paper {
+  max-width: 420px;
+}
+
+body.mobile-layout-active .mob-add-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #374151;
+}
+
+body.mobile-layout-active .mob-add-field textarea,
+body.mobile-layout-active .mob-add-field input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #D1D5DB !important;
+  border-radius: 8px !important;
+  padding: 7px 9px;
+  font-family: inherit;
+  font-size: 13px;
+  color: #111827;
+  background: #FFFFFF;
+}
+
+body.mobile-layout-active .mob-add-terms-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+body.mobile-layout-active .mob-add-preview-row {
+  background: #FFFBF4;
+  border: 1px solid #EEDAC2;
+  border-radius: 8px;
+  padding: 7px 9px;
+  font-size: 12px;
+  color: #18181B;
+  text-align: center;
+}
+
+body.mobile-layout-active .smr-offer-accepted-banner {
+  background: #F0FDF4;
+  border: 1px solid #BBF7D0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+body.mobile-layout-active .smr-offer-lock-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+body.mobile-layout-active .smr-offer-lock-badge {
+  font-size: 12px;
+  font-weight: 600;
+  color: #166534;
+}
+
+body.mobile-layout-active .smr-offer-lock-sum {
+  font-size: 13px;
+  font-weight: 600;
+  color: #111827;
+  font-variant-numeric: tabular-nums;
+}
+
+body.mobile-layout-active .smr-offer-lock-txt {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: #374151;
+}
+
+body.mobile-layout-active .smr-offer-lock-btns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 2px;
+}
+
+body.mobile-layout-active .smr-offer-lock-btns > button.btn {
+  width: 100% !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 8px !important;
+  border-radius: 7px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+}
+
+body.mobile-layout-active .mob-hub-offer-pill {
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 500;
+  border: 1px solid #E2E5EC;
+  background: #F6F7FA;
+  color: #4B5563;
+}
+
+body.mobile-layout-active .mob-hub-offer-pill.is-accepted {
+  background: #ECFDF5;
+  border-color: #A7F3D0;
+  color: #15803D;
+}
+
+body.mobile-layout-active .mob-hub-offer-pill.is-sber {
+  background: #FFFBF4;
+  border-color: #EEDAC2;
+  color: #9A3412;
 }

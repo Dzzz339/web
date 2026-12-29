@@ -1670,12 +1670,18 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
 
     await cdp.eval(`closeMobileHubSheet(); openMobileOrderDocument('1001');`);
     await waitFor(() => cdp.eval(`Boolean(document.getElementById('mobOrderDocModal'))`), 4000);
-    const orderDocCheck = await cdp.eval(`({
-      textOk: Boolean(document.getElementById('mobOrderDocModal')?.innerText?.includes('ЗАКАЗ-НАРЯД')),
-      scrollWidth: document.documentElement.scrollWidth,
-      innerWidth: window.innerWidth,
-    })`);
-    assert.equal(orderDocCheck.textOk, true, 'Order document modal must render order header');
+    const orderDocCheck = await cdp.eval(`(() => {
+      const modal = document.getElementById('mobOrderDocModal');
+      const txt = modal ? modal.innerText : '';
+      return {
+        textOk: txt.includes('ЗАЯВКА № 1001') && !txt.includes('ЗАКАЗ-НАРЯД'),
+        hasOfferBox: Boolean(modal && modal.querySelector('.mob-doc-offer-box')),
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.equal(orderDocCheck.textOk, true, 'Order document modal must render ЗАЯВКА № 1001 (not Заказ-наряд)');
+    assert.equal(orderDocCheck.hasOfferBox, true, 'Order document must include offer acceptance section');
     assert.ok(orderDocCheck.scrollWidth <= orderDocCheck.innerWidth + 2);
     await cdp.eval(`closeMobileOrderDocument();`);
 
@@ -2250,6 +2256,147 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.deepEqual(filesAudit.blueHits, [], `Files tab must have zero blue accents: ${JSON.stringify(filesAudit.blueHits)}`);
     assert.ok(filesAudit.scrollWidth <= filesAudit.innerWidth + 2, `Files tab overflow: ${filesAudit.scrollWidth} > ${filesAudit.innerWidth}`);
     await cdp.screenshot('e2e_v217_files_registry.png');
+
+    // v2.1.8: Order Offer Document -> Electronic Accept -> Bilateral SMR Lock -> Addendum flow
+    await cdp.eval(`(() => {
+      localStorage.removeItem('se_mob_order_offer_v1_1001');
+      if (Array.isArray(window._curCardSubcontracts)) {
+        window._curCardSubcontracts.forEach((s) => {
+          if (s && String(s.task_id) === '1001') {
+            window.__e2eOrigSubPrice = s.price_agreed;
+            s.order_locked = false;
+            if (s.calculation_details) {
+              delete s.calculation_details.offer_acceptance;
+              delete s.calculation_details.addendums;
+            }
+          }
+        });
+      }
+      openMobileOrderDocument('1001');
+    })()`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('mobOfferConfirmChk') && document.getElementById('btnMobOfferAccept'))`), 4000);
+    await new Promise((r) => setTimeout(r, 150));
+    const orderOfferCheck = await cdp.eval(`(() => {
+      const modal = document.getElementById('mobOrderDocModal');
+      const title = modal.querySelector('.mob-doc-title')?.innerText || '';
+      const custKv = Array.from(modal.querySelectorAll('.mob-doc-kv-box .mob-sh-kv')).find((el) => el.innerText.includes('Заказчик'));
+      const custLblR = custKv ? custKv.querySelector('span').getBoundingClientRect() : null;
+      const custValR = custKv ? custKv.querySelector('b').getBoundingClientRect() : null;
+      const custGap = (custLblR && custValR) ? Math.round(custValR.left - custLblR.right) : 0;
+      const acceptBtn = document.getElementById('btnMobOfferAccept');
+      return {
+        title,
+        custGap,
+        acceptDisabledBefore: Boolean(acceptBtn && acceptBtn.disabled),
+        blueHits: ${v216BlueFinder}(modal),
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.ok(orderOfferCheck.title.includes('ЗАЯВКА № 1001'), `Order title must use task ID 1001, got: ${orderOfferCheck.title}`);
+    assert.ok(orderOfferCheck.custGap >= 8, `Customer label and name must have clear >=8px gap, got ${orderOfferCheck.custGap}`);
+    assert.equal(orderOfferCheck.acceptDisabledBefore, true, 'Accept button must remain disabled until confirmation checkbox checked');
+    assert.deepEqual(orderOfferCheck.blueHits, [], `Order offer modal must have zero blue accents: ${JSON.stringify(orderOfferCheck.blueHits)}`);
+    assert.ok(orderOfferCheck.scrollWidth <= orderOfferCheck.innerWidth + 2);
+    await cdp.screenshot('e2e_v218_order_offer.png');
+
+    // Check confirmation box & accept the order offer
+    await cdp.eval(`(() => {
+      const chk = document.getElementById('mobOfferConfirmChk');
+      chk.checked = true;
+      chk.dispatchEvent(new Event('change'));
+      document.getElementById('btnMobOfferAccept').click();
+    })()`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#mobOrderDocModal .mob-doc-offer-banner.is-accepted') && document.getElementById('btnMobOpenAddendum'))`), 4000);
+    await new Promise((r) => setTimeout(r, 150));
+    const acceptedCheck = await cdp.eval(`(() => {
+      const modal = document.getElementById('mobOrderDocModal');
+      const codeEl = modal.querySelector('.mob-doc-offer-banner.is-accepted code');
+      return {
+        bannerTxt: modal.querySelector('.mob-doc-offer-banner.is-accepted')?.innerText || '',
+        code: codeEl ? codeEl.innerText.trim() : '',
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.ok(acceptedCheck.bannerTxt.includes('Акцептовано сторонами'), 'Accepted banner must be shown');
+    assert.match(acceptedCheck.code, /^ACPT-1001-[0-9A-F]{4}$/, `Invalid acceptance code: ${acceptedCheck.code}`);
+    assert.ok(acceptedCheck.scrollWidth <= acceptedCheck.innerWidth + 2);
+    await cdp.screenshot('e2e_v218_order_accepted.png');
+    await cdp.eval(`closeMobileOrderDocument();`);
+
+    // Verify SMR tab is now bilaterally locked on mobile
+    await cdp.eval(`setCardTab('items'); if (window.setMobileSmrSlide) setMobileSmrSlide('spec');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#cardSmrCalculatorBlock .smr-offer-accepted-banner'))`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+    const smrLockCheck = await cdp.eval(`(() => {
+      const rowsBefore = (window._taskSmrSpec && window._taskSmrSpec['1001']) ? window._taskSmrSpec['1001'].length : 0;
+      window._addCardSmrLine('1001', 'port_6');
+      const rowsAfter = (window._taskSmrSpec && window._taskSmrSpec['1001']) ? window._taskSmrSpec['1001'].length : 0;
+      const nameInputs = Array.from(document.querySelectorAll('#cardSmrCalculatorBlock .smr-spec-row input'));
+      const saveBtn = document.getElementById('save_smr_spec_btn');
+      return {
+        hasLockBanner: Boolean(document.querySelector('#cardSmrCalculatorBlock .smr-offer-accepted-banner')),
+        allInputsDisabled: nameInputs.length > 0 && nameInputs.every((inp) => inp.disabled),
+        saveDisabled: Boolean(saveBtn && saveBtn.disabled),
+        rowsBefore,
+        rowsAfter,
+      };
+    })()`);
+    assert.equal(smrLockCheck.hasLockBanner, true, 'Locked SMR tab must display acceptance lock banner');
+    assert.equal(smrLockCheck.allInputsDisabled, true, 'All SMR inputs must be disabled after offer acceptance');
+    assert.equal(smrLockCheck.saveDisabled, true, 'Direct SMR save button must be disabled after offer acceptance');
+    assert.equal(smrLockCheck.rowsAfter, smrLockCheck.rowsBefore, 'Direct SMR line mutation must be blocked when accepted');
+    await cdp.screenshot('e2e_v218_smr_locked.png');
+
+    // Create & accept Addendum #1 via modal (+15000)
+    await cdp.eval(`openMobileAddendumModal('1001');`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('mobAddendumModal'))`), 4000);
+    await cdp.eval(`(() => {
+      document.getElementById('mobAddReason').value = 'Добавлено бурение перекрытия';
+      const delta = document.getElementById('mobAddDelta');
+      delta.value = '15000';
+      delta.dispatchEvent(new Event('input'));
+      const chk = document.getElementById('mobAddConfirmChk');
+      chk.checked = true;
+      chk.dispatchEvent(new Event('change'));
+      document.getElementById('btnMobSubmitAddendum').click();
+    })()`);
+    await cdp.eval(`openMobileOrderDocument('1001');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#mobOrderDocModal .mob-doc-addendum-item'))`), 4000);
+    await new Promise((r) => setTimeout(r, 150));
+    const addendumCheck = await cdp.eval(`(() => {
+      const modal = document.getElementById('mobOrderDocModal');
+      const totalTxt = modal.querySelector('.mob-doc-kv-box .mob-sh-kv.is-total b')?.innerText || '';
+      const dsTxt = modal.querySelector('.mob-doc-addendum-item')?.innerText || '';
+      return { totalTxt, dsTxt };
+    })()`);
+    assert.ok(addendumCheck.dsTxt.includes('Допсоглашение № 1'), `Missing Addendum #1: ${addendumCheck.dsTxt}`);
+    assert.ok(addendumCheck.dsTxt.includes('Добавлено бурение перекрытия'), 'Addendum reason missing');
+    assert.ok(addendumCheck.totalTxt.replace(/\s+/g, ' ').includes('62 500'), `Updated total after +15000 should be 62 500 ₽, got ${addendumCheck.totalTxt}`);
+    await cdp.screenshot('e2e_v218_order_addendum.png');
+
+    // Clean up v2.1.8 offer lock state before switching to desktop checks
+    await cdp.eval(`(() => {
+      closeMobileOrderDocument();
+      localStorage.removeItem('se_mob_order_offer_v1_1001');
+      if (Array.isArray(window._curCardSubcontracts)) {
+        window._curCardSubcontracts.forEach((s) => {
+          if (s && String(s.task_id) === '1001') {
+            s.order_locked = false;
+            if (window.__e2eOrigSubPrice !== undefined) s.price_agreed = window.__e2eOrigSubPrice;
+            if (s.calculation_details) {
+              delete s.calculation_details.offer_acceptance;
+              delete s.calculation_details.addendums;
+            }
+          }
+        });
+      }
+      const t = S.tasks.find((x) => String(x.id) === '1001');
+      if (t && window.__e2eOrigSubPrice !== undefined) t.price_agreed = window.__e2eOrigSubPrice;
+      delete window.__e2eOrigSubPrice;
+      if (typeof window.renderCardSmrCalculator === 'function') window.renderCardSmrCalculator('1001');
+    })()`);
 
     // App-wide horizontal swipes: Supply page, Tasks page, Company Hub, Chat sidebar
     await cdp.eval(`go('supply');`);

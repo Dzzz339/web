@@ -510,6 +510,7 @@
     var eid = String(t.id || '').replace(/'/g, "\\'");
     var cache = window.getMobileHubCache(t.id);
     var sum = window.computeCardHubSummary(t, cache);
+    var offerEval = window.evaluateMobileOrderOffer(t, sum);
     var effSt = ctx.effSt || (typeof resolveMobileTaskStatus === 'function' ? resolveMobileTaskStatus(t) : String(t.status || 'progress'));
     var fallbackStMap = { pending: 'Не распред.', progress: 'В работе', done: 'Готово', paid: 'Оплачен', cancelled: 'Отменен' };
     var stLbl = ctx.stLbl || (typeof getMobileStatusLabel === 'function' ? getMobileStatusLabel(effSt) : (fallbackStMap[effSt] || 'В работе'));
@@ -526,8 +527,8 @@
       : '<span class="mob-hub-st-pill st-' + hEsc(effSt) + '">' + hEsc(stLbl) + '</span>';
 
     var hdrRightBtns = isWorker
-      ? '<button type="button" class="mob-hub-doc-btn" onclick="window.openMobileOrderDocument(\'' + eid + '\')" title="Лист заявки (документ)">' + hIc('document', 'se-ic-xs') + '<span>Бланк</span></button>'
-      : ('<button type="button" class="mob-hub-ic mob-hub-doc-ic" onclick="window.openMobileOrderDocument(\'' + eid + '\')" title="Лист заявки (документ)">' + hIc('document', 'se-ic-sm') + '</button>' +
+      ? '<button type="button" class="mob-hub-doc-btn" onclick="window.openMobileOrderDocument(\'' + eid + '\')" title="Заявка-оферта (документ)">' + hIc('document', 'se-ic-xs') + '<span>Заявка</span></button>'
+      : ('<button type="button" class="mob-hub-ic mob-hub-doc-ic" onclick="window.openMobileOrderDocument(\'' + eid + '\')" title="Заявка-оферта (документ)">' + hIc('document', 'se-ic-sm') + '</button>' +
          '<button type="button" class="mob-hub-full-btn" onclick="window.toggleMobileCardFullMode(true)" title="Полная форма">⊞ Полная</button>');
 
     var hdrHtml = '<div class="mob-hub-hdr">' +
@@ -559,13 +560,18 @@
     } else {
       orderSubParts.push('Допы');
     }
+    var offerPillHtml = offerEval.isAccepted
+      ? '<span class="mob-hub-offer-pill is-accepted">Акцепт' + (offerEval.addendums.length ? (' · ДС ' + offerEval.addendums.length) : '') + '</span>'
+      : (offerEval.isSberStandardAuto
+          ? '<span class="mob-hub-offer-pill is-sber">Сбер · Стандарт</span>'
+          : '<span class="mob-hub-offer-pill is-pending">Оферта</span>');
     var orderBtnHtml = '<button type="button" class="mob-hub-order-strip" id="mobHubOrderBtn" onclick="window.openMobileHubSheet(\'order\', \'' + eid + '\')">' +
       '<span class="mob-hub-order-ic">' + hIcon('clipboard', '') + '</span>' +
       '<div class="mob-hub-order-info">' +
-        '<b>Заявка и условия</b>' +
+        '<b>Заявка и условия ' + offerPillHtml + '</b>' +
         '<span>' + hEsc(orderSubParts.join(' · ')) + '</span>' +
       '</div>' +
-      '<span class="mob-hub-order-val">' + (sum.orderTotal > 0 ? hMoney(sum.orderTotal) : 'Условия') + '</span>' +
+      '<span class="mob-hub-order-val">' + (offerEval.currentTotal > 0 ? hMoney(offerEval.currentTotal) : 'Условия') + '</span>' +
       '<span class="mob-tile-chev">›</span>' +
     '</button>';
 
@@ -1007,29 +1013,37 @@
           : '<div class="mob-sh-card-sub">Доп. работы и компенсация ГСМ не выделены отдельно</div>') +
       '</div>';
 
+      var offerSheetEval = window.evaluateMobileOrderOffer(t, sum);
+      var docOrderNum = window.getMobileOrderNumber(t, taskId);
+      var wDaysSheet = offerSheetEval.currentWorkDays || wDays;
+      var pDaysSheet = offerSheetEval.currentPaymentDays || pDays;
+      var sheetFinalAmt = Math.max(0, offerSheetEval.currentTotal - (hasAdv ? advAmt : 0) - (hasInt ? intAmt : 0));
+      badge = offerSheetEval.currentTotal > 0 ? hMoney(offerSheetEval.currentTotal) : 'Условия';
+
       body = '<div class="mob-sh-card">' +
-          '<div class="mob-sh-card-top"><b>№ ' + hEsc(ordNum) + ' · Прил. № ' + hEsc(appNum) + '</b><span class="mob-tile-badge is-slate">' + hEsc(curSub.contract_number ? ('Дог. ' + curSub.contract_number) : (t.workType || 'СКС')) + '</span></div>' +
+          '<div class="mob-sh-card-top"><b>Заявка № ' + hEsc(docOrderNum) + ' · Прил. № ' + hEsc(appNum) + '</b><span class="mob-tile-badge ' + (offerSheetEval.isAccepted ? 'is-green' : (offerSheetEval.isSberStandardAuto ? 'is-amber' : 'is-slate')) + '">' + hEsc(offerSheetEval.isAccepted ? 'Акцепт' : (curSub.contract_number ? ('Дог. ' + curSub.contract_number) : (t.workType || 'СКС'))) + '</span></div>' +
           '<div class="mob-sh-kv"><span>Адрес</span><b style="text-align:right;max-width:65%">' + hEsc(t.address || t.title || '—') + '</b></div>' +
           '<div class="mob-sh-kv"><span>Подрядчик</span><b>' + hEsc(t.contractor || curSub.contractor_name || '—') + '</b></div>' +
           (curSub.installer_fio ? '<div class="mob-sh-kv"><span>Бригадир / монтажник</span><b>' + hEsc(curSub.installer_fio) + '</b></div>' : '') +
           '<div class="mob-sh-kv"><span>Выход / Дедлайн</span><b>' + hEsc(rawVyhoda) + ' → ' + hEsc(rawDeadline) + '</b></div>' +
-          '<div class="mob-sh-kv"><span>Срок работ / оплаты</span><b>' + hEsc(wDays) + ' р.д. / ' + hEsc(pDays) + ' к.д.</b></div>' +
-          (contactStr ? '<div class="mob-sh-kv"><span>Контакт</span>' + (telHref ? ('<a href="tel:' + hEsc(telHref) + '" style="color:#2563EB;font-weight:700;text-align:right">' + hEsc(contactStr) + '</a>') : ('<b style="text-align:right">' + hEsc(contactStr) + '</b>')) + '</div>' : '') +
+          '<div class="mob-sh-kv"><span>Срок работ / оплаты</span><b>' + hEsc(wDaysSheet) + ' р.д. / ' + hEsc(pDaysSheet) + ' к.д.</b></div>' +
+          (contactStr ? '<div class="mob-sh-kv"><span>Контакт</span>' + (telHref ? ('<a href="tel:' + hEsc(telHref) + '" style="color:#C2571A;font-weight:600;text-align:right">' + hEsc(contactStr) + '</a>') : ('<b style="text-align:right">' + hEsc(contactStr) + '</b>')) + '</div>' : '') +
         '</div>' +
         '<div class="mob-sh-sec-lbl">Состав работ и расценки</div>' +
         worksRowsHtml +
         roadExtrasHtml +
         '<div class="mob-sh-card">' +
-          '<div class="mob-sh-card-top"><b>Условия оплаты</b><span class="mob-tile-badge is-green">' + hMoney(sum.orderTotal) + '</span></div>' +
+          '<div class="mob-sh-card-top"><b>Условия оплаты</b><span class="mob-tile-badge is-green">' + hMoney(offerSheetEval.currentTotal) + '</span></div>' +
           (hasAdv ? '<div class="mob-sh-kv"><span>Аванс (' + advPct + '%)</span><b>' + hMoney(advAmt) + '</b></div>' : '') +
           (hasInt ? '<div class="mob-sh-kv"><span>Промежуточный (' + intPct + '%)</span><b>' + hMoney(intAmt) + '</b></div>' : '') +
-          '<div class="mob-sh-kv is-total"><span>Окончательный расчёт (' + finPct + '%)</span><b>' + hMoney(finAmt) + '</b></div>' +
-          '<div class="mob-sh-card-sub">В течение ' + hEsc(pDays) + ' календарных дней после приёмки работ</div>' +
+          '<div class="mob-sh-kv is-total"><span>Окончательный расчёт (' + finPct + '%)</span><b>' + hMoney(sheetFinalAmt) + '</b></div>' +
+          '<div class="mob-sh-card-sub">В течение ' + hEsc(pDaysSheet) + ' календарных дней после приёмки работ</div>' +
         '</div>' +
         '<div class="mob-sh-foot-actions">' +
-          (sum.orderDoc ? '<button type="button" class="mob-sh-pri-btn" onclick="window.closeMobileHubSheet(); if(window.openDocumentEditor)window.openDocumentEditor({ documentId:' + Number(sum.orderDoc.id) + ', taskId:\'' + eid + '\' })">' + hIc('document', 'se-ic-sm') + ' Открыть Заказ-наряд (А4)</button>' : '') +
-          '<button type="button" class="' + (sum.orderDoc ? 'mob-sh-sec-btn' : 'mob-sh-pri-btn') + '" onclick="window.closeMobileHubSheet(); window.openMobileOrderDocument(\'' + eid + '\')">' + hIc('document', 'se-ic-sm') + ' Лист заявки (документ)</button>' +
-          (!isWorker ? '<button type="button" class="mob-sh-sec-btn" onclick="window._mobHubJumpTab(\'items\')">' + hIc('settings', 'se-ic-sm') + ' Редактировать в СМР</button>' : '') +
+          (sum.orderDoc ? '<button type="button" class="mob-sh-pri-btn" onclick="window.closeMobileHubSheet(); if(window.openDocumentEditor)window.openDocumentEditor({ documentId:' + Number(sum.orderDoc.id) + ', taskId:\'' + eid + '\' })">' + hIc('document', 'se-ic-sm') + ' Открыть Заявку (А4)</button>' : '') +
+          '<button type="button" class="' + (sum.orderDoc ? 'mob-sh-sec-btn' : 'mob-sh-pri-btn') + '" onclick="window.closeMobileHubSheet(); window.openMobileOrderDocument(\'' + eid + '\')">' + hIc('document', 'se-ic-sm') + ' ' + (offerSheetEval.isAccepted ? 'Заявка (акцепт · ДС)' : 'Заявка-оферта и акцепт') + '</button>' +
+          (!isWorker && !offerSheetEval.isAccepted ? '<button type="button" class="mob-sh-sec-btn" onclick="window._mobHubJumpTab(\'items\')">' + hIc('settings', 'se-ic-sm') + ' Редактировать в СМР</button>' : '') +
+          (offerSheetEval.isAccepted ? '<button type="button" class="mob-sh-sec-btn" onclick="window.closeMobileHubSheet(); window.openMobileAddendumModal(\'' + eid + '\')">+ Допсоглашение</button>' : '') +
         '</div>';
     } else if (kind === 'photo') {
       title = 'Фотоотчёт';
@@ -1209,8 +1223,8 @@
 
       body = docsHtml +
         '<div class="mob-sh-foot-actions">' +
-          '<button type="button" class="mob-sh-sec-btn" onclick="window.closeMobileHubSheet(); window.openMobileOrderDocument(\'' + eid + '\')">' + hIc('document', 'se-ic-sm') + ' Лист заявки (документ)</button>' +
-          (hCan('docs_generate') ? '<button type="button" class="mob-sh-pri-btn" onclick="window._mobHubJumpTab(\'files\')">+ Заказ-наряд / Письмо / Все файлы</button>' : '<button type="button" class="mob-sh-sec-btn" onclick="window._mobHubJumpTab(\'files\')">Все файлы объекта →</button>') +
+          '<button type="button" class="mob-sh-sec-btn" onclick="window.closeMobileHubSheet(); window.openMobileOrderDocument(\'' + eid + '\')">' + hIc('document', 'se-ic-sm') + ' Заявка-оферта (документ)</button>' +
+          (hCan('docs_generate') ? '<button type="button" class="mob-sh-pri-btn" onclick="window._mobHubJumpTab(\'files\')">+ Заявка / Письмо / Все файлы</button>' : '<button type="button" class="mob-sh-sec-btn" onclick="window._mobHubJumpTab(\'files\')">Все файлы объекта →</button>') +
         '</div>';
     } else if (kind === 'smr') {
       title = 'СМР подрядчика';
@@ -1260,10 +1274,209 @@
     '</div>';
   }
 
-  // ─── 6. ЛИСТ ЗАЯВКИ (МОБИЛЬНЫЙ А4-ДОКУМЕНТ БЕЗ ДЕКСТОП-ТАБЛИЦ) ───────────
+  // ─── 6. ДОКУМЕНТ «ЗАЯВКА» (ОФЕРТА, ЭЛЕКТРОННЫЙ АКЦЕПТ И ДОПСОГЛАШЕНИЯ) ──────
+
+  var OFFER_LS_PREFIX = 'se_mob_order_offer_v1_';
+
+  function _readOfferLocal(taskId) {
+    if (typeof localStorage === 'undefined' || !taskId) return {};
+    try {
+      var raw = localStorage.getItem(OFFER_LS_PREFIX + String(taskId));
+      var parsed = raw ? JSON.parse(raw) : {};
+      return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  function _writeOfferLocal(taskId, data) {
+    if (typeof localStorage === 'undefined' || !taskId) return;
+    try {
+      localStorage.setItem(OFFER_LS_PREFIX + String(taskId), JSON.stringify(data || {}));
+    } catch (_) {}
+  }
+
+  function _cloneSafe(val) {
+    try {
+      return JSON.parse(JSON.stringify(val));
+    } catch (_) {
+      return val;
+    }
+  }
+
+  function _formatStampDate(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso).slice(0, 16);
+    var dd = String(d.getDate()).padStart(2, '0');
+    var mm = String(d.getMonth() + 1).padStart(2, '0');
+    var yyyy = d.getFullYear();
+    var hh = String(d.getHours()).padStart(2, '0');
+    var mi = String(d.getMinutes()).padStart(2, '0');
+    return dd + '.' + mm + '.' + yyyy + ' ' + hh + ':' + mi;
+  }
+
+  window.getMobileOrderNumber = function(taskObj, fallbackId) {
+    var val = (taskObj && (taskObj.id || taskObj.task_id)) || fallbackId || '—';
+    return String(val);
+  };
+
+  window.generateMobileAcceptanceCode = function(orderNumber, total, isoTs, addendumIndex) {
+    var seed = String(orderNumber || '0') + '|' + Math.round(Number(total) || 0) + '|' + String(isoTs || '') + '|' + String(addendumIndex || '');
+    var hash = 2166136261;
+    for (var i = 0; i < seed.length; i++) {
+      hash ^= seed.charCodeAt(i);
+      hash = (hash + (hash << 1) + (hash << 4) + (hash << 7) + (hash << 8) + (hash << 24)) >>> 0;
+    }
+    var hex = ('0000' + (hash >>> 0).toString(16).toUpperCase()).slice(-4);
+    var cleanOrd = String(orderNumber || '0').replace(/[^a-zA-Z0-9а-яА-Я_-]/g, '');
+    return addendumIndex
+      ? ('ACPT-DS-' + cleanOrd + '-' + addendumIndex + '-' + hex)
+      : ('ACPT-' + cleanOrd + '-' + hex);
+  };
+
+  window.getMobileOrderOfferState = function(taskId, curSub) {
+    var tid = String(taskId || '');
+    var sub = curSub || null;
+    if (!sub && typeof window !== 'undefined' && Array.isArray(window._curCardSubcontracts)) {
+      sub = window._curCardSubcontracts.find(function(s) { return s && String(s.task_id) === tid; }) || null;
+    }
+    var calc = (sub && sub.calculation_details && typeof sub.calculation_details === 'object') ? sub.calculation_details : {};
+    var local = _readOfferLocal(tid);
+    var serverAdd = Array.isArray(calc.addendums) ? calc.addendums : [];
+    var localAdd = Array.isArray(local.addendums) ? local.addendums : [];
+    var seen = {};
+    var mergedAddendums = [];
+    serverAdd.concat(localAdd).forEach(function(item, idx) {
+      if (!item || typeof item !== 'object') return;
+      var k = item.id || (String(item.number || idx) + '|' + String(item.signature_code || item.accepted_at || ''));
+      if (seen[k]) return;
+      seen[k] = true;
+      mergedAddendums.push(item);
+    });
+    var serverOffer = (calc.offer_acceptance && typeof calc.offer_acceptance === 'object') ? calc.offer_acceptance : null;
+    var localOffer = (local.offer_acceptance && typeof local.offer_acceptance === 'object') ? local.offer_acceptance : null;
+    var effOffer = (localOffer && localOffer.status === 'accepted' && (!serverOffer || localAdd.length >= serverAdd.length))
+      ? localOffer
+      : (serverOffer || localOffer || null);
+    return {
+      offer: effOffer,
+      addendums: mergedAddendums
+    };
+  };
+
+  window.isMobileOrderAccepted = function(taskId, curSub) {
+    var st = window.getMobileOrderOfferState(taskId, curSub);
+    return Boolean(st.offer && st.offer.status === 'accepted');
+  };
+
+  window.evaluateMobileOrderOffer = function(taskObj, sum) {
+    var t = taskObj || {};
+    var s = sum || window.computeCardHubSummary(t, window.getMobileHubCache(t.id || t.task_id));
+    var curSub = s.subcontract || null;
+    var st = window.getMobileOrderOfferState(t.id || t.task_id, curSub);
+    var isSber = /сбер|sber/i.test(String(t.customer || ''));
+    var hasCustomWork = (s.orderLines || []).some(function(row) {
+      return !row || (Number(row.price) || 0) <= 0 || Boolean(row.is_custom || row.manual_override || row.isCustom || row.manualOverride);
+    });
+    var isSberStandardAuto = Boolean(isSber && (s.orderLines || []).length > 0 && Number(s.orderTotal) > 0 && (s.orderThirdParty || []).length === 0 && !hasCustomWork);
+    var op = s.orderParams || {};
+    var baseTotal = Number(st.offer && st.offer.total != null ? st.offer.total : s.orderTotal) || 0;
+    var baseWorkDays = Number(st.offer && st.offer.work_days != null ? st.offer.work_days : (op.work_days != null ? op.work_days : 5)) || 5;
+    var basePayDays = Number(st.offer && st.offer.payment_days != null ? st.offer.payment_days : (op.payment_days != null ? op.payment_days : 15)) || 15;
+    var curTotal = baseTotal;
+    var curWDays = baseWorkDays;
+    var curPDays = basePayDays;
+    (st.addendums || []).forEach(function(ds) {
+      if (!ds) return;
+      curTotal = Math.max(0, Math.round((curTotal + (Number(ds.delta_amount) || 0)) * 100) / 100);
+      if (ds.new_work_days != null && ds.new_work_days !== '' && Number(ds.new_work_days) > 0) {
+        curWDays = Number(ds.new_work_days);
+      }
+      if (ds.new_payment_days != null && ds.new_payment_days !== '' && Number(ds.new_payment_days) > 0) {
+        curPDays = Number(ds.new_payment_days);
+      }
+    });
+    var isAccepted = Boolean(st.offer && st.offer.status === 'accepted');
+    return {
+      status: isAccepted ? 'accepted' : 'pending',
+      isAccepted: isAccepted,
+      isSber: isSber,
+      isSberStandardAuto: isSberStandardAuto,
+      offer: st.offer,
+      addendums: st.addendums || [],
+      baseTotal: Math.round(baseTotal * 100) / 100,
+      currentTotal: Math.round(curTotal * 100) / 100,
+      currentWorkDays: curWDays,
+      currentPaymentDays: curPDays
+    };
+  };
+
+  function _refreshOrderOfferViews(taskId) {
+    if (typeof window.renderCardSmrCalculator === 'function') {
+      try { window.renderCardSmrCalculator(taskId); } catch (_) {}
+    }
+    if (typeof window.renderMobileWorkerSmrCard === 'function') {
+      try { window.renderMobileWorkerSmrCard(taskId); } catch (_) {}
+    }
+    var hubEl = (typeof document !== 'undefined') ? document.getElementById('mobCardV2Hub') : null;
+    if (hubEl && typeof window.renderMobileCardHub === 'function') {
+      var taskObj = getTaskById(taskId);
+      if (taskObj) {
+        try { hubEl.innerHTML = window.renderMobileCardHub(taskObj); } catch (_) {}
+      }
+    }
+  }
+
+  function _syncOfferToServerBestEffort(taskObj, taskId, curSub, offerObj, addendums, agreedTotal, sum) {
+    if (typeof window === 'undefined' || typeof window.api !== 'function') return Promise.resolve();
+    var cName = (curSub && curSub.contractor_name) || (taskObj && taskObj.contractor) || '';
+    if (!curSub && !cName) return Promise.resolve();
+    var calcBase = (curSub && curSub.calculation_details && typeof curSub.calculation_details === 'object')
+      ? _cloneSafe(curSub.calculation_details)
+      : {};
+    calcBase.lines = Array.isArray(calcBase.lines) && calcBase.lines.length ? calcBase.lines : _cloneSafe((sum && sum.orderLines) || []);
+    calcBase.third_party_lines = Array.isArray(calcBase.third_party_lines) ? calcBase.third_party_lines : _cloneSafe((sum && sum.orderThirdParty) || []);
+    calcBase.order_params = calcBase.order_params || _cloneSafe((sum && sum.orderParams) || {});
+    calcBase.order_params.work_days = offerObj.current_work_days || offerObj.work_days || calcBase.order_params.work_days;
+    calcBase.order_params.payment_days = offerObj.current_payment_days || offerObj.payment_days || calcBase.order_params.payment_days;
+    calcBase.offer_acceptance = _cloneSafe(offerObj);
+    calcBase.addendums = _cloneSafe(addendums || []);
+
+    var body = {
+      subcontract_id: (curSub && curSub.id) || null,
+      contractor_id: (curSub && curSub.contractor_id) || null,
+      contractor_name: cName,
+      own_company_id: (curSub && curSub.own_company_id) || (taskObj && taskObj.own_company_id) || null,
+      contractor_contract_id: (curSub && curSub.contractor_contract_id) || null,
+      price_list_id: (curSub && curSub.price_list_id) || null,
+      work_type: (curSub && curSub.work_type) || (taskObj && taskObj.workType) || 'Монтаж СКС',
+      price_agreed: Number(agreedTotal) || 0,
+      deadline: (curSub && curSub.deadline) || (taskObj && taskObj.deadline) || null,
+      order_params: calcBase.order_params,
+      calculation_details: calcBase,
+      order_locked: true
+    };
+    return window.api('/tasks/' + encodeURIComponent(taskId) + '/subcontract-wizard', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function(res) {
+      if (res && res.subcontract && Array.isArray(window._curCardSubcontracts)) {
+        var idx = window._curCardSubcontracts.findIndex(function(x) { return x && x.id === res.subcontract.id; });
+        if (idx >= 0) window._curCardSubcontracts[idx] = res.subcontract;
+      }
+      return res;
+    }).catch(function() { return null; });
+  }
 
   window.closeMobileOrderDocument = function() {
     var modal = document.getElementById('mobOrderDocModal');
+    if (modal) modal.remove();
+  };
+
+  window.closeMobileAddendumModal = function() {
+    var modal = document.getElementById('mobAddendumModal');
     if (modal) modal.remove();
   };
 
@@ -1271,13 +1484,16 @@
     var id = taskId || (typeof S !== 'undefined' && S.cardId);
     var t = getTaskById(id) || {};
     var sum = window.computeCardHubSummary(t, window.getMobileHubCache(id));
+    var evalOffer = window.evaluateMobileOrderOffer(t, sum);
+    var docOrderNum = window.getMobileOrderNumber(t, id);
     var lines = [
-      'ЗАЯВКА № ' + (t.id || id || '—'),
+      'ЗАЯВКА № ' + docOrderNum,
       'Адрес: ' + (t.address || t.title || '—'),
       'Заказчик: ' + (t.customer || '—'),
       'Подрядчик: ' + (t.contractor || (sum.subcontract && sum.subcontract.contractor_name) || '—'),
+      'Срок работ / оплаты: ' + evalOffer.currentWorkDays + ' р.д. / ' + evalOffer.currentPaymentDays + ' к.д.',
       '',
-      'Работы:'
+      'Смета работ:'
     ];
     sum.orderLines.forEach(function(r, idx) {
       var rSum = Number(r.sum != null ? r.sum : ((Number(r.qty) || 0) * (Number(r.price) || 0))) || 0;
@@ -1289,7 +1505,17 @@
       if (sum.orderRoadSum > 0) lines.push('Дорога / ГСМ: ' + hMoney(sum.orderRoadSum));
       if (sum.orderExtrasSum > 0) lines.push('Доп. работы: ' + hMoney(sum.orderExtrasSum));
     }
-    lines.push('Итого по заявке: ' + hMoney(sum.orderTotal));
+    lines.push('Итого по заявке: ' + hMoney(evalOffer.currentTotal));
+    if (evalOffer.isAccepted && evalOffer.offer) {
+      lines.push('Статус оферты: АКЦЕПТОВАНО (' + (evalOffer.offer.signature_code || '') + ') от ' + _formatStampDate(evalOffer.offer.accepted_at));
+    }
+    if (evalOffer.addendums.length) {
+      lines.push('', 'Допсоглашения:');
+      evalOffer.addendums.forEach(function(ds) {
+        var deltaSign = Number(ds.delta_amount) >= 0 ? ('+' + hMoney(ds.delta_amount)) : ('-' + hMoney(Math.abs(ds.delta_amount)));
+        lines.push('ДС № ' + ds.number + ': ' + (ds.reason || '') + ' (' + deltaSign + ') -> ' + hMoney(ds.new_total));
+      });
+    }
     var txt = lines.join('\n');
     if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(txt).then(function() {
@@ -1306,22 +1532,44 @@
     if (typeof document === 'undefined') return;
     var id = taskId || (typeof S !== 'undefined' && S.cardId);
     var t = getTaskById(id) || {};
-    var eid = String(t.id || id || '').replace(/'/g, "\\'");
-    var sum = window.computeCardHubSummary(t, window.getMobileHubCache(t.id || id));
+    var tid = String(t.id || id || '');
+    var eid = tid.replace(/'/g, "\\'");
+    var sum = window.computeCardHubSummary(t, window.getMobileHubCache(tid));
+    var evalOffer = window.evaluateMobileOrderOffer(t, sum);
     var op = sum.orderParams || {};
     var curSub = sum.subcontract || {};
     var appNum = op.appendix_num != null ? op.appendix_num : 2;
-    var ordNum = op.order_num != null ? op.order_num : (curSub.id || t.id || '—');
-    var wDays = op.work_days != null ? op.work_days : '—';
-    var pDays = op.payment_days != null ? op.payment_days : '—';
+    var docOrderNum = window.getMobileOrderNumber(t, id);
+    var wDays = evalOffer.currentWorkDays;
+    var pDays = evalOffer.currentPaymentDays;
     var hasAdv = Boolean(op.has_advance);
     var advPct = op.advance_pct != null ? Number(op.advance_pct) : 0;
-    var advAmt = op.advance_amount != null ? Number(op.advance_amount) : (hasAdv ? Math.round(sum.orderTotal * (advPct / 100)) : 0);
+    var advAmt = op.advance_amount != null ? Number(op.advance_amount) : (hasAdv ? Math.round(evalOffer.currentTotal * (advPct / 100)) : 0);
     var dl = t.deadline ? String(t.deadline).slice(0, 10).split('-').reverse().join('.') : '—';
     var created = t.dateZayavki ? String(t.dateZayavki).slice(0, 10).split('-').reverse().join('.') : '—';
 
     var existing = document.getElementById('mobOrderDocModal');
     if (existing) existing.remove();
+
+    var bannerHtml = '';
+    if (evalOffer.isAccepted && evalOffer.offer) {
+      var off = evalOffer.offer;
+      bannerHtml = '<div class="mob-doc-offer-banner is-accepted">' +
+        '<div class="mob-doc-offer-b-top"><b>Акцептовано сторонами</b><code>' + hEsc(off.signature_code || '') + '</code></div>' +
+        '<div class="mob-doc-offer-b-sub">' + hEsc(off.accepted_by_name || 'Подписант') + ' · ' + hEsc(_formatStampDate(off.accepted_at)) + (off.mode === 'sber_auto_standard' ? ' · Стандарт Сбер по прайсу' : '') + '</div>' +
+        '<div class="mob-doc-offer-b-note">Смета, сроки и расчёт зафиксированы. Прямое редактирование закрыто — изменения возможны только через Допсоглашение.</div>' +
+      '</div>';
+    } else if (evalOffer.isSberStandardAuto) {
+      bannerHtml = '<div class="mob-doc-offer-banner is-sber">' +
+        '<div class="mob-doc-offer-b-top"><b>Сбер · Стандарт по прайсу</b><span>Авто-оферта</span></div>' +
+        '<div class="mob-doc-offer-b-note">Позиции и расценки полностью соответствуют стандартному прайсу — заявка сформирована и готова к акцепту на исполнение.</div>' +
+      '</div>';
+    } else {
+      bannerHtml = '<div class="mob-doc-offer-banner is-pending">' +
+        '<div class="mob-doc-offer-b-top"><b>Оферта ожидает акцепта</b><span>Основание для работ и расчёта</span></div>' +
+        '<div class="mob-doc-offer-b-note">Подписание (акцепт) сторонами фиксирует стоимость, сроки и условия оплаты. После акцепта правки вносятся только допсоглашением.</div>' +
+      '</div>';
+    }
 
     var rowsHtml = sum.orderLines.length ? sum.orderLines.map(function(row, idx) {
       var rSum = Number(row.sum != null ? row.sum : ((Number(row.qty) || 0) * (Number(row.price) || 0))) || 0;
@@ -1338,6 +1586,43 @@
       '</div>';
     }).join('') : '';
 
+    var addendumsHtml = '';
+    if (evalOffer.addendums.length) {
+      addendumsHtml = '<div class="mob-doc-addendums-list">' + evalOffer.addendums.map(function(ds) {
+        var deltaNum = Number(ds.delta_amount) || 0;
+        var deltaStr = (deltaNum >= 0 ? '+' : '−') + hMoney(Math.abs(deltaNum));
+        var termParts = [];
+        if (ds.new_work_days) termParts.push('Срок работ: ' + ds.new_work_days + ' р.д.');
+        if (ds.new_payment_days) termParts.push('Оплата: ' + ds.new_payment_days + ' к.д.');
+        return '<div class="mob-doc-addendum-item">' +
+          '<div class="mob-doc-add-top"><b>Допсоглашение № ' + hEsc(ds.number) + '</b><span>' + hEsc(deltaStr) + ' → ' + hMoney(ds.new_total) + '</span></div>' +
+          '<div class="mob-doc-add-reason">' + hEsc(ds.reason || 'Изменение условий') + '</div>' +
+          (termParts.length ? '<div class="mob-doc-add-meta">' + hEsc(termParts.join(' · ')) + '</div>' : '') +
+          '<div class="mob-doc-add-meta">' + hEsc(ds.accepted_by_name || 'Подписант') + ' · ' + hEsc(_formatStampDate(ds.accepted_at)) + ' · <code>' + hEsc(ds.signature_code || '') + '</code></div>' +
+        '</div>';
+      }).join('') + '</div>';
+    }
+
+    var offerSectionNum = extrasHtml ? '4.' : '3.';
+    var offerSectionHtml = evalOffer.isAccepted
+      ? ('<div class="mob-doc-sec">' + offerSectionNum + ' Электронный акцепт и допсоглашения</div>' +
+         '<div class="mob-doc-offer-box is-locked">' +
+           '<div class="mob-doc-offer-txt">Оферта акцептована сторонами и имеет силу подписанной Заявки (основание для СМР и расчётов). Одностороннее изменение сметы или сроков заблокировано.</div>' +
+           addendumsHtml +
+           '<button type="button" class="btn btn-sm btn-primary mob-doc-addendum-btn" id="btnMobOpenAddendum" onclick="window.openMobileAddendumModal(\'' + eid + '\')">+ Оформить допсоглашение</button>' +
+         '</div>')
+      : ('<div class="mob-doc-sec">' + offerSectionNum + ' Оферта и электронный акцепт</div>' +
+         '<div class="mob-doc-offer-box">' +
+           '<div class="mob-doc-offer-txt">Настоящая Заявка является офертой и приложением к Договору субподряда. Нажимая «Акцептовать», сторона подтверждает состав сметы, сроки и порядок оплаты (аналог простой электронной подписи).</div>' +
+           '<label class="mob-doc-chk-row" for="mobOfferConfirmChk">' +
+             '<input type="checkbox" id="mobOfferConfirmChk" onchange="var b=document.getElementById(\'btnMobOfferAccept\');if(b)b.disabled=!this.checked;">' +
+             '<span>Подтверждаю смету, сроки и условия оплаты (электронный акцепт)</span>' +
+           '</label>' +
+           '<button type="button" class="btn btn-sm btn-primary mob-doc-accept-btn" id="btnMobOfferAccept" disabled onclick="window.acceptMobileOrderOffer(\'' + eid + '\')">' +
+             (evalOffer.isSberStandardAuto ? 'Акцептовать (стандарт Сбер)' : 'Акцептовать заявку') +
+           '</button>' +
+         '</div>');
+
     var modal = document.createElement('div');
     modal.id = 'mobOrderDocModal';
     modal.className = 'mob-doc-modal-overlay';
@@ -1347,29 +1632,33 @@
 
     modal.innerHTML = '<div class="mob-doc-paper">' +
       '<div class="mob-doc-topbar">' +
-        '<span class="mob-doc-topbar-lbl">ЛИСТ ЗАЯВКИ № ' + hEsc(t.id || id) + '</span>' +
+        '<span class="mob-doc-topbar-lbl">ЗАЯВКА № ' + hEsc(docOrderNum) + '</span>' +
         '<button type="button" class="mob-sh-close" onclick="window.closeMobileOrderDocument()">✕</button>' +
       '</div>' +
       '<div class="mob-doc-body">' +
-        '<div class="mob-doc-title">ЗАКАЗ-НАРЯД № ' + hEsc(ordNum) + ' (Прил. № ' + hEsc(appNum) + ')</div>' +
-        '<div class="mob-doc-sub">Заявка в системе: № ' + hEsc(t.id || id) + ' · Дата: ' + hEsc(created) + ' · Срок: ' + hEsc(dl) + '</div>' +
+        '<div class="mob-doc-title">ЗАЯВКА № ' + hEsc(docOrderNum) + ' (Прил. № ' + hEsc(appNum) + ')</div>' +
+        '<div class="mob-doc-sub">Оферта к Договору субподряда' + (curSub.contract_number ? (' № ' + hEsc(curSub.contract_number)) : '') + ' · Дата: ' + hEsc(created) + ' · Срок: ' + hEsc(dl) + '</div>' +
+        bannerHtml +
         '<div class="mob-doc-kv-box">' +
-          '<div class="mob-sh-kv"><span>Объект</span><b style="text-align:right;max-width:66%">' + hEsc(t.address || t.title || '—') + '</b></div>' +
+          '<div class="mob-sh-kv"><span>Объект</span><b>' + hEsc(t.address || t.title || '—') + '</b></div>' +
           '<div class="mob-sh-kv"><span>Заказчик</span><b>' + hEsc(t.customer || '—') + '</b></div>' +
           '<div class="mob-sh-kv"><span>Подрядчик</span><b>' + hEsc(t.contractor || curSub.contractor_name || '—') + '</b></div>' +
           (curSub.installer_fio ? '<div class="mob-sh-kv"><span>Исполнитель</span><b>' + hEsc(curSub.installer_fio) + '</b></div>' : '') +
+          (curSub.contract_number ? '<div class="mob-sh-kv"><span>Договор</span><b>№ ' + hEsc(curSub.contract_number) + '</b></div>' : '') +
           (sum.orderDistanceKm > 0 ? '<div class="mob-sh-kv"><span>Дорога (км)</span><b>' + sum.orderDistanceKm + ' км</b></div>' : '') +
         '</div>' +
-        '<div class="mob-doc-sec">1. Перечень и стоимость работ</div>' +
+        '<div class="mob-doc-sec">1. Смета: перечень и стоимость работ</div>' +
         rowsHtml +
         (extrasHtml ? ('<div class="mob-doc-sec">2. Дорога, ГСМ и доп. работы</div>' + extrasHtml) : '') +
-        '<div class="mob-doc-sec">' + (extrasHtml ? '3.' : '2.') + ' Итого и условия оплаты</div>' +
+        '<div class="mob-doc-sec">' + (extrasHtml ? '3.' : '2.') + ' Итого, сроки и условия оплаты</div>' +
         '<div class="mob-doc-kv-box">' +
-          '<div class="mob-sh-kv is-total"><span>Итого к выплате</span><b>' + hMoney(sum.orderTotal) + '</b></div>' +
+          '<div class="mob-sh-kv is-total"><span>Итого по заявке</span><b>' + hMoney(evalOffer.currentTotal) + '</b></div>' +
+          (evalOffer.addendums.length ? ('<div class="mob-sh-kv"><span>Базовая сумма (оферта)</span><b>' + hMoney(evalOffer.baseTotal) + '</b></div>') : '') +
           '<div class="mob-sh-kv"><span>Срок работ / оплаты</span><b>' + hEsc(wDays) + ' р.д. / ' + hEsc(pDays) + ' к.д.</b></div>' +
           (hasAdv ? '<div class="mob-sh-kv"><span>Аванс (' + advPct + '%)</span><b>' + hMoney(advAmt) + '</b></div>' : '') +
           '<div class="mob-sh-kv"><span>Отгрузок / ТМЦ</span><b>' + sum.shipmentsTotal + ' отгр. · ' + sum.tmcCount + ' поз.</b></div>' +
         '</div>' +
+        offerSectionHtml +
       '</div>' +
       '<div class="mob-doc-actions">' +
         '<button type="button" class="mob-sh-sec-btn" onclick="window.copyMobileOrderText(\'' + eid + '\')">' + hIc('clipboard', 'se-ic-sm') + ' Копировать</button>' +
@@ -1377,6 +1666,320 @@
       '</div>' +
     '</div>';
     document.body.appendChild(modal);
+  };
+
+  window.acceptMobileOrderOffer = function(taskId) {
+    var id = String(taskId || (typeof S !== 'undefined' && S.cardId) || '');
+    if (!id) return null;
+    if (typeof document !== 'undefined') {
+      var chk = document.getElementById('mobOfferConfirmChk');
+      if (chk && !chk.checked) {
+        if (typeof showToast === 'function') showToast('Отметьте подтверждение условий оферты', 'warning');
+        return null;
+      }
+    }
+    var t = getTaskById(id) || { id: id };
+    var sum = window.computeCardHubSummary(t, window.getMobileHubCache(id));
+    var evalOffer = window.evaluateMobileOrderOffer(t, sum);
+    var curSub = sum.subcontract || ((typeof window !== 'undefined' && Array.isArray(window._curCardSubcontracts))
+      ? (window._curCardSubcontracts.find(function(s) { return s && String(s.task_id) === id; }) || null)
+      : null);
+    if (evalOffer.isAccepted && evalOffer.offer) {
+      return evalOffer.offer;
+    }
+
+    var op = sum.orderParams || {};
+    var ordNum = window.getMobileOrderNumber(t, id);
+    var acceptedAt = new Date().toISOString();
+    var userObj = (typeof S !== 'undefined' && S.user) ? S.user : {};
+    var signerName = userObj.fullName || userObj.full_name || userObj.name || userObj.username || 'Представитель стороны';
+    var signerRole = userObj.role || 'user';
+    var wDays = op.work_days != null ? Number(op.work_days) || 5 : 5;
+    var pDays = op.payment_days != null ? Number(op.payment_days) || 15 : 15;
+    var hasAdv = Boolean(op.has_advance);
+    var advPct = op.advance_pct != null ? Number(op.advance_pct) : 0;
+    var advAmt = op.advance_amount != null ? Number(op.advance_amount) : (hasAdv ? Math.round(sum.orderTotal * (advPct / 100)) : 0);
+    var mode = evalOffer.isSberStandardAuto ? 'sber_auto_standard' : 'manual_offer';
+    var sigCode = window.generateMobileAcceptanceCode(ordNum, sum.orderTotal, acceptedAt);
+
+    var offerSnapshot = {
+      status: 'accepted',
+      order_number: ordNum,
+      appendix_num: op.appendix_num != null ? Number(op.appendix_num) : 2,
+      total: Math.round(Number(sum.orderTotal || 0) * 100) / 100,
+      current_total: Math.round(Number(sum.orderTotal || 0) * 100) / 100,
+      work_days: wDays,
+      current_work_days: wDays,
+      payment_days: pDays,
+      current_payment_days: pDays,
+      has_advance: hasAdv,
+      advance_pct: advPct,
+      advance_amount: advAmt,
+      lines: _cloneSafe(sum.orderLines || []),
+      third_party_lines: _cloneSafe(sum.orderThirdParty || []),
+      accepted_at: acceptedAt,
+      accepted_by_name: signerName,
+      accepted_by_role: signerRole,
+      accepted_by_user_id: userObj.id || null,
+      mode: mode,
+      signature_code: sigCode
+    };
+
+    var st = window.getMobileOrderOfferState(id, curSub);
+    _writeOfferLocal(id, { offer_acceptance: offerSnapshot, addendums: st.addendums || [] });
+
+    if (curSub) {
+      curSub.calculation_details = curSub.calculation_details || {};
+      curSub.calculation_details.offer_acceptance = offerSnapshot;
+      curSub.calculation_details.addendums = st.addendums || [];
+      curSub.order_locked = true;
+    }
+    var cached = window.getMobileHubCache(id);
+    if (cached && Array.isArray(cached.subcontracts)) {
+      cached.subcontracts.forEach(function(sc) {
+        if (sc && String(sc.task_id) === id) {
+          sc.calculation_details = sc.calculation_details || {};
+          sc.calculation_details.offer_acceptance = offerSnapshot;
+          sc.calculation_details.addendums = st.addendums || [];
+          sc.order_locked = true;
+        }
+      });
+      window.updateMobileHubCache(id, { subcontracts: cached.subcontracts });
+    }
+
+    _syncOfferToServerBestEffort(t, id, curSub, offerSnapshot, st.addendums || [], offerSnapshot.total, sum);
+    if (t.assignmentStatus !== 'accepted' && t.assignment_status !== 'accepted' && typeof window.api === 'function') {
+      window.api('/tasks/' + encodeURIComponent(id) + '/accept', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      }).catch(function() { return null; });
+      t.assignmentStatus = 'accepted';
+      t.assignment_status = 'accepted';
+    }
+
+    if (typeof showToast === 'function') {
+      showToast('✓ Заявка № ' + ordNum + ' акцептована (' + sigCode + ')', 'success');
+    }
+    if (typeof document !== 'undefined' && document.getElementById('mobOrderDocModal')) {
+      window.openMobileOrderDocument(id);
+    }
+    _refreshOrderOfferViews(id);
+    return offerSnapshot;
+  };
+
+  window.openMobileAddendumModal = function(taskId) {
+    if (typeof document === 'undefined') return;
+    var id = String(taskId || (typeof S !== 'undefined' && S.cardId) || '');
+    var t = getTaskById(id) || { id: id };
+    var eid = id.replace(/'/g, "\\'");
+    var sum = window.computeCardHubSummary(t, window.getMobileHubCache(id));
+    var evalOffer = window.evaluateMobileOrderOffer(t, sum);
+    if (!evalOffer.isAccepted) {
+      if (typeof showToast === 'function') showToast('Сначала акцептуйте основную Заявку', 'warning');
+      window.openMobileOrderDocument(id);
+      return;
+    }
+
+    var nextNum = evalOffer.addendums.length + 1;
+    var docOrderNum = window.getMobileOrderNumber(t, id);
+    var old = document.getElementById('mobAddendumModal');
+    if (old) old.remove();
+
+    var modal = document.createElement('div');
+    modal.id = 'mobAddendumModal';
+    modal.className = 'mob-doc-modal-overlay mob-addendum-overlay';
+    modal.addEventListener('click', function(e) {
+      if (e.target === modal) window.closeMobileAddendumModal();
+    });
+
+    modal.innerHTML = '<div class="mob-doc-paper mob-addendum-paper">' +
+      '<div class="mob-doc-topbar">' +
+        '<span class="mob-doc-topbar-lbl">ДОПСОГЛАШЕНИЕ № ' + nextNum + ' К ЗАЯВКЕ № ' + hEsc(docOrderNum) + '</span>' +
+        '<button type="button" class="mob-sh-close" onclick="window.closeMobileAddendumModal()">✕</button>' +
+      '</div>' +
+      '<div class="mob-doc-body">' +
+        '<div class="mob-doc-kv-box">' +
+          '<div class="mob-sh-kv"><span>Текущая сумма</span><b>' + hMoney(evalOffer.currentTotal) + '</b></div>' +
+          '<div class="mob-sh-kv"><span>Текущие сроки</span><b>' + hEsc(evalOffer.currentWorkDays) + ' р.д. / ' + hEsc(evalOffer.currentPaymentDays) + ' к.д.</b></div>' +
+        '</div>' +
+        '<label class="mob-add-field">' +
+          '<span>Причина / основание изменений *</span>' +
+          '<textarea id="mobAddReason" rows="3" placeholder="Например: добавлено алмазное бурение и 20 м кабеля на объекте"></textarea>' +
+        '</label>' +
+        '<label class="mob-add-field">' +
+          '<span>Изменение суммы (± ₽)</span>' +
+          '<input type="number" id="mobAddDelta" step="any" value="0" oninput="window._updateMobAddendumPreview(' + Number(evalOffer.currentTotal) + ')">' +
+        '</label>' +
+        '<div class="mob-add-preview-row" id="mobAddNewTotalPreview">Было: ' + hMoney(evalOffer.currentTotal) + ' → Станет: <b>' + hMoney(evalOffer.currentTotal) + '</b></div>' +
+        '<div class="mob-add-terms-grid">' +
+          '<label class="mob-add-field">' +
+            '<span>Новый срок работ (р.д.)</span>' +
+            '<input type="number" id="mobAddWorkDays" min="1" placeholder="' + hEsc(evalOffer.currentWorkDays) + '">' +
+          '</label>' +
+          '<label class="mob-add-field">' +
+            '<span>Новый срок оплаты (к.д.)</span>' +
+            '<input type="number" id="mobAddPayDays" min="1" placeholder="' + hEsc(evalOffer.currentPaymentDays) + '">' +
+          '</label>' +
+        '</div>' +
+        '<label class="mob-doc-chk-row" for="mobAddConfirmChk">' +
+          '<input type="checkbox" id="mobAddConfirmChk" onchange="var b=document.getElementById(\'btnMobSubmitAddendum\');if(b)b.disabled=!this.checked;">' +
+          '<span>Подтверждаю условия допсоглашения (электронный акцепт ДС)</span>' +
+        '</label>' +
+      '</div>' +
+      '<div class="mob-doc-actions">' +
+        '<button type="button" class="mob-sh-sec-btn" onclick="window.closeMobileAddendumModal()">Отмена</button>' +
+        '<button type="button" class="mob-sh-pri-btn" id="btnMobSubmitAddendum" disabled onclick="window.submitMobileAddendum(\'' + eid + '\')">Акцептовать ДС</button>' +
+      '</div>' +
+    '</div>';
+
+    document.body.appendChild(modal);
+  };
+
+  window._updateMobAddendumPreview = function(baseTotal) {
+    var deltaEl = document.getElementById('mobAddDelta');
+    var prevEl = document.getElementById('mobAddNewTotalPreview');
+    if (!prevEl) return;
+    var delta = deltaEl ? (parseFloat(deltaEl.value) || 0) : 0;
+    var nextTotal = Math.round((Number(baseTotal || 0) + delta) * 100) / 100;
+    prevEl.innerHTML = 'Было: ' + hMoney(baseTotal) + ' → Станет: <b>' + hMoney(nextTotal) + '</b>';
+  };
+
+  window.submitMobileAddendum = function(taskId, directData) {
+    var id = String(taskId || (typeof S !== 'undefined' && S.cardId) || '');
+    if (!id) return null;
+    var t = getTaskById(id) || { id: id };
+    var sum = window.computeCardHubSummary(t, window.getMobileHubCache(id));
+    var evalOffer = window.evaluateMobileOrderOffer(t, sum);
+    if (!evalOffer.isAccepted || !evalOffer.offer) {
+      if (typeof showToast === 'function') showToast('Нельзя оформить ДС без акцепта Заявки', 'warning');
+      return null;
+    }
+
+    var reason = '';
+    var delta = 0;
+    var newWDays = null;
+    var newPDays = null;
+    if (directData && typeof directData === 'object') {
+      reason = String(directData.reason || '').trim();
+      delta = Number(directData.delta_amount) || 0;
+      newWDays = directData.new_work_days ? Number(directData.new_work_days) : null;
+      newPDays = directData.new_payment_days ? Number(directData.new_payment_days) : null;
+    } else if (typeof document !== 'undefined') {
+      var reasonEl = document.getElementById('mobAddReason');
+      var deltaEl = document.getElementById('mobAddDelta');
+      var wEl = document.getElementById('mobAddWorkDays');
+      var pEl = document.getElementById('mobAddPayDays');
+      var chkEl = document.getElementById('mobAddConfirmChk');
+      reason = reasonEl ? String(reasonEl.value || '').trim() : '';
+      delta = deltaEl ? (parseFloat(deltaEl.value) || 0) : 0;
+      newWDays = (wEl && wEl.value) ? Math.max(1, parseInt(wEl.value, 10) || 0) : null;
+      newPDays = (pEl && pEl.value) ? Math.max(1, parseInt(pEl.value, 10) || 0) : null;
+      if (chkEl && !chkEl.checked) {
+        if (typeof showToast === 'function') showToast('Подтвердите акцепт допсоглашения', 'warning');
+        return null;
+      }
+    }
+
+    if (!reason) {
+      if (typeof showToast === 'function') showToast('Укажите причину допсоглашения', 'warning');
+      return null;
+    }
+    var newTotal = Math.round((evalOffer.currentTotal + delta) * 100) / 100;
+    if (newTotal < 0) {
+      if (typeof showToast === 'function') showToast('Итоговая сумма после ДС не может быть меньше 0 ₽', 'warning');
+      return null;
+    }
+
+    var nextNum = evalOffer.addendums.length + 1;
+    var docOrderNum = window.getMobileOrderNumber(t, id);
+    var acceptedAt = new Date().toISOString();
+    var userObj = (typeof S !== 'undefined' && S.user) ? S.user : {};
+    var signerName = userObj.fullName || userObj.full_name || userObj.name || userObj.username || 'Представитель стороны';
+    var signerRole = userObj.role || 'user';
+    var sigCode = window.generateMobileAcceptanceCode(docOrderNum, newTotal, acceptedAt, nextNum);
+
+    var dsItem = {
+      id: 'ds-' + nextNum + '-' + Date.now(),
+      number: nextNum,
+      reason: reason,
+      delta_amount: Math.round(delta * 100) / 100,
+      previous_total: evalOffer.currentTotal,
+      new_total: newTotal,
+      new_work_days: newWDays || null,
+      new_payment_days: newPDays || null,
+      accepted_at: acceptedAt,
+      accepted_by_name: signerName,
+      accepted_by_role: signerRole,
+      accepted_by_user_id: userObj.id || null,
+      signature_code: sigCode
+    };
+
+    var updatedOffer = _cloneSafe(evalOffer.offer);
+    updatedOffer.current_total = newTotal;
+    if (newWDays) updatedOffer.current_work_days = newWDays;
+    if (newPDays) updatedOffer.current_payment_days = newPDays;
+    var nextAddendums = evalOffer.addendums.concat([dsItem]);
+
+    _writeOfferLocal(id, { offer_acceptance: updatedOffer, addendums: nextAddendums });
+
+    var curSub = sum.subcontract || ((typeof window !== 'undefined' && Array.isArray(window._curCardSubcontracts))
+      ? (window._curCardSubcontracts.find(function(s) { return s && String(s.task_id) === id; }) || null)
+      : null);
+    if (curSub) {
+      curSub.calculation_details = curSub.calculation_details || {};
+      curSub.calculation_details.offer_acceptance = updatedOffer;
+      curSub.calculation_details.addendums = nextAddendums;
+      curSub.calculation_details.order_params = curSub.calculation_details.order_params || {};
+      if (newWDays) curSub.calculation_details.order_params.work_days = newWDays;
+      if (newPDays) curSub.calculation_details.order_params.payment_days = newPDays;
+      curSub.price_agreed = newTotal;
+      curSub.order_locked = true;
+    }
+    t.price_agreed = newTotal;
+    var cached = window.getMobileHubCache(id);
+    if (cached && Array.isArray(cached.subcontracts)) {
+      cached.subcontracts.forEach(function(sc) {
+        if (sc && String(sc.task_id) === id) {
+          sc.calculation_details = sc.calculation_details || {};
+          sc.calculation_details.offer_acceptance = updatedOffer;
+          sc.calculation_details.addendums = nextAddendums;
+          sc.price_agreed = newTotal;
+          sc.order_locked = true;
+        }
+      });
+      window.updateMobileHubCache(id, { subcontracts: cached.subcontracts });
+    }
+
+    _syncOfferToServerBestEffort(t, id, curSub, updatedOffer, nextAddendums, newTotal, sum);
+    if (!hIsWorker() && typeof window.api === 'function') {
+      window.api('/documents/save', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          task_id: id,
+          subcontract_id: (curSub && curSub.id) || null,
+          doc_type: 'other',
+          doc_number: 'ДС-' + docOrderNum + '-' + nextNum,
+          doc_date: acceptedAt.slice(0, 10),
+          title: 'Допсоглашение № ' + nextNum + ' к Заявке № ' + docOrderNum,
+          status: 'signed',
+          content_html: '<h3>Допсоглашение № ' + nextNum + ' к Заявке № ' + hEsc(docOrderNum) + '</h3>' +
+            '<p><b>Основание:</b> ' + hEsc(reason) + '</p>' +
+            '<p><b>Сумма:</b> ' + hMoney(dsItem.previous_total) + ' → ' + hMoney(newTotal) + ' (' + sigCode + ')</p>'
+        })
+      }).catch(function() { return null; });
+    }
+
+    window.closeMobileAddendumModal();
+    if (typeof showToast === 'function') {
+      showToast('✓ Допсоглашение № ' + nextNum + ' акцептовано (' + sigCode + ')', 'success');
+    }
+    if (typeof document !== 'undefined' && document.getElementById('mobOrderDocModal')) {
+      window.openMobileOrderDocument(id);
+    }
+    _refreshOrderOfferViews(id);
+    return dsItem;
   };
 
   // ─── 7. КОМПАКТНАЯ КАРТОЧКА УСЛОВИЙ ВНУТРИ ВКЛАДКИ СМР МОНТАЖНИКА ─────────
@@ -1393,13 +1996,17 @@
     }
     var eid = String(t.id || id || '').replace(/'/g, "\\'");
     var sum = window.computeCardHubSummary(t, window.getMobileHubCache(t.id || id));
+    var evalOffer = window.evaluateMobileOrderOffer(t, sum);
+    var statusBadge = evalOffer.isAccepted
+      ? '<span class="mob-hub-offer-pill is-accepted">Акцепт' + (evalOffer.addendums.length ? (' · ДС ' + evalOffer.addendums.length) : '') + '</span>'
+      : (evalOffer.isSberStandardAuto ? '<span class="mob-hub-offer-pill is-sber">Сбер · Стандарт</span>' : '<span class="mob-hub-offer-pill is-pending">Ожидает акцепта</span>');
     el.innerHTML = '<div class="card p mb mob-wrk-order-card">' +
       '<div class="mob-wrk-order-top">' +
         '<div>' +
-          '<div class="mob-wrk-order-k">Условия заявки № ' + hEsc(t.id || id) + '</div>' +
-          '<div class="mob-wrk-order-sum">' + (sum.orderTotal > 0 ? hMoney(sum.orderTotal) : 'По согласованию') + '</div>' +
+          '<div class="mob-wrk-order-k">Заявка № ' + hEsc(window.getMobileOrderNumber(t, id)) + ' ' + statusBadge + '</div>' +
+          '<div class="mob-wrk-order-sum">' + (evalOffer.currentTotal > 0 ? hMoney(evalOffer.currentTotal) : 'По согласованию') + '</div>' +
         '</div>' +
-        '<button type="button" class="mob-hub-doc-btn" onclick="window.openMobileOrderDocument(\'' + eid + '\')">' + hIc('document', 'se-ic-xs') + '<span>Лист заявки</span></button>' +
+        '<button type="button" class="mob-hub-doc-btn" onclick="window.openMobileOrderDocument(\'' + eid + '\')">' + hIc('document', 'se-ic-xs') + '<span>' + (evalOffer.isAccepted ? 'Заявка' : 'Акцепт') + '</span></button>' +
       '</div>' +
       '<div class="mob-wrk-order-meta">' +
         '<span>Работы: <b>' + hMoney(sum.orderWorksSum) + '</b></span>' +
