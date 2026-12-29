@@ -1043,7 +1043,7 @@ test('v2.1.4 exports, Android FileProvider bridge, derived SMR order params, col
 test('v2.1.5 mobile typography tokens, tabular-nums, and sentence-case CSS guards', () => {
   const styleCss = fs.readFileSync(path.join(ROOT, 'www/css/style.css'), 'utf8');
   assert.match(styleCss, /tabular-nums lining-nums/);
-  assert.match(styleCss, /\.smr-total-lbl,\s*\.smr-tp-total-lbl\s*\{\s*text-transform:\s*uppercase;/);
+  assert.match(styleCss, /\.smr-total-lbl,\s*\.smr-tp-total-lbl,\s*\.id-mod-sla-cap,\s*\.id-mod-chk-title\s*\{\s*text-transform:\s*uppercase;/);
 
   const v2Css = fs.readFileSync(path.join(ROOT, 'www/css/mobile-v2.css'), 'utf8');
   assert.match(v2Css, /font-variant-numeric:\s*tabular-nums lining-nums/);
@@ -1058,4 +1058,27 @@ test('v2.1.5 mobile typography tokens, tabular-nums, and sentence-case CSS guard
   const updSrc = fs.readFileSync(path.join(ROOT, 'www/js/updater.js'), 'utf8');
   assert.equal(ver.version, '2.1.5');
   assert.match(updSrc, /EMBEDDED_VERSION = '2\.1\.5'/);
+
+  // MobileUiSanitizer strips system emojis while keeping typographic arrows/checkmarks
+  const uiCtx = runScriptInSandbox('www/js/mobile-ui.js', {
+    alert() {},
+    URLSearchParams,
+    location: { search: '' },
+    document: {
+      body: { classList: { toggle() {}, remove() {}, contains() { return false; } } },
+      visibilityState: 'visible',
+      readyState: 'complete',
+      addEventListener() {},
+      getElementById() { return null; },
+      querySelector() { return null; },
+      querySelectorAll() { return []; },
+    },
+  });
+  const S = uiCtx.MobileUiSanitizer;
+  assert.equal(S.stripUiEmojis('🏛️ Сторона 1 (Заказчик)'), 'Сторона 1 (Заказчик)');
+  assert.equal(S.stripUiEmojis('🟡 Р3 Обычный'), 'Р3 Обычный');
+  assert.equal(S.stripUiEmojis('🚚 Перейти к ТМЦ и отгрузкам ↗'), 'Перейти к ТМЦ и отгрузкам ↗');
+  assert.equal(S.stripUiEmojis('▶ Далее ◀ Назад ✓ Готово × ✕'), '▶ Далее ◀ Назад ✓ Готово × ✕');
+  assert.equal(S.stripUiEmojis('✖ Закрыть'), '✕ Закрыть');
+  assert.equal(S.stripUiEmojis('© Stockeasy ®'), '© Stockeasy ®');
 });

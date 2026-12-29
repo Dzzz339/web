@@ -4310,3 +4310,311 @@ body.mobile-layout-active #card_unsaved_bar #cardResetBtn {
   background: #FFFFFF !important;
   color: #374151 !important;
 }
+
+/* 5. РАСПРОСТРАНЕНИЕ ДИЗАЙН-СИСТЕМЫ НА ВСЁ МОБИЛЬНОЕ ПРИЛОЖЕНИЕ (v2.1.5) */
+
+/* Скрытие опустевших контейнеров после санитизации эмодзи */
+body.mobile-layout-active .mob-sanitized-empty {
+  display: none !important;
+}
+
+/* Единое приглушение избыточной инлайн-жирности по всем экранам и модалках */
+body.mobile-layout-active #app [style*="font-weight:700"],
+body.mobile-layout-active #app [style*="font-weight: 700"],
+body.mobile-layout-active #app [style*="font-weight:800"],
+body.mobile-layout-active #app [style*="font-weight: 800"],
+body.mobile-layout-active #app [style*="font-weight:900"],
+body.mobile-layout-active #app [style*="font-weight: 900"],
+body.mobile-layout-active .modal-overlay [style*="font-weight:700"],
+body.mobile-layout-active .modal-overlay [style*="font-weight: 700"],
+body.mobile-layout-active .modal-overlay [style*="font-weight:800"],
+body.mobile-layout-active .modal-overlay [style*="font-weight: 800"],
+body.mobile-layout-active .mob-modal-overlay [style*="font-weight:700"],
+body.mobile-layout-active .mob-modal-overlay [style*="font-weight: 700"],
+body.mobile-layout-active .mob-modal-overlay [style*="font-weight:800"],
+body.mobile-layout-active .mob-modal-overlay [style*="font-weight: 800"],
+body.mobile-layout-active b,
+body.mobile-layout-active strong {
+  font-weight: 600 !important;
+}
+
+/* Повторно фиксируем иерархию главного экрана и кнопок поверх инлайн-правил */
+body.mobile-layout-active .mob-dash-hero-sum {
+  font-weight: 700 !important;
+}
+
+body.mobile-layout-active .mob-dash-kpi b {
+  font-weight: 600 !important;
+}
+
+/* Глобальная типографика заголовков таблиц, страниц и модалок (без КАПСа) */
+body.mobile-layout-active thead th,
+body.mobile-layout-active th {
+  text-transform: none !important;
+  letter-spacing: normal !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: #6B7280 !important;
+}
+
+body.mobile-layout-active h1.page-title {
+  font-size: 19px !important;
+  font-weight: 600 !important;
+  color: #111827 !important;
+  letter-spacing: -0.015em !important;
+  line-height: 1.25 !important;
+}
+
+body.mobile-layout-active h2,
+body.mobile-layout-active h3,
+body.mobile-layout-active h4,
+body.mobile-layout-active .modal-header h3,
+body.mobile-layout-active .mob-sheet-title,
+body.mobile-layout-active .id-mod-chk-title,
+body.mobile-layout-active .id-mod-sla-cap {
+  text-transform: none !important;
+  letter-spacing: -0.01em !important;
+}
+
+body.mobile-layout-active h2,
+body.mobile-layout-active h3,
+body.mobile-layout-active h4,
+body.mobile-layout-active .modal-header h3,
+body.mobile-layout-active .mob-sheet-title,
+body.mobile-layout-active .id-mod-chk-title {
+  font-weight: 600 !important;
+  color: #111827 !important;
+}
+
+body.mobile-layout-active .id-mod-sla-cap {
+  font-weight: 600 !important;
+}
+
+/* Единая векторная лупа для всех поисков */
+body.mobile-layout-active input[data-mob-search-icon="1"] {
+  background-color: #EEF0F4 !important;
+  border: 1px solid transparent !important;
+  border-radius: 12px !important;
+  padding-left: 34px !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236B7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cline x1='16.5' y1='16.5' x2='21' y2='21'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: 11px center !important;
+  background-size: 15px 15px !important;
+  color: #111827 !important;
+  font-weight: 400 !important;
+  box-shadow: none !important;
+}
+
+body.mobile-layout-active input[data-mob-search-icon="1"]:focus {
+  background-color: #FFFFFF !important;
+  border-color: #D1D5DB !important;
+  box-shadow: none !important;
+}
+
+/* Единые спокойные карточки и поля ввода во всём приложении */
+body.mobile-layout-active .card,
+body.mobile-layout-active .ch-card,
+body.mobile-layout-active .mob-ship-card,
+body.mobile-layout-active .mob-sh-card,
+body.mobile-layout-active .moderation-doc-card,
+body.mobile-layout-active .kanban-card,
+body.mobile-layout-active .mob-modal-card,
+body.mobile-layout-active .mobile-card-table > tbody > tr {
+  border-color: #ECEEF2 !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+}
+
+body.mobile-layout-active input:not([type="checkbox"]):not([type="radio"]):not([data-mob-search-icon="1"]),
+body.mobile-layout-active select,
+body.mobile-layout-active textarea {
+  border-color: #E5E7EB !important;
+  border-radius: 10px !important;
+}
+
+/* Единые спокойные кнопки во всём мобильном интерфейсе */
+body.mobile-layout-active .btn {
+  font-weight: 500 !important;
+  justify-content: center;
+  border-radius: 10px;
+  box-shadow: none !important;
+}
+
+body.mobile-layout-active .btn.btn-ghost,
+body.mobile-layout-active .btn.btn-outline,
+body.mobile-layout-active .btn.btn-secondary {
+  background: #FFFFFF !important;
+  border: 1px solid #E5E7EB !important;
+  color: #111827 !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+body.mobile-layout-active .btn.btn-primary:not(:disabled):not(.sub-order-save-btn),
+body.mobile-layout-active .btn:not(.btn-ghost):not(.btn-outline):not(.btn-secondary):not(.btn-danger):not(.btn-link):not(.mob-card-btn):not(.mob-ship-btn):not(.tasks-filter-trigger-btn):not(.carousel-card):not(.mob-stage-tile):not(.mob-quick-chip):not(.mob-card-subtab-pill):not(.sub-order-save-btn):not(:disabled),
+body.mobile-layout-active .ch-act-btn.is-primary,
+body.mobile-layout-active .mob-ship-btn.is-primary,
+body.mobile-layout-active .mob-sh-pri-btn,
+body.mobile-layout-active .mob-sh-cam-btn,
+body.mobile-layout-active .chat-new-btn,
+body.mobile-layout-active .xlsx-preview-dl-btn,
+body.mobile-layout-active #btnWorkerSubmitSmr,
+body.mobile-layout-active .mobile-dialog-close,
+body.mobile-layout-active .login-submit-btn {
+  background: #C2571A !important;
+  border: 1px solid #C2571A !important;
+  color: #FFFFFF !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+/* Отдельные локальные переопределения в СМР, чтобы вторичные кнопки не спорили с CTA */
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-toolbar-actions .btn-primary:not(:disabled) {
+  background: #FFF7ED !important;
+  border: 1px solid #FDBA74 !important;
+  color: #C2410C !important;
+  font-weight: 500 !important;
+}
+
+body.mobile-layout-active .mob-card-btn.is-green {
+  background: #ECFDF5 !important;
+  border-color: #A7F3D0 !important;
+  color: #15803D !important;
+  font-weight: 500 !important;
+}
+
+body.mobile-layout-active button.btn:disabled,
+body.mobile-layout-active #modal_id_moderation #btnFinalizePortal:disabled,
+body.mobile-layout-active #modal_id_moderation #btnFinalizeRework:disabled {
+  background: #E5E7EB !important;
+  border-color: #E5E7EB !important;
+  color: #9CA3AF !important;
+  opacity: 1 !important;
+  box-shadow: none !important;
+}
+
+/* Единые вкладки во всех разделах (Люди, Договоры, Цепи, Канбан, Модерация ИД, Компания) */
+body.mobile-layout-active #app .swipe-carousel-row > .btn.carousel-card:not(.btn-ghost):not(.btn-outline):not(.btn-secondary):not(.mob-quick-chip):not(.mob-card-subtab-pill),
+body.mobile-layout-active #contract_detail_modal .swipe-carousel-row > .btn:not(.btn-ghost),
+body.mobile-layout-active .mob-supply-tabs .btn.btn-primary,
+body.mobile-layout-active .kanban-phase-tabs .kanban-phase-btn.active,
+body.mobile-layout-active #modal_id_moderation .id-mod-mob-tab.active,
+body.mobile-layout-active .ch-tab.active {
+  background: #18181B !important;
+  border-color: #18181B !important;
+  color: #FFFFFF !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+body.mobile-layout-active #app .swipe-carousel-row > .btn.carousel-card.btn-ghost,
+body.mobile-layout-active #contract_detail_modal .swipe-carousel-row > .btn.btn-ghost,
+body.mobile-layout-active .mob-supply-tabs .btn.btn-ghost,
+body.mobile-layout-active .kanban-phase-tabs .kanban-phase-btn:not(.active),
+body.mobile-layout-active #modal_id_moderation .id-mod-mob-tab:not(.active),
+body.mobile-layout-active .ch-tab:not(.active) {
+  background: #FFFFFF !important;
+  border: 1px solid #E5E7EB !important;
+  color: #4B5563 !important;
+  font-weight: 500 !important;
+}
+
+body.mobile-layout-active #modal_id_moderation .id-mod-mob-tabs {
+  background: #F9FAFB !important;
+  border-bottom-color: #E5E7EB !important;
+}
+
+/* Вкладки Чата (Диалоги / Заявки) — спокойный стиль с графитовым подчёркиванием */
+body.mobile-layout-active #chatTabBtn_direct,
+body.mobile-layout-active #chatTabBtn_tasks {
+  background: #FFFFFF !important;
+  color: #6B7280 !important;
+  font-weight: 400 !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+}
+
+body.mobile-layout-active #chatTabBtn_direct[style*="var(--orange-bg)"],
+body.mobile-layout-active #chatTabBtn_tasks[style*="var(--orange-bg)"] {
+  background: #FFFFFF !important;
+  color: #111827 !important;
+  font-weight: 600 !important;
+  border-bottom-color: #111827 !important;
+}
+
+/* Чистые центрированные иконочные и закрывающие кнопки по всему приложению */
+body.mobile-layout-active .mob-icon-btn-clean,
+body.mobile-layout-active #btnIdModerationClose,
+body.mobile-layout-active .mobile-sheet-close,
+body.mobile-layout-active .modal-close,
+body.mobile-layout-active .mob-sh-close,
+body.mobile-layout-active .smr-chk-toggle-btn,
+body.mobile-layout-active .ch-refresh-btn,
+body.mobile-layout-active .mob-hero-ic-btn,
+body.mobile-layout-active .mob-hero-edit-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: #F9FAFB !important;
+  border: 1px solid #E5E7EB !important;
+  color: #374151 !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  --ic-accent: #C2571A;
+}
+
+body.mobile-layout-active #btnIdModerationClose,
+body.mobile-layout-active .modal-close {
+  width: 32px !important;
+  min-width: 32px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 !important;
+  border-radius: 9px !important;
+}
+
+body.mobile-layout-active .mobile-sheet-close {
+  width: auto !important;
+  min-width: 32px !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 10px !important;
+  border-radius: 9px !important;
+  white-space: nowrap !important;
+}
+
+/* Спокойные нижние навигационные панели (#mobile-bottom-nav и #mob-card-bottom-bar) */
+body.mobile-layout-active .mob-nav-item.active,
+body.mobile-layout-active .mob-card-bnav-btn.active {
+  color: #C2571A !important;
+}
+
+body.mobile-layout-active .mob-nav-item.active .mob-nav-icon,
+body.mobile-layout-active .mob-card-bnav-btn.active .mob-card-bnav-ic {
+  background: #FFF3EB !important;
+  color: #C2571A !important;
+  border: 1px solid #FDE4CF !important;
+  box-shadow: none !important;
+}
+
+body.mobile-layout-active .mob-nav-item.active .mob-nav-icon svg,
+body.mobile-layout-active .mob-card-bnav-btn.active .mob-card-bnav-ic svg {
+  stroke: #C2571A !important;
+  color: #C2571A !important;
+  stroke-width: 2;
+}
+
+body.mobile-layout-active .mob-nav-item.active .mob-nav-label,
+body.mobile-layout-active .mob-card-bnav-btn.active .mob-card-bnav-lbl {
+  font-weight: 500 !important;
+  color: #C2571A !important;
+}
+
+body.mobile-layout-active .mob-card-bnav-lbl {
+  font-weight: 400 !important;
+}
+
+body.mobile-layout-active .mob-card-bnav-btn.is-center-chat:not(.active) .mob-card-bnav-ic {
+  background: #F9FAFB !important;
+  border-color: #E5E7EB !important;
+  color: #4B5563 !important;
+}

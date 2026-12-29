@@ -3,8 +3,205 @@
 
   var mobileQuery = window.matchMedia('(max-width: 768px)');
   var gridOriginals = new Map();
+  var textOriginals = new Map();
+  var placeholderOriginals = new Map();
+  var iconBtnOriginals = new Map();
   var scanScheduled = false;
   var lastMobileState = null;
+  var isSanitizing = false;
+  var domObserver = null;
+
+  var KEEP_TYPO_SET = new Set(['✔', '↗', '◀', '▶', '©', '®', '™', '↖', '↘', '↙', '↔', '↕']);
+  var EMOJI_SEQ_RX = /[\u{1F1E6}-\u{1F1FF}]{2}|[#*0-9]\uFE0F?\u20E3|(?:\p{Extended_Pictographic}[\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]*)+/gu;
+  var EMOJI_TO_ICON_KEY = {
+    '🔄': 'refresh',
+    '🗑': 'trash', '🗑️': 'trash',
+    '✏': 'edit', '✏️': 'edit', '📝': 'edit',
+    '👁': 'eye', '👁️': 'eye',
+    '🔍': 'search', '🔎': 'search',
+    '🧮': 'calc',
+    '📄': 'fileText', '📑': 'fileText', '📃': 'fileText', '📜': 'fileText',
+    '📋': 'clipboard',
+    '💾': 'save',
+    '📥': 'download',
+    '📤': 'upload',
+    '⚙': 'settings', '⚙️': 'settings', '🔧': 'settings', '🛠': 'settings', '🛠️': 'settings',
+    '📞': 'phone',
+    '📍': 'mapPin', '📌': 'mapPin',
+    '🗺': 'map', '🗺️': 'map',
+    '📷': 'camera', '📸': 'camera',
+    '↩': 'undo', '↩️': 'undo',
+    '🔒': 'lock',
+    '🔑': 'key',
+    '🚚': 'truck',
+    '📦': 'box',
+    '⚡': 'bolt',
+    '🔀': 'chain',
+    'ℹ': 'help', 'ℹ️': 'help'
+  };
+
+  function stripUiEmojis(raw) {
+    if (raw == null) return '';
+    var s = String(raw);
+    if (!s) return s;
+
+    // Тонкий типографский крестик и плюс вместо эмодзи-версий
+    s = s.replace(/\u2716\uFE0F?/g, '✕').replace(/\u2795\uFE0F?/g, '+');
+
+    var hadEmoji = false;
+    var leadMatch = s.match(/^[ \t]*(?:[\u{1F1E6}-\u{1F1FF}]{2}|[#*0-9]\uFE0F?\u20E3|(?:\p{Extended_Pictographic}[\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]*)+)/u);
+    var startsWithEmoji = Boolean(leadMatch && (function() {
+      var core = leadMatch[0].replace(/[ \t\uFE0F\u200D]/g, '');
+      return core && !Array.from(core).every(function(ch) { return KEEP_TYPO_SET.has(ch); });
+    })());
+    var trailMatch = s.match(/(?:[\u{1F1E6}-\u{1F1FF}]{2}|[#*0-9]\uFE0F?\u20E3|(?:\p{Extended_Pictographic}[\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]*)+)[ \t]*$/u);
+    var endsWithEmoji = Boolean(trailMatch && (function() {
+      var core = trailMatch[0].replace(/[ \t\uFE0F\u200D]/g, '');
+      return core && !Array.from(core).every(function(ch) { return KEEP_TYPO_SET.has(ch); });
+    })());
+
+    var out = s.replace(EMOJI_SEQ_RX, function(match) {
+      var bare = match.replace(/[\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]/gu, '');
+      if (bare && Array.from(bare).every(function(ch) { return KEEP_TYPO_SET.has(ch); })) {
+        return bare;
+      }
+      hadEmoji = true;
+      return '';
+    });
+
+    if (!hadEmoji && out === s) return s;
+    out = out.replace(/ {2,}/g, ' ');
+    if (startsWithEmoji) out = out.replace(/^[ \t]+/, '');
+    if (endsWithEmoji) out = out.replace(/[ \t]+$/, '');
+    return out;
+  }
+
+  function isExcludedElement(el) {
+    if (!el || el.nodeType !== 1) return false;
+    var tag = el.tagName;
+    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'SVG' || tag === 'TEXTAREA' || tag === 'CODE' || tag === 'PRE') {
+      return true;
+    }
+    return Boolean(el.closest(
+      '#desktop-preview-toolbar, #_doc_sheet, .a4-sheet, [contenteditable="true"], ' +
+      '.chat-msg-text, .chat-msg-body, .chat-bubble-text, .msg-text, .chat-user-preview'
+    ));
+  }
+
+  function sanitizeTree(root) {
+    if (typeof document === 'undefined' || typeof document.createTreeWalker !== 'function') return;
+    var scope = root || document.body;
+    if (!scope) return;
+
+    // 1. Иконочные кнопки, состоящие только из эмодзи -> дизайнерские SVG из ICONS / uiIcon
+    var buttons = scope.querySelectorAll('button, a.btn, a[class*="btn"], a.mob-hub-ic');
+    buttons.forEach(function(btn) {
+      if (isExcludedElement(btn)) return;
+      if (btn.classList.contains('mob-icon-btn-clean')) return;
+      if (btn.querySelector('svg, img, .se-ic, input')) return;
+      var rawTxt = (btn.textContent || '').trim();
+      if (!rawTxt) return;
+      var normalizedKey = rawTxt.replace(/\uFE0F/g, '');
+      var iconKey = EMOJI_TO_ICON_KEY[rawTxt] || EMOJI_TO_ICON_KEY[normalizedKey];
+      var stripped = stripUiEmojis(rawTxt);
+      if (iconKey && (typeof window.uiIcon === 'function' || (typeof window.ICONS === 'object' && window.ICONS[iconKey]))) {
+        iconBtnOriginals.set(btn, btn.innerHTML);
+        btn.innerHTML = (typeof window.uiIcon === 'function')
+          ? window.uiIcon(iconKey, 'se-ic-sm')
+          : ('<span class="se-ic se-ic-sm" aria-hidden="true">' + window.ICONS[iconKey] + '</span>');
+        btn.classList.add('mob-icon-btn-clean');
+      } else if (rawTxt === '✖' || rawTxt === '✖️' || stripped === '✕') {
+        iconBtnOriginals.set(btn, btn.innerHTML);
+        btn.textContent = '✕';
+        btn.classList.add('mob-icon-btn-clean');
+      }
+    });
+
+    // 2. Текстовые узлы интерфейса (включая option в select и заголовки/бейджи)
+    var walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT, {
+      acceptNode: function(node) {
+        if (!node.parentElement) return NodeFilter.FILTER_REJECT;
+        if (isExcludedElement(node.parentElement)) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    var emptyCandidates = new Set();
+    var node;
+    while ((node = walker.nextNode())) {
+      var raw = node.nodeValue;
+      if (!raw) continue;
+      var cleaned = stripUiEmojis(raw);
+      if (cleaned !== raw) {
+        if (!textOriginals.has(node)) textOriginals.set(node, raw);
+        node.nodeValue = cleaned;
+        var parentEl = node.parentElement;
+        if (parentEl && !cleaned.trim()) emptyCandidates.add(parentEl);
+      }
+    }
+
+    // 3. Скрыть опустевшие декоративные контейнеры (например <span>👁️</span>, <span>⚠️</span>)
+    emptyCandidates.forEach(function(el) {
+      if (!el || !el.isConnected) return;
+      var tag = el.tagName;
+      if (tag !== 'SPAN' && tag !== 'DIV' && tag !== 'I' && tag !== 'EM' && tag !== 'SMALL') return;
+      if (el.children.length > 0 || el.hasAttribute('onclick')) return;
+      if (!(el.textContent || '').trim()) {
+        el.classList.add('mob-sanitized-empty');
+      }
+    });
+
+    // 4. Placeholder в input (🔍 -> векторная лупа через data-mob-search-icon)
+    var inputs = scope.querySelectorAll('input[placeholder], textarea[placeholder]');
+    inputs.forEach(function(inp) {
+      if (isExcludedElement(inp)) return;
+      var rawPh = inp.getAttribute('placeholder') || '';
+      if (!rawPh) return;
+      var cleanedPh = stripUiEmojis(rawPh);
+      if (cleanedPh !== rawPh) {
+        if (!placeholderOriginals.has(inp)) placeholderOriginals.set(inp, rawPh);
+        inp.setAttribute('placeholder', cleanedPh);
+        if (/^[ \t]*(?:🔍|🔎)/.test(rawPh) && inp.tagName === 'INPUT') {
+          inp.setAttribute('data-mob-search-icon', '1');
+        }
+      }
+    });
+  }
+
+  function restoreAll() {
+    if (typeof document === 'undefined') return;
+    iconBtnOriginals.forEach(function(origHtml, btn) {
+      if (btn && btn.isConnected) btn.innerHTML = origHtml;
+    });
+    iconBtnOriginals.clear();
+
+    textOriginals.forEach(function(origVal, node) {
+      if (node && node.isConnected) node.nodeValue = origVal;
+    });
+    textOriginals.clear();
+
+    placeholderOriginals.forEach(function(origPh, inp) {
+      if (inp && inp.isConnected) {
+        inp.setAttribute('placeholder', origPh);
+      }
+    });
+    placeholderOriginals.clear();
+
+    document.querySelectorAll('.mob-sanitized-empty').forEach(function(el) {
+      el.classList.remove('mob-sanitized-empty');
+    });
+    document.querySelectorAll('.mob-icon-btn-clean').forEach(function(el) {
+      el.classList.remove('mob-icon-btn-clean');
+    });
+    document.querySelectorAll('[data-mob-search-icon]').forEach(function(el) {
+      el.removeAttribute('data-mob-search-icon');
+    });
+  }
+
+  window.MobileUiSanitizer = {
+    stripUiEmojis: stripUiEmojis,
+    sanitizeTree: sanitizeTree,
+    restoreAll: restoreAll
+  };
 
   function isMobileLayout() {
     return mobileQuery.matches || document.body.classList.contains('is-native-phone') || document.body.classList.contains('in-phone-frame');
@@ -81,6 +278,7 @@
   }
 
   function scan() {
+    if (isSanitizing) return;
     scanScheduled = false;
     var active = isMobileLayout();
     var stateChanged = lastMobileState !== null && lastMobileState !== active;
@@ -93,6 +291,14 @@
     document.querySelectorAll('table').forEach(enhanceTable);
     document.querySelectorAll('[style*="grid-template-columns"]').forEach(adaptInlineGrid);
     if (!active) restoreInlineGrids();
+    isSanitizing = true;
+    try {
+      if (active) sanitizeTree(document.body);
+      else restoreAll();
+    } finally {
+      if (domObserver && typeof domObserver.takeRecords === 'function') domObserver.takeRecords();
+      isSanitizing = false;
+    }
     if (document.body.classList.contains('debug-mobile-overflow')) scanOverflow();
     if (stateChanged) {
       if (typeof renderNav === 'function') renderNav();
@@ -101,7 +307,7 @@
   }
 
   function scheduleScan() {
-    if (scanScheduled) return;
+    if (isSanitizing || scanScheduled) return;
     scanScheduled = true;
     requestAnimationFrame(scan);
   }
@@ -181,8 +387,8 @@
 
   document.addEventListener('DOMContentLoaded', function() {
     scan();
-    var observer = new MutationObserver(scheduleScan);
-    observer.observe(document.body, { childList: true, subtree: true });
+    domObserver = new MutationObserver(scheduleScan);
+    domObserver.observe(document.body, { childList: true, subtree: true });
     if (document.body.classList.contains('debug-mobile-overflow')) scanOverflow();
   });
 

@@ -1120,7 +1120,7 @@
     @keyframes spin { to { transform: rotate(360deg); } }
 
     .sec-title { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--text-3); margin-bottom: .75rem; }
-    .smr-total-lbl, .smr-tp-total-lbl { text-transform: uppercase; }
+    .smr-total-lbl, .smr-tp-total-lbl, .id-mod-sla-cap, .id-mod-chk-title { text-transform: uppercase; }
     table, .t, .stat-val, input[type="number"], .smr-spec-table, .smr-tp-table, .sub-order-box, .kj-summary-grid {
       font-variant-numeric: tabular-nums lining-nums;
       font-feature-settings: "tnum" 1, "lnum" 1;

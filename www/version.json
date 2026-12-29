@@ -3,6 +3,6 @@
   "branch": "phone-master",
   "commit": "2.1.5-typography-hierarchy",
   "updatedAt": "2026-12-29T13:00:00Z",
-  "message": "v2.1.5: спокойная типографика без перебора жирности и капса, tabular-nums для цифр, контрастная Сводка, underline-фильтры и чистые карточки Заявок и СМР",
+  "message": "v2.1.5: единый чистый дизайн, типографика без капса и перебора жирности, tabular-nums и отказ от системных эмодзи по всему мобильному приложению",
   "apkUrl": "https://github.com/Dzzz339/web/releases/download/latest/app-release.apk"
 }

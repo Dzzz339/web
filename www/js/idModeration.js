@@ -127,7 +127,7 @@
 
       if (diffHours < 0) {
         slaHtml = '<div style="background:#fee2e2;color:#991b1b;border:1px solid #fecaca;padding:6px 10px;border-radius:6px;font-size:.78rem;font-weight:700;display:flex;align-items:center;gap:6px">' +
-          '<span>⚠️</span> <span>SLA ПРОСРОЧЕН: +' + Math.abs(diffDays) + ' дн. (Дедлайн: ' + formatDateRu(task.deadline) + ')</span>' +
+          '<span>⚠️</span> <span><span class="id-mod-sla-cap">SLA просрочен:</span> +' + Math.abs(diffDays) + ' дн. (Дедлайн: ' + formatDateRu(task.deadline) + ')</span>' +
         '</div>';
       } else if (diffDays <= 2) {
         slaHtml = '<div style="background:#fef3c7;color:#92400e;border:1px solid #fde68a;padding:6px 10px;border-radius:6px;font-size:.78rem;font-weight:700;display:flex;align-items:center;gap:6px">' +
@@ -174,7 +174,7 @@
       // Список документов чек-листа ИД
       '<div style="flex:1;overflow-y:auto;padding:12px">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:6px">' +
-          '<span style="font-size:.82rem;font-weight:700;color:#0f172a">ЧЕК-ЛИСТ ДОКУМЕНТОВ ИД</span>' +
+          '<span class="id-mod-chk-title" style="font-size:.82rem;font-weight:700;color:#0f172a">Чек-лист документов ИД</span>' +
           '<div style="display:flex;align-items:center;gap:6px">' +
             '<button type="button" class="btn btn-xs btn-outline" id="btnChecklistConfig" title="Настроить состав документов альбома ИД" style="font-size:.7rem;padding:2px 6px;font-weight:600">' +
               '⚙️ Состав ИД' +

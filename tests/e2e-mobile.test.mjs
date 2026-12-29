@@ -673,7 +673,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       throw new Error(`${bootErr.message}; pageErrors=${JSON.stringify(cdp.pageErrors)}; diag=${JSON.stringify(diag)}; mutations=${JSON.stringify(state.mutationLog)}`);
     }
     await cdp.eval(`go('tasks')`);
-    await waitFor(() => cdp.eval(`Boolean(document.querySelector('.mob-task-card'))`), 8000);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('.mob-task-card') && document.querySelector('#tq[data-mob-search-icon="1"]'))`), 8000);
 
     // Clear initial page errors from CDN socket.io offline attempt if any shouldn't crash app
     cdp.pageErrors.length = 0;
@@ -691,6 +691,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const stStyle = statusPill ? getComputedStyle(statusPill) : null;
       const riskBadge = card?.querySelector('.mob-risk-badge');
       const refBtn = document.getElementById('btnRefreshTasksServer');
+      const tqEl = document.getElementById('tq');
       return {
         mobileActive: document.body.classList.contains('mobile-layout-active'),
         scrollWidth: document.documentElement.scrollWidth,
@@ -705,6 +706,8 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
         riskText: riskBadge ? riskBadge.innerText : '',
         refreshHasSvg: Boolean(refBtn?.querySelector('svg')),
         refreshText: refBtn ? refBtn.innerText : '',
+        tqPlaceholder: tqEl ? (tqEl.getAttribute('placeholder') || '') : '',
+        tqHasSearchAttr: Boolean(tqEl && tqEl.getAttribute('data-mob-search-icon') === '1'),
         bodyTabular: getComputedStyle(document.body).fontVariantNumeric,
         idWeight: idPill ? parseInt(getComputedStyle(idPill).fontWeight, 10) : 999,
         statusWeight: stStyle ? parseInt(stStyle.fontWeight, 10) : 999,
@@ -726,6 +729,8 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.doesNotMatch(tasksAudit.riskText, /[🔴🔥⚠️⏳🟢]/u, 'Risk badge must not show emojis on mobile');
     assert.equal(tasksAudit.refreshHasSvg, true, 'Tasks refresh button must render custom SVG icon');
     assert.doesNotMatch(tasksAudit.refreshText, /🔄/u, 'Tasks refresh button must not render emoji');
+    assert.equal(tasksAudit.tqHasSearchAttr, true, 'Search input #tq must get vector search icon attr on mobile');
+    assert.doesNotMatch(tasksAudit.tqPlaceholder, /🔍/u, 'Search placeholder #tq must strip emoji on mobile');
     assert.match(tasksAudit.bodyTabular, /tabular-nums/, 'Mobile body must enforce tabular-nums');
     assert.ok(tasksAudit.idWeight <= 500, `Task ID pill weight too heavy: ${tasksAudit.idWeight}`);
     assert.ok(tasksAudit.statusWeight <= 500, `Status pill weight too heavy: ${tasksAudit.statusWeight}`);
@@ -915,22 +920,47 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     await verifyAndCloseModal(`openAccessLetterModal('1001')`, '#_access_letter_modal');
     await verifyAndCloseModal(`window.openSplitTaskModal('1001')`, '#_split_task_modal');
 
-    // ID Moderation modal with tab toggle check
+    // ID Moderation modal with tab toggle + sanitizer check
     await cdp.eval(`window.openIdModerationModal('1001')`);
     await waitFor(() => cdp.eval(`Boolean(document.querySelector('#modal_id_moderation'))`), 6000);
     await new Promise((r) => setTimeout(r, 150));
-    const idModTabsOk = await cdp.eval(`(() => {
+    const idModCheck = await cdp.eval(`(() => {
       window._setIdModMobPane('preview');
       const rightDisplay = getComputedStyle(document.querySelector('.id-mod-right')).display;
       window._setIdModMobPane('list');
       const leftDisplay = getComputedStyle(document.querySelector('.id-mod-left')).display;
-      return rightDisplay !== 'none' && leftDisplay !== 'none';
+      const box = document.querySelector('#modal_id_moderation .id-mod-box');
+      const chkTitle = document.querySelector('#modal_id_moderation .id-mod-chk-title');
+      const closeBtn = document.getElementById('btnIdModerationClose');
+      return {
+        tabsOk: rightDisplay !== 'none' && leftDisplay !== 'none',
+        boxText: box ? box.innerText : '',
+        chkTransform: chkTitle ? getComputedStyle(chkTitle).textTransform : '',
+        closeBorder: closeBtn ? getComputedStyle(closeBtn).borderColor : '',
+      };
     })()`);
-    assert.equal(idModTabsOk, true);
+    assert.equal(idModCheck.tabsOk, true);
+    assert.doesNotMatch(idModCheck.boxText, /[👁📋⚠️⏳🚚⚙️↩🚀]/u, 'ID moderation modal must hide system emojis on mobile');
+    assert.equal(idModCheck.chkTransform, 'none', 'ID moderation checklist heading must be sentence-case on mobile');
+    assert.notEqual(idModCheck.closeBorder, 'rgb(255, 98, 0)', 'ID moderation close button must not keep loud orange border');
     await cdp.screenshot('e2e_v14_modal_id_mod.png');
     await cdp.eval(`document.querySelector('#modal_id_moderation')?.remove()`);
 
     // Contract modal
+    await cdp.eval(`openContractModal(501)`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#contract_detail_modal_backdrop'))`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+    const contractModalAudit = await cdp.eval(`(() => {
+      const m = document.getElementById('contract_detail_modal');
+      const activeTab = m?.querySelector('.swipe-carousel-row > .btn:not(.btn-ghost)');
+      return {
+        text: m ? m.innerText : '',
+        activeTabBg: activeTab ? getComputedStyle(activeTab).backgroundColor : '',
+      };
+    })()`);
+    assert.doesNotMatch(contractModalAudit.text, /[🟡🏛🏢📍📅⏳💰👤✏️]/u, 'Contract detail modal must hide emojis on mobile');
+    assert.equal(contractModalAudit.activeTabBg, 'rgb(24, 24, 27)', 'Contract detail modal active tab must use dark graphite #18181B');
+    await cdp.eval(`document.querySelector('#contract_detail_modal_backdrop')?.remove()`);
     await verifyAndCloseModal(`openContractModal(501)`, '#contract_detail_modal_backdrop', 'e2e_v14_modal_contract.png');
 
     // showModal (#_mmodal) via real specialist creation modal in users.js
@@ -1377,11 +1407,16 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     const directorUsersCheck = await cdp.eval(`(() => {
       const btns = Array.from(document.querySelectorAll('button')).filter(b => getComputedStyle(b).display !== 'none' && b.getClientRects().length > 0);
       const addCard = document.getElementById('user_add_card');
+      const th = document.querySelector('#app thead th');
+      const activeTab = document.querySelector('#app .swipe-carousel-row > .btn.carousel-card:not(.btn-ghost)');
       return {
         hasAddUser: btns.some(b => b.textContent.includes('Добавить пользователя') || (b.getAttribute('onclick') || '').includes('toggleUserForm(')),
         hasEditUser: btns.some(b => (b.getAttribute('onclick') || '').includes('editUser(')),
         hasDeleteUser: btns.some(b => (b.getAttribute('onclick') || '').includes('deleteUser(')),
         addCardDisplay: addCard ? getComputedStyle(addCard).display : null,
+        thTransform: th ? getComputedStyle(th).textTransform : '',
+        thWeight: th ? parseInt(getComputedStyle(th).fontWeight, 10) : 999,
+        activeTabBg: activeTab ? getComputedStyle(activeTab).backgroundColor : '',
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
       };
@@ -1390,6 +1425,9 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(directorUsersCheck.hasEditUser, false, 'Director must not see editUser on mobile');
     assert.equal(directorUsersCheck.hasDeleteUser, false, 'Director must not see deleteUser on mobile');
     assert.equal(directorUsersCheck.addCardDisplay, 'none', 'Director toggleUserForm(true) must stay blocked on mobile');
+    assert.equal(directorUsersCheck.thTransform, 'none', 'Users table header must not force uppercase on mobile');
+    assert.ok(directorUsersCheck.thWeight <= 500, `Users table header weight too heavy: ${directorUsersCheck.thWeight}`);
+    assert.equal(directorUsersCheck.activeTabBg, 'rgb(24, 24, 27)', 'Users active tab must use dark graphite #18181B');
     assert.ok(directorUsersCheck.scrollWidth <= directorUsersCheck.innerWidth + 2);
     await cdp.screenshot('e2e_v16_director_users.png');
 
