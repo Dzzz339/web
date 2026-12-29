@@ -4445,6 +4445,7 @@ body.in-phone-frame .unsaved-bar {
 .se-ic-md { width: 16px; height: 16px; vertical-align: -3px; }
 .se-ic-lg { width: 18px; height: 18px; vertical-align: -3px; }
 .se-ic-xl { width: 20px; height: 20px; vertical-align: -4px; }
+.mob-only-inline-ic { display: none; }
 
 .btn:not(.btn-ghost):not(.btn-outline):not(.btn-secondary):not(.mob-card-btn):not(.mob-ship-btn):not(.mob-hero-ic-btn):not(.mob-hero-edit-btn):not(.card-collapse-btn):not(.topbar-icon-btn):not(.chat-back-btn),
 .btn-primary,

@@ -4146,9 +4146,9 @@ function pageCard() {
   );
   var unsavedBar = hasDraft
     ? '<div class="unsaved-bar" id="card_unsaved_bar">' +
-        '<span>⚠️ У вас есть несохранённые изменения</span>' +
-        '<button class="btn btn-sm" id="cardSaveBtn" onclick="window.saveCard(false)">💾 Сохранить</button>' +
-        '<button class="btn btn-sm btn-ghost" id="cardResetBtn" onclick="window._resetCardDraft()">↩️ Сбросить</button>' +
+        '<span><span class="mob-hide-on-mobile">⚠️ </span>У вас есть несохранённые изменения</span>' +
+        '<button class="btn btn-sm" id="cardSaveBtn" onclick="window.saveCard(false)"><span class="mob-hide-on-mobile">💾 </span>Сохранить</button>' +
+        '<button class="btn btn-sm btn-ghost" id="cardResetBtn" onclick="window._resetCardDraft()"><span class="mob-hide-on-mobile">↩️ </span>Сбросить</button>' +
       '</div>'
     : '';
 
@@ -7879,9 +7879,9 @@ window._ensureCardUnsavedBar = function(taskId) {
     bar = document.createElement('div');
     bar.className = 'unsaved-bar';
     bar.id = 'card_unsaved_bar';
-    bar.innerHTML = '<span>⚠️ У вас есть несохранённые изменения</span>' +
-      '<button class="btn btn-sm" id="cardSaveBtn" onclick="window.saveCard(false)">💾 Сохранить</button>' +
-      '<button class="btn btn-sm btn-ghost" id="cardResetBtn" onclick="window._resetCardDraft()">↩️ Сбросить</button>';
+    bar.innerHTML = '<span><span class="mob-hide-on-mobile">⚠️ </span>У вас есть несохранённые изменения</span>' +
+      '<button class="btn btn-sm" id="cardSaveBtn" onclick="window.saveCard(false)"><span class="mob-hide-on-mobile">💾 </span>Сохранить</button>' +
+      '<button class="btn btn-sm btn-ghost" id="cardResetBtn" onclick="window._resetCardDraft()"><span class="mob-hide-on-mobile">↩️ </span>Сбросить</button>';
     host.appendChild(bar);
   } else if (host && bar.parentElement !== host) {
     host.appendChild(bar);

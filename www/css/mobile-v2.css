@@ -4225,3 +4225,88 @@ body.mobile-layout-active .mob-hub-st-pill.st-cancelled {
   background: #FEF2F2 !important;
   color: #B91C1C !important;
 }
+
+/* 4. ТОЧЕЧНЫЕ ПРАВКИ ПО ЭМОДЗИ И ЦЕНТРИРОВАНИЮ ИКОНОЧНЫХ КНОПОК */
+body.mobile-layout-active .mob-only-inline-ic {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+body.mobile-layout-active #btnRefreshTasksServer .btn-svg-icon {
+  margin-right: 0 !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+}
+
+body.mobile-layout-active #btnRefreshTasksServer .btn-svg-icon svg {
+  width: 17px;
+  height: 17px;
+  color: #374151;
+  --ic-accent: #C2571A;
+  display: block;
+}
+
+body.mobile-layout-active .mob-risk-badge {
+  font-weight: 500 !important;
+  border-radius: 999px !important;
+  padding: 2px 8px !important;
+}
+
+/* Фикс центрирования и спокойных рамок квадратных кнопок (✕ и расчёт цены) во всех таблицах */
+body.mobile-layout-active .smr-spec-table tr.smr-spec-row {
+  grid-template-columns: 22px 28px 46px minmax(0, 1fr) 50px 28px !important;
+}
+
+body.mobile-layout-active .smr-tp-table tr.smr-tp-row {
+  grid-template-columns: 20px minmax(0, 1.15fr) minmax(0, 0.85fr) 28px !important;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell-del button,
+body.mobile-layout-active .smr-spec-table .smr-price-wrap button,
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell-del button,
+body.mobile-layout-active .kj-table td.kj-cell-del button,
+body.mobile-layout-active .tmc-fact-table td.tmc-cell-del button {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 28px !important;
+  min-width: 28px !important;
+  max-width: 28px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  line-height: 1 !important;
+  border-radius: 8px !important;
+  border: 1px solid #E5E7EB !important;
+  background: #FFFFFF !important;
+  box-sizing: border-box !important;
+  flex-shrink: 0 !important;
+}
+
+body.mobile-layout-active .smr-spec-table .smr-price-wrap button {
+  color: #4B5563 !important;
+  --ic-accent: #C2571A;
+}
+
+body.mobile-layout-active .smr-spec-table td.smr-cell-del button,
+body.mobile-layout-active .smr-tp-table td.smr-tp-cell-del button,
+body.mobile-layout-active .kj-table td.kj-cell-del button,
+body.mobile-layout-active .tmc-fact-table td.tmc-cell-del button {
+  color: #DC2626 !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+}
+
+body.mobile-layout-active #card_unsaved_bar {
+  border-top: 1px solid #E5E7EB !important;
+}
+
+body.mobile-layout-active #card_unsaved_bar #cardResetBtn {
+  border: 1px solid #E5E7EB !important;
+  background: #FFFFFF !important;
+  color: #374151 !important;
+}

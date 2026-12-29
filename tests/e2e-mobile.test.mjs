@@ -689,6 +689,8 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const actBtn = card?.querySelector('.mob-card-btn');
       const activeChip = document.querySelector('.mob-quick-chip.active');
       const stStyle = statusPill ? getComputedStyle(statusPill) : null;
+      const riskBadge = card?.querySelector('.mob-risk-badge');
+      const refBtn = document.getElementById('btnRefreshTasksServer');
       return {
         mobileActive: document.body.classList.contains('mobile-layout-active'),
         scrollWidth: document.documentElement.scrollWidth,
@@ -700,6 +702,9 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
         hasCustomerName: Boolean(card && card.innerText.includes('Облачные технологии')),
         hasVsp: Boolean(card && card.innerText.includes('ВСП № 068')),
         hasDeadlineLine: Boolean(card && card.innerText.includes('Порты:')),
+        riskText: riskBadge ? riskBadge.innerText : '',
+        refreshHasSvg: Boolean(refBtn?.querySelector('svg')),
+        refreshText: refBtn ? refBtn.innerText : '',
         bodyTabular: getComputedStyle(document.body).fontVariantNumeric,
         idWeight: idPill ? parseInt(getComputedStyle(idPill).fontWeight, 10) : 999,
         statusWeight: stStyle ? parseInt(stStyle.fontWeight, 10) : 999,
@@ -718,6 +723,9 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(tasksAudit.hasCustomerName, false, 'Mobile task card must omit redundant customer name row');
     assert.equal(tasksAudit.hasVsp, true, 'Mobile task card must keep compact ВСП number');
     assert.equal(tasksAudit.hasDeadlineLine, true, 'Mobile task card must keep deadline & ports info row');
+    assert.doesNotMatch(tasksAudit.riskText, /[🔴🔥⚠️⏳🟢]/u, 'Risk badge must not show emojis on mobile');
+    assert.equal(tasksAudit.refreshHasSvg, true, 'Tasks refresh button must render custom SVG icon');
+    assert.doesNotMatch(tasksAudit.refreshText, /🔄/u, 'Tasks refresh button must not render emoji');
     assert.match(tasksAudit.bodyTabular, /tabular-nums/, 'Mobile body must enforce tabular-nums');
     assert.ok(tasksAudit.idWeight <= 500, `Task ID pill weight too heavy: ${tasksAudit.idWeight}`);
     assert.ok(tasksAudit.statusWeight <= 500, `Status pill weight too heavy: ${tasksAudit.statusWeight}`);
@@ -961,6 +969,10 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const ordSaveBtn = document.querySelector('#cardSmrCalculatorBlock .sub-order-save-btn');
       const paramsRow = ordBox?.querySelector('.sub-order-params-row');
       const paramFieldTops = paramsRow ? Array.from(paramsRow.querySelectorAll('.sub-order-field')).map(el => Math.round(el.getBoundingClientRect().top)) : [];
+      const toolbarText = Array.from(document.querySelectorAll('#cardSmrCalculatorBlock .smr-toolbar-actions button')).filter(isElVis).map(b => b.innerText).join(' ');
+      const delBtn = document.querySelector('#cardSmrCalculatorBlock .smr-spec-row .smr-cell-del button');
+      const delRect = delBtn ? delBtn.getBoundingClientRect() : null;
+      const calcBtn = document.querySelector('#cardSmrCalculatorBlock .smr-spec-row .smr-price-wrap button');
       return {
         beforeRows,
         afterRows,
@@ -977,6 +989,10 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
         sameToolbarHeight: Boolean(app1Btn && docxBtn && Math.abs(app1Btn.getBoundingClientRect().height - docxBtn.getBoundingClientRect().height) <= 2),
         unsavedVisible: isElVis(unsavedBar),
         unsavedAboveBnav: Boolean(uRect && bRect && uRect.bottom <= bRect.top + 1),
+        unsavedText: unsavedBar ? unsavedBar.innerText : '',
+        toolbarText,
+        delSquareCentered: Boolean(delRect && Math.abs(delRect.width - delRect.height) <= 1 && getComputedStyle(delBtn).justifyContent === 'center'),
+        calcSvgCentered: Boolean(calcBtn?.querySelector('svg') && getComputedStyle(calcBtn).justifyContent === 'center'),
         smrSecTransform: smrSecTitle ? getComputedStyle(smrSecTitle).textTransform : '',
         smrTotalTransform: smrTotalLbl ? getComputedStyle(smrTotalLbl).textTransform : '',
         tpTotalTransform: tpTotalLbl ? getComputedStyle(tpTotalLbl).textTransform : '',
@@ -1006,6 +1022,10 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(smrCheck.sameToolbarHeight, true, 'SMR toolbar buttons must have uniform geometric height');
     assert.equal(smrCheck.unsavedVisible, true, '#card_unsaved_bar must become visible on SMR edit');
     assert.equal(smrCheck.unsavedAboveBnav, true, '#card_unsaved_bar must sit cleanly above .mob-card-bottom-bar without overlap');
+    assert.doesNotMatch(smrCheck.unsavedText, /[⚠️💾↩️]/u, '#card_unsaved_bar must hide emojis on mobile');
+    assert.doesNotMatch(smrCheck.toolbarText, /[🔀🧮📄🤝🖨️]/u, 'SMR toolbar must hide emojis on mobile');
+    assert.equal(smrCheck.delSquareCentered, true, 'SMR row delete button must be square and centered');
+    assert.equal(smrCheck.calcSvgCentered, true, 'SMR row calc button must render centered SVG icon');
     assert.equal(smrCheck.smrSecTransform, 'none', 'SMR section title must be sentence-case on mobile');
     assert.equal(smrCheck.smrTotalTransform, 'none', 'SMR total label must be sentence-case on mobile');
     assert.equal(smrCheck.tpTotalTransform, 'none', 'SMR additional expenses total label must be sentence-case on mobile');

@@ -689,7 +689,7 @@ window.syncTasksFromServer = function(isManual) {
   var btn = document.getElementById('btnRefreshTasksServer');
   if (btn && isManual) {
     btn.disabled = true;
-    btn.textContent = '🔄 Загрузка…';
+    btn.innerHTML = '<span class="btn-svg-icon">' + ICONS.refresh + '</span><span class="mob-refresh-label">Загрузка…</span>';
   }
 
   return api('/tasks').then(function(newTasks) {
@@ -704,7 +704,7 @@ window.syncTasksFromServer = function(isManual) {
     }
     if (btn && isManual) {
       btn.disabled = false;
-      btn.textContent = '🔄 Обновить данные';
+      btn.innerHTML = '<span class="btn-svg-icon">' + ICONS.refresh + '</span><span class="mob-refresh-label">Обновить данные</span>';
       if (typeof showToast === 'function') {
         showToast('✓ Данные заявок успешно синхронизированы с сервером', 'success');
       }
@@ -714,7 +714,7 @@ window.syncTasksFromServer = function(isManual) {
     console.warn('[syncTasksFromServer] Ошибка синхронизации:', err);
     if (btn && isManual) {
       btn.disabled = false;
-      btn.textContent = '🔄 Обновить данные';
+      btn.innerHTML = '<span class="btn-svg-icon">' + ICONS.refresh + '</span><span class="mob-refresh-label">Обновить данные</span>';
       alert('Ошибка обновления данных с сервера: ' + err.message);
     }
   });
@@ -1399,7 +1399,8 @@ function buildMobileTaskCardHtml(ctx) {
     '</div>';
   } else {
     var dlStr = t.deadline ? safeDateRu(t.deadline) : 'Без дедлайна';
-    var riskHtml = ctx.risk ? (' <span class="badge ' + ctx.risk.cls + '" style="font-size:.65rem;padding:1px 6px">' + escHtml(ctx.risk.label) + '</span>') : '';
+    var mobRiskLabel = ctx.risk ? String(ctx.risk.label || '').replace(/^(?:🔴|🔥|⚠️|⏳|🟢)\s*/u, '') : '';
+    var riskHtml = ctx.risk ? (' <span class="badge mob-risk-badge ' + ctx.risk.cls + '" style="font-size:.65rem;padding:1px 6px">' + escHtml(mobRiskLabel) + '</span>') : '';
     var portsStr = 'Порты: ' + (ctx.factPorts === null ? '—' : ctx.factPorts) + ' / ' + (ctx.inOrderPorts || 0) + ' п.';
     var moneyStr = '';
     if (appMode === 'subcontract' && ctx.subTotalPrice > 0) {
@@ -1904,7 +1905,7 @@ function pageTasks() {
       '<button type="button" class="btn btn-sm tasks-filter-trigger-btn ' + (S.tasksFiltersOpen ? 'btn-primary' : (activeCount > 0 ? 'btn-secondary' : 'btn-ghost')) + '" onclick="toggleTasksFilters()" style="display:inline-flex;align-items:center;gap:6px;height:36px;white-space:nowrap;padding:0 12px">' +
         '<span class="btn-svg-icon">' + ICONS.filter + '</span><span class="mob-filter-lbl">Фильтры</span>' + (activeCount > 0 ? ' <span class="badge ' + (S.tasksFiltersOpen ? 'b-white' : 'b-blue') + '" style="font-size:.7rem;padding:2px 7px">' + activeCount + '</span>' : '') + '<span class="mob-filter-caret"> ' + (S.tasksFiltersOpen ? '▴' : '▾') + '</span>' +
       '</button>' +
-      '<button type="button" class="btn btn-sm btn-ghost" id="btnRefreshTasksServer" title="Синхронизировать данные с сервером без выхода" style="display:inline-flex;align-items:center;gap:5px;height:36px;white-space:nowrap;padding:0 10px;font-weight:600"><span>🔄</span><span class="mob-refresh-label">Обновить данные</span></button>' +
+      '<button type="button" class="btn btn-sm btn-ghost" id="btnRefreshTasksServer" title="Синхронизировать данные с сервером без выхода" style="display:inline-flex;align-items:center;gap:5px;height:36px;white-space:nowrap;padding:0 10px;font-weight:600"><span class="btn-svg-icon">' + ICONS.refresh + '</span><span class="mob-refresh-label">Обновить данные</span></button>' +
       (hasFilter ? '<button type="button" class="btn btn-sm btn-ghost" onclick="clearFilters()" title="Сбросить все фильтры" style="height:36px">✕</button>' : '') +
     '</div>' +
     modeSwitcher +

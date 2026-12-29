@@ -1619,7 +1619,7 @@
         '<div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px">' +
           '<div style="flex:1">' +
             '<div style="font-size:.72rem;color:var(--text-3);text-transform:uppercase;font-weight:700">Исполнитель СМР на объекте</div>' +
-            '<div style="font-size:1.1rem;font-weight:700;color:var(--text);margin-top:2px">🏢 ' + escHtml(contrName) + '</div>' +
+            '<div style="font-size:1.1rem;font-weight:700;color:var(--text);margin-top:2px"><span class="mob-hide-on-mobile">🏢 </span>' + escHtml(contrName) + '</div>' +
             '<div style="font-size:.78rem;color:var(--text-2);margin-top:2px;display:flex;gap:12px;flex-wrap:wrap">' +
               (contrObj && contrObj.inn ? ('<span>ИНН: <b>' + escHtml(contrObj.inn) + '</b></span>') : '') +
               (contrObj && contrObj.phone ? ('<span>Тел: <a href="tel:' + escHtml(contrObj.phone.replace(/[^\d+]/g,'')) + '" style="color:var(--green);font-weight:600">' + escHtml(contrObj.phone) + '</a></span>') : '') +
@@ -1633,23 +1633,23 @@
                   return cNameL && spOrg && (spOrg === cNameL || spOrg.includes(cNameL) || cNameL.includes(spOrg));
                 });
                 if (cSpecs.length > 0) {
-                  return '<span class="badge b-green" style="font-size:.72rem" title="Монтажники привязаны к исполнителю">👷 Бригада: ' + cSpecs.length + ' чел.</span>';
+                  return '<span class="badge b-green" style="font-size:.72rem" title="Монтажники привязаны к исполнителю"><span class="mob-hide-on-mobile">👷 </span>Бригада: ' + cSpecs.length + ' чел.</span>';
                 }
                 if (hideSmrControls) return '';
-                return '<span class="badge b-orange" style="font-size:.72rem;background:#fffbeb;color:#b45309;border:1px solid #fde68a" title="Не указан список сотрудников для писем на допуск">⚠️ Бригада не указана</span> <button type="button" class="btn-link" onclick="openAccessLetterModal(\'' + escHtml(taskId) + '\')" style="font-size:.72rem;color:var(--blue);text-decoration:underline">+ Добавить монтажников</button>';
+                return '<span class="badge b-orange" style="font-size:.72rem;background:#fffbeb;color:#b45309;border:1px solid #fde68a" title="Не указан список сотрудников для писем на допуск"><span class="mob-hide-on-mobile">⚠️ </span>Бригада не указана</span> <button type="button" class="btn-link" onclick="openAccessLetterModal(\'' + escHtml(taskId) + '\')" style="font-size:.72rem;color:var(--blue);text-decoration:underline">+ Добавить монтажников</button>';
               })() +
             '</div>' +
             workerSmrNoticeHtml +
           '</div>' +
           (!hideSmrControls ? (
             '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
-              '<button type="button" class="btn btn-sm btn-ghost" onclick="openContractorPicker(\'' + escHtml(taskId) + '\')" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : '') + ' style="font-size:.78rem;font-weight:600">🔍 Сменить исполнителя</button>' +
+              '<button type="button" class="btn btn-sm btn-ghost" onclick="openContractorPicker(\'' + escHtml(taskId) + '\')" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : '') + ' style="font-size:.78rem;font-weight:600"><span class="mob-hide-on-mobile">🔍 </span>Сменить исполнителя</button>' +
               (hasContract ? (
-                '<button type="button" class="btn btn-sm btn-ghost" onclick="window.openContractorContractPickerModal(\'' + escHtml(taskId) + '\',\'' + escHtml(contrName) + '\')" style="font-size:.78rem;color:var(--blue);font-weight:700" title="Просмотреть или сменить договор">📑 Договор: ' + escHtml(curSub.contract_number) + '</button>'
+                '<button type="button" class="btn btn-sm btn-ghost" onclick="window.openContractorContractPickerModal(\'' + escHtml(taskId) + '\',\'' + escHtml(contrName) + '\')" style="font-size:.78rem;color:var(--blue);font-weight:700" title="Просмотреть или сменить договор"><span class="mob-hide-on-mobile">📑 </span>Договор: ' + escHtml(curSub.contract_number) + '</button>'
               ) : (
-                '<button type="button" class="btn btn-sm btn-primary" onclick="window.openContractorContractPickerModal(\'' + escHtml(taskId) + '\',\'' + escHtml(contrName) + '\')" style="font-size:.78rem;font-weight:700;box-shadow:0 1px 3px rgba(37,99,235,0.2)" title="Выбрать действующий договор или заключить новый">📑 Выбрать договор субподряда</button>'
+                '<button type="button" class="btn btn-sm btn-primary" onclick="window.openContractorContractPickerModal(\'' + escHtml(taskId) + '\',\'' + escHtml(contrName) + '\')" style="font-size:.78rem;font-weight:700;box-shadow:0 1px 3px rgba(37,99,235,0.2)" title="Выбрать действующий договор или заключить новый"><span class="mob-hide-on-mobile">📑 </span>Выбрать договор субподряда</button>'
               )) +
-              '<button type="button" class="btn btn-sm btn-ghost" style="color:var(--red);border:1px solid #fca5a5;font-size:.78rem" onclick="if(window.removeContractorFromTask)window.removeContractorFromTask(\'' + escHtml(taskId) + '\')">❌ Убрать</button>' +
+              '<button type="button" class="btn btn-sm btn-ghost" style="color:var(--red);border:1px solid #fca5a5;font-size:.78rem" onclick="if(window.removeContractorFromTask)window.removeContractorFromTask(\'' + escHtml(taskId) + '\')"><span class="mob-hide-on-mobile">❌ </span>Убрать</button>' +
             '</div>'
           ) : '') +
         '</div>' +
@@ -1657,7 +1657,7 @@
     ) : (hideSmrControls ? (
       '<div style="background:#f8fafc;border:1.5px solid var(--border);border-radius:8px;padding:12px;margin-bottom:12px">' +
         '<div style="font-size:.72rem;color:var(--text-3);text-transform:uppercase;font-weight:700">Исполнитель СМР на объекте</div>' +
-        '<div style="font-size:1.05rem;font-weight:700;color:var(--text);margin-top:2px">👷 ' + (isWorker ? escHtml((S.user && (S.user.fullName || S.user.username)) || 'Монтажник') : 'Не назначен') + '</div>' +
+        '<div style="font-size:1.05rem;font-weight:700;color:var(--text);margin-top:2px"><span class="mob-hide-on-mobile">👷 </span>' + (isWorker ? escHtml((S.user && (S.user.fullName || S.user.username)) || 'Монтажник') : 'Не назначен') + '</div>' +
         workerSmrNoticeHtml +
       '</div>'
     ) : (
@@ -1720,7 +1720,7 @@
           '<div class="smr-hdr-subtitle" style="font-size:.78rem;color:var(--text-3);margin-top:2px">Единый расчет: одна работа = одна строка, компенсация проезда и сопоставление с договором Заказчика</div>' +
         '</div>' +
         '<div class="smr-hdr-route" style="display:flex;gap:6px;align-items:center">' +
-          (taskAddr ? ('<a href="' + escHtml(yandexRouteUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost smr-route-btn" style="color:#2563eb;font-weight:600;font-size:.76rem" title="Построить маршрут и замерить километраж в Яндекс.Картах">📍 Маршрут (Яндекс.Карты)</a>') : '') +
+          (taskAddr ? ('<a href="' + escHtml(yandexRouteUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost smr-route-btn" style="color:#2563eb;font-weight:600;font-size:.76rem" title="Построить маршрут и замерить километраж в Яндекс.Картах"><span class="mob-hide-on-mobile">📍 </span>Маршрут (Яндекс.Карты)</a>') : '') +
         '</div>' +
       '</div>' +
 
@@ -1874,7 +1874,7 @@
         '<td class="smr-cell smr-cell-price" data-label="Цена (₽)" style="padding:6px 8px;text-align:right">' +
           '<div class="smr-price-wrap" style="display:flex;align-items:center;justify-content:flex-end;gap:3px">' +
             '<input type="text" id="smr_row_price_inp_' + escHtml(taskId) + '_' + idx + '" value="' + l.price + '" ' + ((!isAccepted || isSmrLockedForUi) ? 'disabled ' : '') + 'style="width:80px;padding:3px 6px;border:1px solid var(--border);border-radius:4px;text-align:right;font-weight:600" onchange="window._onSmrCellExprChange(\'' + escHtml(taskId) + '\', ' + idx + ', \'price\', this)" onkeydown="if(event.key===\'Enter\'){this.blur();}">' +
-            (!isAccepted || isSmrLockedForUi ? '' : ('<button type="button" class="btn btn-xs btn-ghost" style="padding:2px 4px;font-size:.72rem;color:var(--text-3)" title="Рассчитать цену от согласованной суммы" onclick="window._openBudgetDistributorModal(\'' + escHtml(taskId) + '\', ' + idx + ')">🧮</button>')) +
+            (!isAccepted || isSmrLockedForUi ? '' : ('<button type="button" class="btn btn-xs btn-ghost" style="padding:2px 4px;font-size:.72rem;color:var(--text-3)" title="Рассчитать цену от согласованной суммы" onclick="window._openBudgetDistributorModal(\'' + escHtml(taskId) + '\', ' + idx + ')"><span class="mob-hide-on-mobile">🧮</span><span class="mob-only-inline-ic">' + (typeof uiIcon === 'function' ? uiIcon('calc', 'se-ic-sm') : ICONS.calc) + '</span></button>')) +
           '</div>' +
         '</td>' +
         '<td id="smr_row_sum_' + escHtml(taskId) + '_' + idx + '" class="smr-cell smr-cell-sum" data-label="Стоимость" style="padding:6px 8px;text-align:right;font-weight:700;color:var(--text)">' + window.fmtMoneyPrecise(rowSum) + '</td>' +
@@ -1989,21 +1989,21 @@
     box.innerHTML = '<div class="smr-toolbar" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">' +
       '<div class="smr-toolbar-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
         (!hideSmrControls ? priceListPickerHtml : '') +
-        (!hideSmrControls ? '<button type="button" class="btn btn-sm btn-ghost smr-btn-split" id="btnAddSecondContractorTop_' + escHtml(taskId) + '" data-task-id="' + escHtml(taskId) + '" style="color:var(--blue);border:1.5px dashed #93c5fd;font-weight:700;font-size:.78rem;padding:4px 10px;display:inline-flex;align-items:center;gap:5px" title="Создать связанную дочернюю заявку для 2-го исполнителя (со скопированной спекой ТМЦ, общим КЖ и ИД)">🔀 Разделить объект (2-й исполнитель)</button>' : '') +
+        (!hideSmrControls ? '<button type="button" class="btn btn-sm btn-ghost smr-btn-split" id="btnAddSecondContractorTop_' + escHtml(taskId) + '" data-task-id="' + escHtml(taskId) + '" style="color:var(--blue);border:1.5px dashed #93c5fd;font-weight:700;font-size:.78rem;padding:4px 10px;display:inline-flex;align-items:center;gap:5px" title="Создать связанную дочернюю заявку для 2-го исполнителя (со скопированной спекой ТМЦ, общим КЖ и ИД)"><span class="mob-hide-on-mobile">🔀 </span>Разделить объект (2-й исполнитель)</button>' : '') +
         (!isSmrLockedForUi ? (
           '<button type="button" class="btn btn-sm btn-ghost smr-btn-custom-work" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._addCustomCardSmrLine(\'' + escHtml(taskId) + '\')"') + ' style="font-size:.78rem;font-weight:600;border:1.5px dashed var(--border);padding:4px 10px">' +
             '+ Произвольная работа' +
           '</button>' +
           '<button type="button" class="btn btn-sm btn-ghost smr-btn-budget" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._openBudgetDistributorModal(\'' + escHtml(taskId) + '\')"') + ' style="font-size:.78rem;font-weight:600;border:1.5px solid var(--border);padding:4px 10px;color:var(--text)" title="Рассчитать цену за единицу от согласованного бюджета">' +
-            '🧮 Расчет от общей суммы' +
+            '<span class="mob-hide-on-mobile">🧮 </span>Расчет от общей суммы' +
           '</button>'
         ) : '') +
         (hideSmrControls
-          ? '<button type="button" class="btn btn-sm btn-primary smr-btn-app1" id="btnWorkerPrintOrder_' + escHtml(taskId) + '" title="Открыть Приложение № 1 (Заказ) в режиме просмотра и печати">🖨️ Приложение № 1 (Заказ)</button>'
-          : '<button type="button" class="btn btn-sm btn-primary smr-btn-app1" onclick="window.exportSubcontractWizardDoc(\'app2\', \'' + escHtml(taskId) + '\')" style="font-size:.78rem;font-weight:700;padding:4px 12px;display:inline-flex;align-items:center;gap:5px" title="Сформировать официальное Приложение № 1 (Заказ на объект) к договору субподряда">📄 Приложение № 1 (Заказ)</button>'
+          ? '<button type="button" class="btn btn-sm btn-primary smr-btn-app1" id="btnWorkerPrintOrder_' + escHtml(taskId) + '" title="Открыть Приложение № 1 (Заказ) в режиме просмотра и печати"><span class="mob-hide-on-mobile">🖨️ </span>Приложение № 1 (Заказ)</button>'
+          : '<button type="button" class="btn btn-sm btn-primary smr-btn-app1" onclick="window.exportSubcontractWizardDoc(\'app2\', \'' + escHtml(taskId) + '\')" style="font-size:.78rem;font-weight:700;padding:4px 12px;display:inline-flex;align-items:center;gap:5px" title="Сформировать официальное Приложение № 1 (Заказ на объект) к договору субподряда"><span class="mob-hide-on-mobile">📄 </span>Приложение № 1 (Заказ)</button>'
         ) +
         '<button type="button" class="btn btn-sm btn-ghost smr-btn-subcontract-docx" onclick="window.downloadSubcontractDocx(\'' + escHtml(taskId) + '\')" style="font-size:.78rem;font-weight:700;padding:4px 11px;border:1.5px solid #93c5fd;color:#1d4ed8;display:inline-flex;align-items:center;gap:5px" title="Сформировать официальный Договор субподряда (.docx) с Приложениями № 1 и № 2 по форме ООО «Кабельные Системы» / ООО «К10»">' +
-          '🤝 Договор субподряда (.docx)' +
+          '<span class="mob-hide-on-mobile">🤝 </span>Договор субподряда (.docx)' +
         '</button>' +
         (!hideSmrControls ? (
           '<div class="dropdown smr-docs-dropdown-wrap" style="position:relative;display:inline-block">' +
