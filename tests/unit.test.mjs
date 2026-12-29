@@ -1056,8 +1056,8 @@ test('v2.1.5 mobile typography tokens, tabular-nums, and sentence-case CSS guard
 
   const ver = JSON.parse(fs.readFileSync(path.join(ROOT, 'www/version.json'), 'utf8'));
   const updSrc = fs.readFileSync(path.join(ROOT, 'www/js/updater.js'), 'utf8');
-  assert.equal(ver.version, '2.1.5');
-  assert.match(updSrc, /EMBEDDED_VERSION = '2\.1\.5'/);
+  assert.equal(ver.version, '2.1.6');
+  assert.match(updSrc, /EMBEDDED_VERSION = '2\.1\.6'/);
 
   // MobileUiSanitizer strips system emojis while keeping typographic arrows/checkmarks
   const uiCtx = runScriptInSandbox('www/js/mobile-ui.js', {
@@ -1081,4 +1081,42 @@ test('v2.1.5 mobile typography tokens, tabular-nums, and sentence-case CSS guard
   assert.equal(S.stripUiEmojis('▶ Далее ◀ Назад ✓ Готово × ✕'), '▶ Далее ◀ Назад ✓ Готово × ✕');
   assert.equal(S.stripUiEmojis('✖ Закрыть'), '✕ Закрыть');
   assert.equal(S.stripUiEmojis('© Stockeasy ®'), '© Stockeasy ®');
+});
+
+test('v2.1.6 MobileSwipeEngine computes swipe direction, bounds, and guard conditions', () => {
+  const ctx = runScriptInSandbox('www/js/mobile-gestures.js');
+  const Sw = ctx.MobileSwipeEngine;
+  assert.ok(Sw, 'MobileSwipeEngine must be exported');
+
+  // Swipe thresholds & axis dominance
+  assert.equal(Sw.decideSwipeDirection(-70, 8, 300), 'next');
+  assert.equal(Sw.decideSwipeDirection(70, -10, 300), 'prev');
+  assert.equal(Sw.decideSwipeDirection(-34, 4, 150), 'next'); // fast flick
+  assert.equal(Sw.decideSwipeDirection(-20, 4, 300), null); // too short
+  assert.equal(Sw.decideSwipeDirection(-45, 50, 300), null); // diagonal / mostly vertical
+  assert.equal(Sw.decideSwipeDirection(-120, 105, 300), null); // excessive vertical drift
+
+  // Bounds
+  assert.equal(Sw.computeStepIndex(0, 5, 'prev'), null);
+  assert.equal(Sw.computeStepIndex(0, 5, 'next'), 1);
+  assert.equal(Sw.computeStepIndex(4, 5, 'next'), null);
+  assert.equal(Sw.computeStepIndex(4, 5, 'prev'), 3);
+  assert.equal(Sw.computeStepIndex(0, 1, 'next'), null);
+
+  // Start guards
+  assert.equal(Sw.canStartHorizontalSwipe({
+    isMobileActive: true, insideModal: false, insideHorizontalScroller: false, insideRangeOrCanvas: false, touchCount: 1,
+  }), true);
+  assert.equal(Sw.canStartHorizontalSwipe({
+    isMobileActive: false, insideModal: false, insideHorizontalScroller: false, insideRangeOrCanvas: false, touchCount: 1,
+  }), false);
+  assert.equal(Sw.canStartHorizontalSwipe({
+    isMobileActive: true, insideModal: true, insideHorizontalScroller: false, insideRangeOrCanvas: false, touchCount: 1,
+  }), false);
+  assert.equal(Sw.canStartHorizontalSwipe({
+    isMobileActive: true, insideModal: false, insideHorizontalScroller: true, insideRangeOrCanvas: false, touchCount: 1,
+  }), false);
+  assert.equal(Sw.canStartHorizontalSwipe({
+    isMobileActive: true, insideModal: false, insideHorizontalScroller: false, insideRangeOrCanvas: true, touchCount: 1,
+  }), false);
 });

@@ -764,10 +764,10 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     const diff = await cdp.eval(`window.StockeasyPush.processServerNotifications(${JSON.stringify(state.notifications)})`);
     assert.equal(diff.toNotify.length, 1);
 
-    // 2. Open Card & test working tabs: items, KJ, TMC, FO checklist & photo compression
+    // 2. Open Card & test working tabs: items (closing slide for KJ), supply (TMC), FO checklist & photo compression
     await cdp.eval(`openCard('1001')`);
     await waitFor(() => cdp.eval(`Boolean(document.querySelector('#cardTabPane-main'))`));
-    await cdp.eval(`setCardTab('items')`);
+    await cdp.eval(`setCardTab('items'); if (window.setMobileSmrSlide) setMobileSmrSlide('closing');`);
     try {
       await waitFor(() => cdp.eval(`Boolean(document.querySelector('.kj-card-row') && document.querySelector('.tmc-card-row'))`), 8000);
     } catch (cardErr) {
@@ -847,7 +847,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     await cdp.screenshot('e2e_v14_tmc_cards.png');
 
     // FO 5-point checklist + client-side image compression
-    await cdp.eval(`setCardTab('items')`);
+    await cdp.eval(`setCardTab('items'); if (window.setMobileSmrSlide) setMobileSmrSlide('closing');`);
     await waitFor(() => cdp.eval(`Boolean(document.querySelector('#workerPhotoChecklistBox'))`), 6000);
     const foCheck = await cdp.eval(`(async () => {
       const box = document.querySelector('#workerPhotoChecklistBox');
@@ -986,8 +986,8 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     const readonlyCount = await cdp.eval(`document.querySelectorAll('.mobile-readonly-note').length`);
     assert.equal(readonlyCount, 0, 'Zero .mobile-readonly-note banners expected on mobile full-edit mode');
 
-    // A) SMR Calculator (#cardSmrCalculatorBlock) + v2.1.4 geometric layout, raised .unsaved-bar, pricelist picker & wizard single-close check
-    await cdp.eval(`setCardTab('items')`);
+    // A) SMR Calculator (#cardSmrCalculatorBlock) + v2.1.4 geometric layout, raised .unsaved-bar, v2.1.6 swipes, pricelist picker & wizard single-close check
+    await cdp.eval(`setCardTab('items'); if (window.setMobileSmrSlide) setMobileSmrSlide('spec');`);
     await waitFor(() => cdp.eval(`Boolean(document.querySelector('#cardSmrCalculatorBlock .smr-spec-row input'))`), 6000);
     const smrCheck = await cdp.eval(`(() => {
       const isElVis = (el) => Boolean(el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0);
@@ -996,8 +996,8 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const editable = Boolean(firstInp && !firstInp.readOnly && !firstInp.disabled);
       window._addCustomCardSmrLine('1001');
       const afterRows = document.querySelectorAll('#cardSmrCalculatorBlock .smr-spec-row').length;
-      const ordBox = document.getElementById('sub_order_params_box_1001');
-      const tpBox = document.querySelector('#cardSmrCalculatorBlock .smr-tp-box');
+      const ordBoxBefore = document.getElementById('sub_order_params_box_1001');
+      const tpBoxBefore = document.querySelector('#cardSmrCalculatorBlock .smr-tp-box');
       const saveBtn = document.getElementById('save_smr_spec_btn');
       const unsavedBar = document.getElementById('card_unsaved_bar');
       const cardBnav = document.getElementById('mob-card-bottom-bar');
@@ -1009,11 +1009,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const firstRowHeight = firstRowEl ? Math.round(firstRowEl.getBoundingClientRect().height) : 999;
       const smrSecTitle = document.querySelector('#cardSmrCalculatorBlock .sec-title');
       const smrTotalLbl = document.querySelector('#cardSmrCalculatorBlock .smr-total-lbl');
-      const tpTotalLbl = document.querySelector('#cardSmrCalculatorBlock .smr-tp-total-lbl');
       const smrSpecTotal = document.getElementById('smr_spec_total_1001');
-      const ordSaveBtn = document.querySelector('#cardSmrCalculatorBlock .sub-order-save-btn');
-      const paramsRow = ordBox?.querySelector('.sub-order-params-row');
-      const paramFieldTops = paramsRow ? Array.from(paramsRow.querySelectorAll('.sub-order-field')).map(el => Math.round(el.getBoundingClientRect().top)) : [];
       const toolbarText = Array.from(document.querySelectorAll('#cardSmrCalculatorBlock .smr-toolbar-actions button')).filter(isElVis).map(b => b.innerText).join(' ');
       const delBtn = document.querySelector('#cardSmrCalculatorBlock .smr-spec-row .smr-cell-del button');
       const delRect = delBtn ? delBtn.getBoundingClientRect() : null;
@@ -1029,8 +1025,9 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
         techEditHidden: !isElVis(document.querySelector('#cardSmrCalculatorBlock .smr-tech-edit-btn')),
         taxBoxHidden: !isElVis(document.querySelector('#cardSmrCalculatorBlock .smr-tax-calc-box')),
         finBoxHidden: !isElVis(document.querySelector('#cardSmrCalculatorBlock .smr-fin-balance-box')),
+        ordHiddenOnSpec: !isElVis(ordBoxBefore),
+        tpHiddenOnSpec: !isElVis(tpBoxBefore),
         saveBtnVisible: isElVis(saveBtn),
-        orderAboveTp: Boolean(ordBox && tpBox && ordBox.getBoundingClientRect().top < tpBox.getBoundingClientRect().top),
         sameToolbarHeight: Boolean(app1Btn && docxBtn && Math.abs(app1Btn.getBoundingClientRect().height - docxBtn.getBoundingClientRect().height) <= 2),
         unsavedVisible: isElVis(unsavedBar),
         unsavedAboveBnav: Boolean(uRect && bRect && uRect.bottom <= bRect.top + 1),
@@ -1040,13 +1037,8 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
         calcSvgCentered: Boolean(calcBtn?.querySelector('svg') && getComputedStyle(calcBtn).justifyContent === 'center'),
         smrSecTransform: smrSecTitle ? getComputedStyle(smrSecTitle).textTransform : '',
         smrTotalTransform: smrTotalLbl ? getComputedStyle(smrTotalLbl).textTransform : '',
-        tpTotalTransform: tpTotalLbl ? getComputedStyle(tpTotalLbl).textTransform : '',
         specTotalTabular: smrSpecTotal ? getComputedStyle(smrSpecTotal).fontVariantNumeric : '',
-        ordSaveBg: ordSaveBtn ? getComputedStyle(ordSaveBtn).backgroundColor : '',
-        ordSaveWeight: ordSaveBtn ? parseInt(getComputedStyle(ordSaveBtn).fontWeight, 10) : 999,
         saveBtnWeight: saveBtn ? parseInt(getComputedStyle(saveBtn).fontWeight, 10) : 999,
-        params4ColSingleRow: paramFieldTops.length === 4 && Math.max(...paramFieldTops) - Math.min(...paramFieldTops) <= 2,
-        paramsOverflow: paramsRow ? paramsRow.scrollWidth - paramsRow.clientWidth : 0,
         scrollWidth: document.documentElement.scrollWidth,
         innerWidth: window.innerWidth,
         noteCount: document.querySelectorAll('#cardSmrCalculatorBlock .mobile-readonly-note').length,
@@ -1062,8 +1054,9 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(smrCheck.techEditHidden, true, 'SMR tech folder Изменить button must be hidden on mobile');
     assert.equal(smrCheck.taxBoxHidden, true, 'SMR Налогообложение block must be hidden on mobile');
     assert.equal(smrCheck.finBoxHidden, true, 'SMR Финансовый баланс block must be hidden on mobile');
+    assert.equal(smrCheck.ordHiddenOnSpec, true, 'Order params block must sit on its own swipe slide');
+    assert.equal(smrCheck.tpHiddenOnSpec, true, 'Additional expenses block must sit on its own swipe slide');
     assert.equal(smrCheck.saveBtnVisible, true, 'SMR Сохранить изменения button must stay visible on mobile');
-    assert.equal(smrCheck.orderAboveTp, true, 'Параметры Заявки must render above Дополнительные расходы');
     assert.equal(smrCheck.sameToolbarHeight, true, 'SMR toolbar buttons must have uniform geometric height');
     assert.equal(smrCheck.unsavedVisible, true, '#card_unsaved_bar must become visible on SMR edit');
     assert.equal(smrCheck.unsavedAboveBnav, true, '#card_unsaved_bar must sit cleanly above .mob-card-bottom-bar without overlap');
@@ -1073,25 +1066,61 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(smrCheck.calcSvgCentered, true, 'SMR row calc button must render centered SVG icon');
     assert.equal(smrCheck.smrSecTransform, 'none', 'SMR section title must be sentence-case on mobile');
     assert.equal(smrCheck.smrTotalTransform, 'none', 'SMR total label must be sentence-case on mobile');
-    assert.equal(smrCheck.tpTotalTransform, 'none', 'SMR additional expenses total label must be sentence-case on mobile');
     assert.match(smrCheck.specTotalTabular, /tabular-nums/, 'SMR total must enforce tabular-nums');
-    assert.equal(smrCheck.ordSaveBg, 'rgb(255, 255, 255)', 'Order agreement button must use outlined white style');
-    assert.ok(smrCheck.ordSaveWeight <= 500, `Order agreement button weight too heavy: ${smrCheck.ordSaveWeight}`);
     assert.ok(smrCheck.saveBtnWeight <= 500, `Main Save button weight too heavy: ${smrCheck.saveBtnWeight}`);
-    assert.equal(smrCheck.params4ColSingleRow, true, 'Order params must align cleanly in a 4-column single strip');
-    assert.ok(smrCheck.paramsOverflow <= 1, `Order params row horizontal overflow: ${smrCheck.paramsOverflow}px`);
     assert.ok(smrCheck.scrollWidth <= smrCheck.innerWidth + 2, `SMR horizontal overflow: ${smrCheck.scrollWidth} > ${smrCheck.innerWidth}`);
-    await cdp.eval(`document.querySelector('#portsList')?.scrollIntoView({ block: 'start' })`);
+    await cdp.eval(`document.querySelector('#save_smr_spec_btn')?.scrollIntoView({ block: 'start' })`);
     await cdp.screenshot('e2e_v214_unsaved_bar.png');
     await cdp.eval(`document.querySelector('#cardSmrCalculatorBlock')?.scrollIntoView({ block: 'start' })`);
     await cdp.screenshot('e2e_v15_smr_header.png');
     await cdp.eval(`document.querySelector('#cardSmrCalculatorBlock .smr-toolbar')?.scrollIntoView({ block: 'start' })`);
     await cdp.screenshot('e2e_v214_smr_toolbar.png');
-    await cdp.eval(`document.querySelector('#sub_order_params_box_1001')?.scrollIntoView({ block: 'start' })`);
-    await cdp.screenshot('e2e_v214_smr_bottom.png');
     await cdp.eval(`document.querySelector('#cardSmrCalculatorBlock .smr-spec-table')?.scrollIntoView({ block: 'start' })`);
     await cdp.screenshot('e2e_v15_smr_calc.png');
-    await cdp.eval(`if (typeof window._resetCardDraft === 'function') window._resetCardDraft();`);
+    await cdp.screenshot('e2e_v216_smr_spec.png');
+
+    // Switch via swipe to Сумма заявки (order) & Доп. расходы (tp)
+    await cdp.eval(`window.MobileSwipeEngine.triggerSwipe(document.querySelector('#cardSmrCalculatorBlock .smr-spec-table'), 'next');`);
+    await waitFor(() => cdp.eval(`document.getElementById('cardTabPane-items')?.getAttribute('data-active-smr-slide') === 'order'`), 4000);
+    await new Promise((r) => setTimeout(r, 150));
+    const smrOrderCheck = await cdp.eval(`(() => {
+      const ordBox = document.getElementById('sub_order_params_box_1001');
+      const ordSaveBtn = document.querySelector('#cardSmrCalculatorBlock .sub-order-save-btn');
+      const paramsRow = ordBox?.querySelector('.sub-order-params-row');
+      const paramFieldTops = paramsRow ? Array.from(paramsRow.querySelectorAll('.sub-order-field')).map(el => Math.round(el.getBoundingClientRect().top)) : [];
+      return {
+        ordVisible: Boolean(ordBox && getComputedStyle(ordBox).display !== 'none'),
+        ordSaveBg: ordSaveBtn ? getComputedStyle(ordSaveBtn).backgroundColor : '',
+        ordSaveWeight: ordSaveBtn ? parseInt(getComputedStyle(ordSaveBtn).fontWeight, 10) : 999,
+        params4ColSingleRow: paramFieldTops.length === 4 && Math.max(...paramFieldTops) - Math.min(...paramFieldTops) <= 2,
+        paramsOverflow: paramsRow ? paramsRow.scrollWidth - paramsRow.clientWidth : 0,
+      };
+    })()`);
+    assert.equal(smrOrderCheck.ordVisible, true, 'Order params slide must show after swipe');
+    assert.equal(smrOrderCheck.ordSaveBg, 'rgb(255, 255, 255)', 'Order agreement button must use outlined white style');
+    assert.ok(smrOrderCheck.ordSaveWeight <= 500, `Order agreement button weight too heavy: ${smrOrderCheck.ordSaveWeight}`);
+    assert.equal(smrOrderCheck.params4ColSingleRow, true, 'Order params must align cleanly in a 4-column single strip');
+    assert.ok(smrOrderCheck.paramsOverflow <= 1, `Order params row horizontal overflow: ${smrOrderCheck.paramsOverflow}px`);
+    await cdp.eval(`document.querySelector('#sub_order_params_box_1001')?.scrollIntoView({ block: 'start' })`);
+    await cdp.screenshot('e2e_v216_smr_order.png');
+
+    await cdp.eval(`window.MobileSwipeEngine.triggerSwipe(document.getElementById('sub_order_params_box_1001'), 'next');`);
+    await waitFor(() => cdp.eval(`document.getElementById('cardTabPane-items')?.getAttribute('data-active-smr-slide') === 'tp'`), 4000);
+    await new Promise((r) => setTimeout(r, 150));
+    const smrTpCheck = await cdp.eval(`(() => {
+      const tpBox = document.querySelector('#cardSmrCalculatorBlock .smr-tp-box');
+      const tpTotalLbl = document.querySelector('#cardSmrCalculatorBlock .smr-tp-total-lbl');
+      return {
+        tpVisible: Boolean(tpBox && getComputedStyle(tpBox).display !== 'none'),
+        tpTotalTransform: tpTotalLbl ? getComputedStyle(tpTotalLbl).textTransform : '',
+      };
+    })()`);
+    assert.equal(smrTpCheck.tpVisible, true, 'Additional expenses slide must show after swipe');
+    assert.equal(smrTpCheck.tpTotalTransform, 'none', 'SMR additional expenses total label must be sentence-case on mobile');
+    await cdp.screenshot('e2e_v214_smr_bottom.png');
+    await cdp.screenshot('e2e_v216_smr_tp.png');
+
+    await cdp.eval(`if (window.setMobileSmrSlide) setMobileSmrSlide('spec'); if (typeof window._resetCardDraft === 'function') window._resetCardDraft();`);
     await waitFor(() => cdp.eval(`!document.getElementById('card_unsaved_bar') || getComputedStyle(document.getElementById('card_unsaved_bar')).display === 'none'`), 4000);
 
     // Pricelist mobile bottom-sheet picker test
@@ -1215,7 +1244,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     await new Promise((r) => setTimeout(r, 100));
 
     // Perform 3 mutations offline while inside Card 1001
-    await cdp.eval(`setCardTab('items')`);
+    await cdp.eval(`setCardTab('items'); if (window.setMobileSmrSlide) setMobileSmrSlide('closing');`);
     await waitFor(() => cdp.eval(`Boolean(document.querySelector('.kj-mounted-label') && document.querySelector('#fact_mat_21'))`), 6000);
 
     await cdp.eval(`document.querySelector('.kj-mounted-label').click()`);
@@ -1348,7 +1377,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.ok(installerCardCheck.scrollWidth <= installerCardCheck.innerWidth + 2, `Installer card overflow: ${installerCardCheck.scrollWidth}`);
     await cdp.screenshot('e2e_v16_installer_card.png');
 
-    await cdp.eval(`setCardTab('items')`);
+    await cdp.eval(`setCardTab('items'); if (window.setMobileSmrSlide) setMobileSmrSlide('closing');`);
     await waitFor(() => cdp.eval(`Boolean(document.querySelector('.kj-mounted-label') && document.querySelector('#fact_mat_21') && document.querySelector('#workerPhotoChecklistBox'))`), 6000);
     await new Promise((r) => setTimeout(r, 150));
     const installerSmrCheck = await cdp.eval(`(() => {
@@ -1359,9 +1388,7 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const kjLbl = document.querySelector('.kj-mounted-label');
       const factInp = document.querySelector('#fact_mat_21');
       const foBox = document.querySelector('#workerPhotoChecklistBox');
-      const smrWrap = document.querySelector('.smr-spec-wrap');
-      if (smrWrap) smrWrap.scrollIntoView({ block: 'start' });
-      else if (foBox) foBox.scrollIntoView({ block: 'nearest' });
+      if (foBox) foBox.scrollIntoView({ block: 'nearest' });
       return {
         hasSmrAdd,
         hasSmrDel,
@@ -1601,9 +1628,11 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.ok(orderDocCheck.scrollWidth <= orderDocCheck.innerWidth + 2);
     await cdp.eval(`closeMobileOrderDocument();`);
 
-    // v2.1 Installer clean СМР tab + mobile Shipment cards (no horizontal scroll, compact outline buttons)
-    await cdp.eval(`setCardTab('items');`);
-    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#mobWorkerOrderSummaryCard .mob-wrk-order-card') && document.querySelectorAll('#shipmentsListContainer .mob-ship-card').length === 2)`), 6000);
+    // v2.1 Installer clean СМР tab + swipe between Заявка -> Отгрузки -> Сдача и КЖ
+    await cdp.eval(`setCardTab('items'); if (window.setMobileSmrSlide) setMobileSmrSlide('worker_order');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#mobWorkerOrderSummaryCard .mob-wrk-order-card'))`), 6000);
+    await cdp.eval(`window.MobileSwipeEngine.triggerSwipe(document.querySelector('#mobWorkerOrderSummaryCard'), 'next');`);
+    await waitFor(() => cdp.eval(`document.getElementById('cardTabPane-items')?.getAttribute('data-active-smr-slide') === 'shipments' && document.querySelectorAll('#shipmentsListContainer .mob-ship-card').length === 2`), 6000);
     await new Promise((r) => setTimeout(r, 150));
     const smrShipsCheck = await cdp.eval(`(() => {
       const vw = window.innerWidth;
@@ -1633,7 +1662,9 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     await cdp.eval(`document.getElementById('shipmentsBlock')?.scrollIntoView({ block: 'start' });`);
     await cdp.screenshot('e2e_v21_smr_shipments.png');
 
-    // v2.1.1 Compact SMR closing checklist check (2-line rows, no squished title next to date input)
+    // v2.1.1 Compact SMR closing checklist check (swipe to Сдача и КЖ)
+    await cdp.eval(`window.MobileSwipeEngine.triggerSwipe(document.getElementById('shipmentsBlock'), 'next');`);
+    await waitFor(() => cdp.eval(`document.getElementById('cardTabPane-items')?.getAttribute('data-active-smr-slide') === 'closing'`), 4000);
     await cdp.eval(`document.getElementById('smrClosingBlock')?.scrollIntoView({ block: 'start' });`);
     await new Promise((r) => setTimeout(r, 150));
     const smrChecklistCheck = await cdp.eval(`(() => {
@@ -1931,6 +1962,242 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     await cdp.screenshot('e2e_v201_hub_412x915.png');
     await switchRoleMobile('admin');
 
+    // 5c-6: v2.1.6 Polish @ 360x800 — Economy hints, zero blue, zero purple explanation, white/gray depth & app-wide swipes
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 360,
+      height: 800,
+      deviceScaleFactor: 2,
+      mobile: true,
+    });
+    await switchRoleMobile('admin');
+    await cdp.eval(`(() => {
+      document.getElementById('toast-container')?.replaceChildren();
+      document.body.classList.remove('in-phone-frame');
+      document.body.classList.add('is-native-phone');
+      if (window.enhanceMobileLayout) window.enhanceMobileLayout();
+      openCard('1001');
+      if (window.toggleMobileCardFullMode) window.toggleMobileCardFullMode(true, 'finance');
+      else setCardTab('finance');
+    })()`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('mobFinSecTabs') && document.querySelector('#cardTabPane-finance .field-hint-btn'))`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+
+    const v216BlueFinder = `((rootEl) => {
+      const blueSet = new Set(['rgb(37, 99, 235)', 'rgb(59, 130, 246)', 'rgb(29, 78, 216)', 'rgb(30, 64, 175)', 'rgb(239, 246, 255)', 'rgb(219, 234, 254)', 'rgb(191, 219, 254)', 'rgb(147, 197, 253)', 'rgb(2, 132, 199)', 'rgb(3, 105, 161)', 'rgb(224, 242, 254)', 'rgb(240, 249, 255)']);
+      if (!rootEl) return [];
+      const hits = [];
+      const els = [rootEl].concat(Array.from(rootEl.querySelectorAll('*')));
+      for (const el of els) {
+        const st = getComputedStyle(el);
+        if (st.display === 'none' || st.visibility === 'hidden' || el.getClientRects().length === 0) continue;
+        for (const prop of ['color', 'backgroundColor', 'borderTopColor', 'borderLeftColor']) {
+          const val = st[prop];
+          if (blueSet.has(val)) {
+            hits.push({ tag: el.tagName, cls: el.className, id: el.id, prop, val, txt: (el.textContent || '').trim().slice(0, 40) });
+          }
+        }
+      }
+      return hits;
+    })`;
+
+    const finAudit = await cdp.eval(`(() => {
+      const pane = document.getElementById('cardTabPane-finance');
+      const hintBtns = Array.from(pane.querySelectorAll('.field-hint-btn')).filter(b => getComputedStyle(b).display !== 'none' && b.getClientRects().length > 0);
+      const maxHintW = Math.max(0, ...hintBtns.map(b => Math.round(b.getBoundingClientRect().width)));
+      const maxHintH = Math.max(0, ...hintBtns.map(b => Math.round(b.getBoundingClientRect().height)));
+      const activeTab = document.querySelector('#mobFinSecTabs .mob-sec-tab.active');
+      const tabSt = activeTab ? getComputedStyle(activeTab) : null;
+      const inBanner = pane.querySelector('.econ-col-banner-in');
+      const innerStatBox = pane.querySelector('[data-fin-slide="inflow"] .card');
+      const blueHits = ${v216BlueFinder}(pane);
+      return {
+        hintCount: hintBtns.length,
+        maxHintW,
+        maxHintH,
+        tabBg: tabSt ? tabSt.backgroundColor : '',
+        tabRadius: tabSt ? tabSt.borderRadius : '',
+        tabBottomColor: tabSt ? tabSt.borderBottomColor : '',
+        inBannerBg: inBanner ? getComputedStyle(inBanner).backgroundColor : '',
+        finCardBg: innerStatBox ? getComputedStyle(innerStatBox).backgroundColor : '',
+        blueHits,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.ok(finAudit.hintCount >= 4, `Expected >=4 hint buttons on Economy inflow slide, got ${finAudit.hintCount}`);
+    assert.ok(finAudit.maxHintW <= 20 && finAudit.maxHintH <= 20, `Economy hint icons still too big: ${finAudit.maxHintW}x${finAudit.maxHintH}`);
+    assert.equal(finAudit.tabBg, 'rgba(0, 0, 0, 0)', 'Economy subtabs must use transparent underline style');
+    assert.equal(finAudit.tabRadius, '0px', 'Economy subtabs must not have rounded pills');
+    assert.equal(finAudit.tabBottomColor, 'rgb(17, 24, 39)', 'Economy active subtab underline must be #111827');
+    assert.equal(finAudit.inBannerBg, 'rgb(255, 255, 255)', 'Economy inflow banner must be crisp white without blue tint');
+    assert.equal(finAudit.finCardBg, 'rgb(255, 255, 255)', 'Economy card must sit white on #EFEFF4 gray');
+    assert.deepEqual(finAudit.blueHits, [], `Economy inflow must have zero blue elements, found: ${JSON.stringify(finAudit.blueHits)}`);
+    assert.ok(finAudit.scrollWidth <= finAudit.innerWidth + 2);
+    await cdp.screenshot('e2e_v216_finance_inflow.png');
+
+    // Swipe through Economy slides: inflow -> costs -> subcontract -> balance
+    await cdp.eval(`window.MobileSwipeEngine.triggerSwipe(document.querySelector('#cardTabPane-finance [data-fin-slide="inflow"] .card'), 'next');`);
+    await waitFor(() => cdp.eval(`document.getElementById('cardTabPane-finance')?.getAttribute('data-active-fin-slide') === 'costs'`), 4000);
+    await cdp.eval(`window.MobileSwipeEngine.triggerSwipe(document.querySelector('#cardTabPane-finance [data-fin-slide="costs"] .card'), 'next');`);
+    await waitFor(() => cdp.eval(`document.getElementById('cardTabPane-finance')?.getAttribute('data-active-fin-slide') === 'subcontract'`), 4000);
+    await cdp.eval(`window.MobileSwipeEngine.triggerSwipe(document.querySelector('#cardTabPane-finance [data-fin-slide="subcontract"] .card'), 'next');`);
+    await waitFor(() => cdp.eval(`document.getElementById('cardTabPane-finance')?.getAttribute('data-active-fin-slide') === 'balance'`), 4000);
+    await new Promise((r) => setTimeout(r, 150));
+    const finBalAudit = await cdp.eval(`(() => {
+      const pane = document.getElementById('cardTabPane-finance');
+      const innerMetric = pane.querySelector('[data-fin-slide="balance"] .card [style*="background"]');
+      return {
+        activeSlide: pane.getAttribute('data-active-fin-slide'),
+        innerMetricBg: innerMetric ? getComputedStyle(innerMetric).backgroundColor : '',
+        blueHits: ${v216BlueFinder}(pane),
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.equal(finBalAudit.activeSlide, 'balance');
+    assert.equal(finBalAudit.innerMetricBg, 'rgb(246, 247, 250)', 'Nested metric boxes inside Economy cards must use #F6F7FA contrast surface');
+    assert.deepEqual(finBalAudit.blueHits, [], `Economy balance must have zero blue, found: ${JSON.stringify(finBalAudit.blueHits)}`);
+    await cdp.screenshot('e2e_v216_finance_balance.png');
+
+    // Audit SMR colors, contrast & empty Доп. расходы purple text removal
+    await cdp.eval(`setCardTab('items'); if (window.setMobileSmrSlide) setMobileSmrSlide('spec');`);
+    await waitFor(() => cdp.eval(`Boolean(document.getElementById('mobSmrSecTabs') && document.querySelector('#cardSmrCalculatorBlock .smr-spec-row'))`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+    const smrV216Audit = await cdp.eval(`(() => {
+      const pane = document.getElementById('cardTabPane-items');
+      const tab = document.querySelector('#mobSmrSecTabs .mob-sec-tab.active');
+      const mainBg = getComputedStyle(document.querySelector('main.main')).backgroundColor;
+      const shellBg = getComputedStyle(document.querySelector('#cardSmrCalculatorBlock .smr-card-shell')).backgroundColor;
+      const specRowBg = getComputedStyle(document.querySelector('#cardSmrCalculatorBlock .smr-spec-row')).backgroundColor;
+      const smrTab = getComputedStyle(tab);
+      const hitsSpec = ${v216BlueFinder}(pane);
+      window.setMobileSmrSlide('order');
+      const ordBox = document.getElementById('sub_order_params_box_1001');
+      const ordBg = getComputedStyle(ordBox).backgroundColor;
+      const advChk = document.getElementById('sub_order_has_advance_1001');
+      const chkAccent = advChk ? getComputedStyle(advChk).accentColor : '';
+      const hitsOrder = ${v216BlueFinder}(pane);
+      window.setMobileSmrSlide('closing');
+      const hitsClosing = ${v216BlueFinder}(pane);
+      window.setMobileSmrSlide('spec');
+      return {
+        mainBg,
+        shellBg,
+        specRowBg,
+        ordBg,
+        chkAccent,
+        smrTabBg: smrTab.backgroundColor,
+        smrTabRadius: smrTab.borderRadius,
+        smrTabBottomColor: smrTab.borderBottomColor,
+        hitsSpec,
+        hitsOrder,
+        hitsClosing,
+      };
+    })()`);
+    assert.equal(smrV216Audit.mainBg, 'rgb(239, 239, 244)', 'Mobile main background must be #EFEFF4');
+    assert.equal(smrV216Audit.shellBg, 'rgba(0, 0, 0, 0)', '.smr-card-shell must unwrap transparently on #EFEFF4');
+    assert.equal(smrV216Audit.specRowBg, 'rgb(246, 247, 250)', 'Nested SMR spec rows must use #F6F7FA surface inside white section');
+    assert.equal(smrV216Audit.ordBg, 'rgb(255, 251, 244)', 'Order box must use warm cream #FFFBF4 surface');
+    assert.equal(smrV216Audit.chkAccent, 'rgb(194, 87, 26)', 'Checkboxes must use warm terracotta #C2571A accent instead of blue');
+    assert.equal(smrV216Audit.smrTabBg, 'rgba(0, 0, 0, 0)', 'SMR quick menu tabs must be flat underline style');
+    assert.equal(smrV216Audit.smrTabRadius, '0px');
+    assert.equal(smrV216Audit.smrTabBottomColor, 'rgb(17, 24, 39)');
+    assert.deepEqual(smrV216Audit.hitsSpec, [], `SMR spec must have zero blue: ${JSON.stringify(smrV216Audit.hitsSpec)}`);
+    assert.deepEqual(smrV216Audit.hitsOrder, [], `SMR order must have zero blue: ${JSON.stringify(smrV216Audit.hitsOrder)}`);
+    assert.deepEqual(smrV216Audit.hitsClosing, [], `SMR closing/KJ must have zero blue: ${JSON.stringify(smrV216Audit.hitsClosing)}`);
+
+    // Verify empty Доп. расходы hides purple explanatory text
+    await cdp.eval(`(() => {
+      window.__e2eSavedTp = (window._taskThirdPartySpec && window._taskThirdPartySpec['1001']) ? window._taskThirdPartySpec['1001'].slice() : [];
+      window._taskThirdPartySpec['1001'] = [];
+      window._renderCardSmrTable('1001');
+      if (window.setMobileSmrSlide) window.setMobileSmrSlide('tp');
+    })()`);
+    await new Promise((r) => setTimeout(r, 150));
+    const tpEmptyAudit = await cdp.eval(`(() => {
+      const box = document.querySelector('#cardSmrCalculatorBlock .smr-tp-box');
+      const emptyRow = box ? box.querySelector('.smr-tp-empty-row') : null;
+      return {
+        boxBg: box ? getComputedStyle(box).backgroundColor : '',
+        emptyHidden: !emptyRow || getComputedStyle(emptyRow).display === 'none',
+        hasPurpleHintText: Boolean(box && box.innerText.includes('Дополнительных расходов по объекту нет')),
+      };
+    })()`);
+    assert.equal(tpEmptyAudit.boxBg, 'rgb(255, 255, 255)', 'Additional expenses card must be crisp white on #EFEFF4');
+    assert.equal(tpEmptyAudit.emptyHidden, true, 'Empty additional expenses row must be hidden on mobile');
+    assert.equal(tpEmptyAudit.hasPurpleHintText, false, 'Purple explanatory text must be completely hidden on mobile');
+    await cdp.screenshot('e2e_v216_smr_tp_empty.png');
+    await cdp.eval(`(() => {
+      window._taskThirdPartySpec['1001'] = window.__e2eSavedTp || [];
+      delete window.__e2eSavedTp;
+      window._renderCardSmrTable('1001');
+      if (window.setMobileSmrSlide) window.setMobileSmrSlide('spec');
+    })()`);
+
+    // Supply / TMC tab audit: zero blue + nested contrast surface
+    await cdp.eval(`setCardTab('supply');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#cardMaterialsBlock .tmc-card-row'))`), 6000);
+    await new Promise((r) => setTimeout(r, 150));
+    const tmcV216Audit = await cdp.eval(`(() => {
+      const pane = document.getElementById('cardTabPane-supply');
+      const matBlock = document.getElementById('cardMaterialsBlock');
+      const row = pane.querySelector('.tmc-card-row');
+      return {
+        matBlockBg: matBlock ? getComputedStyle(matBlock).backgroundColor : '',
+        rowBg: row ? getComputedStyle(row).backgroundColor : '',
+        blueHits: ${v216BlueFinder}(pane),
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      };
+    })()`);
+    assert.equal(tmcV216Audit.matBlockBg, 'rgb(255, 255, 255)', 'TMC outer card must be white');
+    assert.equal(tmcV216Audit.rowBg, 'rgb(246, 247, 250)', 'TMC nested card row must be #F6F7FA (no white-on-white)');
+    assert.deepEqual(tmcV216Audit.blueHits, [], `Supply/TMC tab must have zero blue: ${JSON.stringify(tmcV216Audit.blueHits)}`);
+    await cdp.screenshot('e2e_v216_supply_tmc.png');
+
+    // App-wide horizontal swipes: Supply page, Tasks page, Company Hub, Chat sidebar
+    await cdp.eval(`go('supply');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('.mob-supply-tabs .btn'))`), 4000);
+    const supplySwipeOk = await cdp.eval(`(() => {
+      const blueHits = ${v216BlueFinder}(document.getElementById('app'));
+      const ok = window.MobileSwipeEngine.triggerSwipe(document.getElementById('app'), 'next');
+      return { ok, tabAfter: S.supplyTab, blueHits };
+    })()`);
+    assert.equal(supplySwipeOk.ok, true, 'Supply page must swipe between stages -> cpsat');
+    assert.equal(supplySwipeOk.tabAfter, 'cpsat');
+    assert.deepEqual(supplySwipeOk.blueHits, [], `Supply page must have zero blue: ${JSON.stringify(supplySwipeOk.blueHits)}`);
+
+    await cdp.eval(`go('tasks');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('.mob-tasks-feed'))`), 4000);
+    const tasksSwipeOk = await cdp.eval(`(() => {
+      const ok = window.MobileSwipeEngine.triggerSwipe(document.querySelector('.mob-tasks-feed'), 'next');
+      const activeText = document.querySelector('.mob-tasks-quick-chips .mob-quick-chip.active')?.innerText || '';
+      return { ok, activeText };
+    })()`);
+    assert.equal(tasksSwipeOk.ok, true, 'Tasks feed must swipe between quick filter tabs');
+    assert.match(tasksSwipeOk.activeText, /В работе/, 'Swiping next from Все заявки must activate В работе');
+
+    await cdp.eval(`go('company_hub'); if (window.setCompanyHubTab) setCompanyHubTab('companies');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#companyHubRoot .ch-list') && S.companyHubTab === 'companies')`), 4000);
+    const chSwipeOk = await cdp.eval(`(() => {
+      const ok = window.MobileSwipeEngine.triggerSwipe(document.querySelector('#companyHubRoot .ch-list'), 'next');
+      return { ok, tabAfter: S.companyHubTab };
+    })()`);
+    assert.equal(chSwipeOk.ok, true, 'Company hub must swipe between tabs');
+    assert.equal(chSwipeOk.tabAfter, 'poas');
+
+    await cdp.eval(`go('chat'); if (window.switchChatSidebarTab) switchChatSidebarTab('direct');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('.chat-sidebar-col') && S.chatSidebarTab === 'direct')`), 4000);
+    const chatSwipeOk = await cdp.eval(`(() => {
+      const ok = window.MobileSwipeEngine.triggerSwipe(document.querySelector('.chat-sidebar-col'), 'next');
+      return { ok, tabAfter: S.chatSidebarTab };
+    })()`);
+    assert.equal(chatSwipeOk.ok, true, 'Chat sidebar must swipe between Диалоги -> Заявки');
+    assert.equal(chatSwipeOk.tabAfter, 'tasks');
+
+    // Reset viewport back to 412x915 or switch straight to 1280x800 desktop check
+    await switchRoleMobile('admin');
+
     // 6. Desktop 1280x800 regression check
     await cdp.send('Emulation.setDeviceMetricsOverride', {
       width: 1280,
@@ -1962,6 +2229,12 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
       const smr = document.querySelector('.smr-spec-table');
       const smrTax = document.querySelector('.smr-tax-calc-box');
       const smrFin = document.querySelector('.smr-fin-balance-box');
+      const ordBox = document.getElementById('sub_order_params_box_1001');
+      const tpBox = document.querySelector('#cardSmrCalculatorBlock .smr-tp-box');
+      const closingBox = document.getElementById('smrClosingBlock');
+      const mobSmrTabs = document.getElementById('mobSmrSecTabs');
+      const mobFinTabs = document.getElementById('mobFinSecTabs');
+      const mobMainTabs = document.getElementById('mobMainCarouselTabs');
       const shipTable = document.querySelector('#shipmentsListContainer .shipments-desktop-wrap table');
       const shipMobList = document.querySelector('#shipmentsListContainer .mob-ship-list');
       const desktopSecTitle = document.querySelector('.sec-title');
@@ -1974,6 +2247,16 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
         smrDisplay: smr ? getComputedStyle(smr).display : null,
         smrTaxVisible: Boolean(smrTax && getComputedStyle(smrTax).display !== 'none'),
         smrFinVisible: Boolean(smrFin && getComputedStyle(smrFin).display !== 'none'),
+        allSmrBlocksVisible: Boolean(
+          ordBox && getComputedStyle(ordBox).display !== 'none' &&
+          tpBox && getComputedStyle(tpBox).display !== 'none' &&
+          closingBox && getComputedStyle(closingBox).display !== 'none'
+        ),
+        mobSecTabsHidden: Boolean(
+          (!mobSmrTabs || getComputedStyle(mobSmrTabs).display === 'none') &&
+          (!mobFinTabs || getComputedStyle(mobFinTabs).display === 'none') &&
+          (!mobMainTabs || getComputedStyle(mobMainTabs).display === 'none')
+        ),
         shipTableDisplay: shipTable ? getComputedStyle(shipTable).display : null,
         shipMobHidden: !shipMobList || getComputedStyle(shipMobList).display === 'none',
         secTitleTransform: desktopSecTitle ? getComputedStyle(desktopSecTitle).textTransform : '',
@@ -1989,10 +2272,20 @@ test('Mobile E2E (360x800): tabs, modals, compression, PTR, push, offline replay
     assert.equal(desktopCheck.smrDisplay, 'table');
     assert.equal(desktopCheck.smrTaxVisible, true, 'Desktop SMR tax box must stay visible');
     assert.equal(desktopCheck.smrFinVisible, true, 'Desktop SMR financial balance must stay visible');
+    assert.equal(desktopCheck.allSmrBlocksVisible, true, 'All desktop SMR sections must stay simultaneously visible');
+    assert.equal(desktopCheck.mobSecTabsHidden, true, 'Mobile quick-select subtab bars must stay hidden on desktop');
     assert.equal(desktopCheck.shipTableDisplay, 'table');
     assert.equal(desktopCheck.shipMobHidden, true);
     assert.equal(desktopCheck.secTitleTransform, 'uppercase', 'Desktop .sec-title text-transform must stay unchanged');
     await cdp.screenshot('e2e_v14_desktop_1280.png');
+
+    await cdp.eval(`setCardTab('finance');`);
+    await waitFor(() => cdp.eval(`Boolean(document.querySelector('#cardTabPane-finance .econ-col-in'))`), 4000);
+    const desktopFinAllVisible = await cdp.eval(`(() => {
+      const cards = Array.from(document.querySelectorAll('#cardTabPane-finance [data-fin-slide]'));
+      return cards.length === 4 && cards.every(el => getComputedStyle(el).display !== 'none');
+    })()`);
+    assert.equal(desktopFinAllVisible, true, 'Desktop Economy must show all 4 groups simultaneously in 2 columns');
 
     // Desktop parity check for v2 containers on Card main tab, Tasks & Dashboard: Hub/DashV2 stay hidden, desktop KPI & switcher stay visible
     await cdp.eval(`setCardTab('main');`);

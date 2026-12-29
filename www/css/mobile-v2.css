@@ -7,8 +7,14 @@
 .mob-ship-list,
 .mob-only-worker-smr-card,
 .mob-doc-modal-overlay,
-.kj-mob-pager {
+.kj-mob-pager,
+.mob-sec-subtab-bar {
   display: none;
+}
+
+body:not(.mobile-layout-active) .mob-sec-subtab-bar,
+body:not(.mobile-layout-active) .mob-sec-subtab-bar.swipe-carousel-row {
+  display: none !important;
 }
 
 .smr-chk-toggle-btn {
@@ -4705,4 +4711,572 @@ body.mobile-layout-active .mob-card-bnav-btn.is-center-chat:not(.active) .mob-ca
   background: #F9FAFB !important;
   border-color: #E5E7EB !important;
   color: #4B5563 !important;
+}
+
+/* ─── v2.1.6: SURFACE DEPTH, ZERO BLUE, HINT FIX & SWIPE SECTIONS ──────────── */
+
+/* 1. Базовый фон и контраст «белое на сером / серое внутри белого» (как на макете) */
+body.mobile-layout-active {
+  --mob-bg: #EFEFF4;
+  --blue: #C2571A;
+  accent-color: #C2571A;
+  background: #EFEFF4 !important;
+}
+
+body.mobile-layout-active .app-layout,
+body.mobile-layout-active .content-wrapper,
+body.mobile-layout-active .app-layout main.main {
+  background: #EFEFF4 !important;
+}
+
+body.mobile-layout-active input[type="checkbox"],
+body.mobile-layout-active input[type="radio"] {
+  accent-color: #C2571A !important;
+}
+
+body.mobile-layout-active .card,
+body.mobile-layout-active .ch-card,
+body.mobile-layout-active .mob-task-card,
+body.mobile-layout-active .mob-card-hero,
+body.mobile-layout-active .mob-hub-hdr,
+body.mobile-layout-active .mob-hub-obj-strip,
+body.mobile-layout-active .mob-hub-order-strip,
+body.mobile-layout-active .mob-hub-tile,
+body.mobile-layout-active .mob-stage-tile,
+body.mobile-layout-active .mob-card-slide,
+body.mobile-layout-active .mob-tasks-summary-main {
+  background: #FFFFFF !important;
+  border: 1px solid #E2E5EC !important;
+  border-radius: 14px !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+}
+
+body.mobile-layout-active .mob-task-card {
+  border-radius: 16px !important;
+}
+
+body.mobile-layout-active .mob-task-map-btn,
+body.mobile-layout-active .mob-task-assign-btn {
+  background: #F6F7FA !important;
+  border: 1px solid #E2E5EC !important;
+  color: #374151 !important;
+}
+
+/* 2. Исправление гигантских значков пояснений «ⓘ» (в т.ч. во вкладке «Экономика») */
+body.mobile-layout-active .field-hint-wrap {
+  width: auto !important;
+  height: auto !important;
+  margin: 0 0 0 5px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+}
+
+body.mobile-layout-active .field-hint-btn,
+body.mobile-layout-active button.field-hint-btn[aria-label] {
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px !important;
+  min-height: 18px !important;
+  max-width: 18px !important;
+  max-height: 18px !important;
+  padding: 0 !important;
+  font-size: 10px !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
+  border-radius: 50% !important;
+  background: #F3F4F6 !important;
+  color: #6B7280 !important;
+  border: 1px solid #D1D5DB !important;
+  box-shadow: none !important;
+  flex-shrink: 0 !important;
+  position: relative !important;
+}
+
+body.mobile-layout-active .field-hint-btn::after {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+
+body.mobile-layout-active .field-hint-btn:hover,
+body.mobile-layout-active .field-hint-btn:focus-visible,
+body.mobile-layout-active .field-hint-wrap.active .field-hint-btn,
+body.mobile-layout-active .field-hint-wrap.mobile-hint-open .field-hint-btn {
+  background: #FFF3EB !important;
+  color: #C2571A !important;
+  border-color: #FDBA74 !important;
+  box-shadow: none !important;
+}
+
+body.mobile-layout-active button.mob-card-dot[aria-label] {
+  min-width: 7px !important;
+  min-height: 7px !important;
+  height: 7px !important;
+  width: 7px !important;
+  padding: 0 !important;
+}
+
+body.mobile-layout-active button.mob-card-dot.active[aria-label] {
+  width: 18px !important;
+  background: #C2571A !important;
+}
+
+/* 3. Полное удаление синего цвета по мобильному интерфейсу, СМР, ТМЦ и Экономике */
+body.mobile-layout-active .badge.b-blue,
+body.mobile-layout-active .mob-task-card .badge.b-blue,
+body.mobile-layout-active .mob-tile-badge.is-blue,
+body.mobile-layout-active .mob-sh-chip.is-blue,
+body.mobile-layout-active .mob-sh-ext.is-blue {
+  background: #FFF3EB !important;
+  color: #B45309 !important;
+  border: 1px solid #FDE4CF !important;
+}
+
+body.mobile-layout-active .mob-tile-ic.is-blue,
+body.mobile-layout-active .mob-acc-ic.is-blue {
+  background: #F3F4F6 !important;
+  color: #374151 !important;
+  --ic-accent: #C2571A;
+}
+
+body.mobile-layout-active .mob-person-av.is-blue,
+body.mobile-layout-active .chat-file-ic.is-blue {
+  background: #4B5563 !important;
+  color: #FFFFFF !important;
+}
+
+body.mobile-layout-active .mob-status-pill.mob-st-paid,
+body.mobile-layout-active ._mob-pop-opt.mob-st-paid,
+body.mobile-layout-active .mob-task-dot.st-paid {
+  background: #ECFDF5 !important;
+  color: #0F766E !important;
+}
+
+body.mobile-layout-active .mob-task-dot.st-paid {
+  background: #0F766E !important;
+}
+
+body.mobile-layout-active #toast-container > div[style*="#3b82f6" i],
+body.mobile-layout-active #toast-container > div[style*="59, 130, 246"] {
+  background: #18181B !important;
+  color: #FFFFFF !important;
+}
+
+body.mobile-layout-active .split-group-bar,
+body.mobile-layout-active .split-shared-banner {
+  background: #FFFBF4 !important;
+  border: 1px solid #F2DFC6 !important;
+  color: #111827 !important;
+}
+
+body.mobile-layout-active .split-group-title {
+  color: #B45309 !important;
+}
+
+body.mobile-layout-active .split-group-add-btn {
+  background: #FFFFFF !important;
+  border: 1px solid #E2E5EC !important;
+  color: #111827 !important;
+}
+
+body.mobile-layout-active #cardTabPane-items [style*="#eff6ff" i],
+body.mobile-layout-active #cardTabPane-items [style*="#f0f9ff" i],
+body.mobile-layout-active #cardTabPane-items [style*="#dbeafe" i],
+body.mobile-layout-active #cardTabPane-items [style*="#e0f2fe" i],
+body.mobile-layout-active #cardTabPane-supply [style*="#eff6ff" i],
+body.mobile-layout-active #cardTabPane-supply [style*="#f0f9ff" i],
+body.mobile-layout-active #cardTabPane-supply [style*="#dbeafe" i],
+body.mobile-layout-active #cardTabPane-supply [style*="#e0f2fe" i],
+body.mobile-layout-active #cardTabPane-finance [style*="#eff6ff" i],
+body.mobile-layout-active #cardTabPane-finance [style*="#f0f9ff" i],
+body.mobile-layout-active #cardTabPane-finance [style*="#dbeafe" i],
+body.mobile-layout-active #cardTabPane-finance [style*="#e0f2fe" i],
+body.mobile-layout-active #page-supply [style*="#eff6ff" i] {
+  background: #FFFBF4 !important;
+  border-color: #F2DFC6 !important;
+}
+
+body.mobile-layout-active #cardTabPane-items [style*="#2563eb" i],
+body.mobile-layout-active #cardTabPane-items [style*="#1d4ed8" i],
+body.mobile-layout-active #cardTabPane-items [style*="#1e40af" i],
+body.mobile-layout-active #cardTabPane-items [style*="#3b82f6" i],
+body.mobile-layout-active #cardTabPane-items [style*="#0369a1" i],
+body.mobile-layout-active #cardTabPane-items [style*="#0284c7" i],
+body.mobile-layout-active #cardTabPane-items [style*="var(--blue)" i],
+body.mobile-layout-active #cardTabPane-supply [style*="#2563eb" i],
+body.mobile-layout-active #cardTabPane-supply [style*="#1d4ed8" i],
+body.mobile-layout-active #cardTabPane-supply [style*="#1e40af" i],
+body.mobile-layout-active #cardTabPane-supply [style*="#3b82f6" i],
+body.mobile-layout-active #cardTabPane-supply [style*="#0369a1" i],
+body.mobile-layout-active #cardTabPane-supply [style*="#0284c7" i],
+body.mobile-layout-active #cardTabPane-supply [style*="var(--blue)" i],
+body.mobile-layout-active #cardTabPane-finance [style*="#2563eb" i],
+body.mobile-layout-active #cardTabPane-finance [style*="#1d4ed8" i],
+body.mobile-layout-active #cardTabPane-finance [style*="#1e40af" i],
+body.mobile-layout-active #cardTabPane-finance [style*="#3b82f6" i],
+body.mobile-layout-active #cardTabPane-finance [style*="#0369a1" i],
+body.mobile-layout-active #cardTabPane-finance [style*="#0284c7" i],
+body.mobile-layout-active #cardTabPane-finance [style*="var(--blue)" i],
+body.mobile-layout-active #app [style*="var(--blue)" i] {
+  color: #111827 !important;
+  border-color: #E2E5EC !important;
+}
+
+body.mobile-layout-active #cardTabPane-items [style*="#93c5fd" i],
+body.mobile-layout-active #cardTabPane-items [style*="#bfdbfe" i],
+body.mobile-layout-active #cardTabPane-supply [style*="#93c5fd" i],
+body.mobile-layout-active #cardTabPane-supply [style*="#bfdbfe" i],
+body.mobile-layout-active #cardTabPane-finance [style*="#93c5fd" i],
+body.mobile-layout-active #cardTabPane-finance [style*="#bfdbfe" i] {
+  border-color: #E2E5EC !important;
+}
+
+body.mobile-layout-active #cardTabPane-items [style*="background:#2563eb" i],
+body.mobile-layout-active #cardTabPane-items [style*="background: #2563eb" i],
+body.mobile-layout-active #portsBlock .kj-actions-grid > .kj-scheme-btn,
+body.mobile-layout-active #cardTabPane-supply #btnAcceptLogistReport {
+  background: #FFFFFF !important;
+  border: 1px solid #E2E5EC !important;
+  color: #111827 !important;
+  --ic-accent: #C2571A !important;
+}
+
+body.mobile-layout-active .mob-tmc-fill-plan {
+  background: #FFFFFF !important;
+  border: 1px solid #E2E5EC !important;
+  color: #111827 !important;
+  font-weight: 500 !important;
+}
+
+body.mobile-layout-active .kj-contr-badge,
+body.mobile-layout-active #portsList .kj-summary-grid > div {
+  background: #F6F7FA !important;
+  border: 1px solid #E2E5EC !important;
+  color: #374151 !important;
+}
+
+body.mobile-layout-active #portsList .kj-cell-mark input,
+body.mobile-layout-active #tmcTotalSummarySum,
+body.mobile-layout-active #cardFooterTotalAmount,
+body.mobile-layout-active #cardSummaryTotalWithDelivery {
+  color: #111827 !important;
+}
+
+body.mobile-layout-active .card-collapse-btn:hover {
+  background: #F5F6F9 !important;
+  border-color: #E2E5EC !important;
+  color: #111827 !important;
+}
+
+/* 4. Убираем фиолетовую пояснительную надпись и фиолетовые оттенки в СМР */
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-tp-empty-row {
+  display: none !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-tp-wrap {
+  border: none !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+  margin-top: 4px !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock [style*="#7e22ce" i],
+body.mobile-layout-active #cardSmrCalculatorBlock [style*="#6b21a8" i],
+body.mobile-layout-active #cardSmrCalculatorBlock [style*="#581c87" i],
+body.mobile-layout-active #cardSmrCalculatorBlock [style*="#7c3aed" i] {
+  color: #111827 !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock [style*="#d8b4fe" i],
+body.mobile-layout-active #cardSmrCalculatorBlock [style*="#e9d5ff" i] {
+  border-color: #E2E5EC !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock [style*="#f5f3ff" i],
+body.mobile-layout-active #cardSmrCalculatorBlock [style*="#faf5ff" i] {
+  background: #F6F7FA !important;
+}
+
+/* 5. Чёткое разделение слоёв в СМР, ТМЦ, Отгрузках и Экономике (без белого на белом) */
+body.mobile-layout-active #cardSmrCalculatorBlock {
+  margin-bottom: 0 !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-card-shell {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  margin-bottom: 0 !important;
+  box-shadow: none !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-card-head,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-materials-banner,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-contr-box,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-part-spec-body,
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-tp-box,
+body.mobile-layout-active #cardSmrCalculatorBlock div[id^="org_assign_installer_box_"] {
+  background: #FFFFFF !important;
+  border: 1px solid #E2E5EC !important;
+  border-radius: 14px !important;
+  padding: 12px !important;
+  margin-bottom: 10px !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-card-head {
+  gap: 8px !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-box {
+  background: #FFFBF4 !important;
+  border: 1px solid #F2DFC6 !important;
+  border-radius: 14px !important;
+  padding: 13px 12px !important;
+  margin-bottom: 10px !important;
+  box-shadow: 0 1px 3px rgba(180, 83, 9, 0.05) !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-box .sub-order-inp {
+  background: #FFFFFF !important;
+  border: 1px solid #EEDAC2 !important;
+  border-radius: 8px !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-pay-row,
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-footer {
+  border-top: 1px solid #F3E4D0 !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .sub-order-save-btn {
+  background: #FFFFFF !important;
+  border: 1px solid #D97736 !important;
+  color: #B45309 !important;
+}
+
+body.mobile-layout-active #cardSmrCalculatorBlock .smr-tp-chips > button.btn {
+  background: #F5F6F9 !important;
+  border: 1px solid #E2E5EC !important;
+  color: #374151 !important;
+}
+
+/* Вложенные карточки внутри белых секций — светло-серый #F6F7FA с белыми полями внутри */
+body.mobile-layout-active .smr-spec-table tr.smr-spec-row,
+body.mobile-layout-active .smr-tp-table tr.smr-tp-row,
+body.mobile-layout-active .tmc-fact-table tr.tmc-card-row,
+body.mobile-layout-active .task-items-table tr.task-item-card-row,
+body.mobile-layout-active #shipmentsBlock .mob-ship-card,
+body.mobile-layout-active #smrClosingBlock .smr-chk-card,
+body.mobile-layout-active #portsList .kj-table tr.kj-card-row,
+body.mobile-layout-active #cardSubcontractsContainer > div > div,
+body.mobile-layout-active #smrChecklistContainer .fo-check-row {
+  background: #F6F7FA !important;
+  border: 1px solid #E2E5EC !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+
+body.mobile-layout-active .smr-spec-table tr.smr-spec-row input,
+body.mobile-layout-active .smr-tp-table tr.smr-tp-row input,
+body.mobile-layout-active .smr-tp-table tr.smr-tp-row select,
+body.mobile-layout-active .tmc-fact-table tr.tmc-card-row input,
+body.mobile-layout-active .task-items-table tr.task-item-card-row input,
+body.mobile-layout-active .task-items-table tr.task-item-card-row select,
+body.mobile-layout-active #portsList .kj-table tr.kj-card-row input,
+body.mobile-layout-active #portsList .kj-table tr.kj-card-row select,
+body.mobile-layout-active #shipmentsBlock .mob-ship-btn:not(.is-primary) {
+  background: #FFFFFF !important;
+  border-color: #DDE2EA !important;
+}
+
+body.mobile-layout-active .smr-spec-table tr.smr-total-row {
+  background: #F6F7FA !important;
+  border: 1px solid #E2E5EC !important;
+}
+
+body.mobile-layout-active #cardTabPane-items #itemsBlock,
+body.mobile-layout-active #cardTabPane-items #shipmentsBlock,
+body.mobile-layout-active #cardTabPane-items #smrClosingBlock,
+body.mobile-layout-active #cardTabPane-items #subcontractsBlock,
+body.mobile-layout-active #cardTabPane-supply #cardMaterialsBlock,
+body.mobile-layout-active #cardTabPane-finance .card {
+  background: #FFFFFF !important;
+  border: 1px solid #E2E5EC !important;
+  border-radius: 14px !important;
+  padding: 13px 12px !important;
+  margin-bottom: 10px !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+}
+
+body.mobile-layout-active #cardTabPane-finance .econ-col-banner {
+  background: #FFFFFF !important;
+  border: 1px solid #E2E5EC !important;
+  border-radius: 12px !important;
+  padding: 9px 12px !important;
+  color: #111827 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+
+body.mobile-layout-active #cardTabPane-finance .card [style*="background:#ffffff" i],
+body.mobile-layout-active #cardTabPane-finance .card [style*="background: #ffffff" i],
+body.mobile-layout-active #cardTabPane-finance .card [style*="background:var(--bg)" i],
+body.mobile-layout-active #cardTabPane-finance .card [style*="background: var(--bg)" i],
+body.mobile-layout-active #cardTabPane-finance .card [style*="background:#f8fafc" i],
+body.mobile-layout-active #cardTabPane-finance .card [style*="background: #f8fafc" i],
+body.mobile-layout-active #cardTabPane-finance .card [style*="background:#fffbeb" i] {
+  background: #F6F7FA !important;
+  border: 1px solid #E2E5EC !important;
+  border-radius: 10px !important;
+}
+
+body.mobile-layout-active #cardTabPane-finance .field-row {
+  padding: 7px 0 !important;
+  border-bottom: 1px solid #ECEEF2 !important;
+}
+
+body.mobile-layout-active #cardTabPane-finance .field-lbl {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  flex-wrap: wrap !important;
+  font-size: 12px !important;
+  color: #6B7280 !important;
+  font-weight: 500 !important;
+}
+
+/* 6. Единое быстрое меню выбора (flat underline tabs, как в СМР/Заявках) + свайп-секции */
+body.mobile-layout-active .mob-sec-subtab-bar.swipe-carousel-row {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  gap: 4px !important;
+  padding: 0 !important;
+  margin: 0 0 10px 0 !important;
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid #E2E5EC !important;
+  border-radius: 0 !important;
+  scrollbar-width: none;
+}
+
+body.mobile-layout-active .mob-sec-subtab-bar::-webkit-scrollbar {
+  display: none;
+}
+
+body.mobile-layout-active .mob-sec-subtab-bar .mob-sec-tab {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: #6B7280 !important;
+  font-size: 13px !important;
+  font-weight: 400 !important;
+  line-height: 1.3 !important;
+  padding: 8px 10px 9px !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  cursor: pointer;
+}
+
+body.mobile-layout-active .mob-sec-subtab-bar .mob-sec-tab.active {
+  background: transparent !important;
+  border-bottom: 2px solid #111827 !important;
+  color: #111827 !important;
+  font-weight: 600 !important;
+}
+
+/* Видимость подсекций в «СМР и спека» */
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="spec"] #mobWorkerOrderSummaryCard,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="spec"] #subcontractsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="spec"] #itemsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="spec"] #shipmentsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="spec"] #smrClosingBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="spec"] [data-smr-part="order"],
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="spec"] [data-smr-part="tp"],
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="order"] #mobWorkerOrderSummaryCard,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="order"] #subcontractsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="order"] #itemsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="order"] #shipmentsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="order"] #smrClosingBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="order"] [data-smr-part="spec"],
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="order"] [data-smr-part="tp"],
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="tp"] #mobWorkerOrderSummaryCard,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="tp"] #subcontractsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="tp"] #itemsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="tp"] #shipmentsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="tp"] #smrClosingBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="tp"] [data-smr-part="spec"],
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="tp"] [data-smr-part="order"],
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="subcontracts"] #cardSmrCalculatorBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="subcontracts"] #mobWorkerOrderSummaryCard,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="subcontracts"] #itemsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="subcontracts"] #shipmentsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="subcontracts"] #smrClosingBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="items"] #cardSmrCalculatorBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="items"] #mobWorkerOrderSummaryCard,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="items"] #subcontractsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="items"] #shipmentsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="items"] #smrClosingBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="shipments"] #cardSmrCalculatorBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="shipments"] #mobWorkerOrderSummaryCard,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="shipments"] #subcontractsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="shipments"] #itemsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="shipments"] #smrClosingBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="closing"] #cardSmrCalculatorBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="closing"] #mobWorkerOrderSummaryCard,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="closing"] #subcontractsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="closing"] #itemsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="closing"] #shipmentsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="worker_order"] #cardSmrCalculatorBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="worker_order"] #subcontractsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="worker_order"] #itemsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="worker_order"] #shipmentsBlock,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="worker_order"] #smrClosingBlock {
+  display: none !important;
+}
+
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="items"] #itemsBlockBody,
+body.mobile-layout-active #cardTabPane-items[data-active-smr-slide="shipments"] #shipmentsListContainer {
+  display: block !important;
+}
+
+/* Видимость подсекций в «Экономика» */
+body.mobile-layout-active #cardTabPane-finance[data-active-fin-slide] .econ-grid-wrap {
+  display: block !important;
+}
+
+body.mobile-layout-active #cardTabPane-finance[data-active-fin-slide] .econ-col {
+  display: contents !important;
+}
+
+body.mobile-layout-active #cardTabPane-finance:not([data-active-fin-slide="inflow"]) [data-fin-slide="inflow"],
+body.mobile-layout-active #cardTabPane-finance:not([data-active-fin-slide="costs"]) [data-fin-slide="costs"],
+body.mobile-layout-active #cardTabPane-finance:not([data-active-fin-slide="subcontract"]) [data-fin-slide="subcontract"],
+body.mobile-layout-active #cardTabPane-finance:not([data-active-fin-slide="balance"]) [data-fin-slide="balance"] {
+  display: none !important;
+}
+
+/* Плавная анимация переключения слайда после свайпа */
+@keyframes mobSlideFromRight {
+  from { opacity: 0.55; transform: translateX(26px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes mobSlideFromLeft {
+  from { opacity: 0.55; transform: translateX(-26px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+body.mobile-layout-active .mob-slide-enter-right {
+  animation: mobSlideFromRight 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body.mobile-layout-active .mob-slide-enter-left {
+  animation: mobSlideFromLeft 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }

@@ -1,8 +1,8 @@
 {
-  "version": "2.1.5",
+  "version": "2.1.6",
   "branch": "phone-master",
-  "commit": "2.1.5-typography-hierarchy",
-  "updatedAt": "2026-12-29T13:00:00Z",
-  "message": "v2.1.5: единый чистый дизайн, типографика без капса и перебора жирности, tabular-nums и отказ от системных эмодзи по всему мобильному приложению",
+  "commit": "2.1.6-mobile-swipes-palette",
+  "updatedAt": "2026-12-29T13:35:00Z",
+  "message": "v2.1.6: исправлены значки пояснений в Экономике, убраны синий и фиолетовый цвета в СМР/ТМЦ, добавлен контраст слоёв и горизонтальные свайпы с плоским меню выбора",
   "apkUrl": "https://github.com/Dzzz339/web/releases/download/latest/app-release.apk"
 }

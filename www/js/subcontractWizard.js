@@ -1708,27 +1708,29 @@
     }
 
     var html = '<div class="card p smr-card-shell" style="margin-bottom:1rem;border:1.5px solid var(--border);background:#fff">' +
-      '<div class="smr-card-head" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:.85rem">' +
-        '<div>' +
-          '<div class="sec-title" style="margin:0;font-size:1.05rem;display:flex;align-items:center;gap:6px">' +
-            '<span><span class="mob-hide-on-mobile">🛠️ </span>Спецификация и расчет стоимости СМР</span>' +
-            '<span class="smr-hdr-badges" style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap">' +
-              '<span class="badge b-blue" style="font-size:.72rem">Прайс-лист</span>' +
-              '<span style="font-size:.8rem;font-weight:600;color:var(--blue);margin-left:4px">· Заявка (соглашение) к договору</span>' +
-            '</span>' +
+      '<div class="smr-part-spec-head" data-smr-part="spec">' +
+        '<div class="smr-card-head" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:.85rem">' +
+          '<div>' +
+            '<div class="sec-title" style="margin:0;font-size:1.05rem;display:flex;align-items:center;gap:6px">' +
+              '<span><span class="mob-hide-on-mobile">🛠️ </span>Спецификация и расчет стоимости СМР</span>' +
+              '<span class="smr-hdr-badges" style="display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap">' +
+                '<span class="badge b-blue" style="font-size:.72rem">Прайс-лист</span>' +
+                '<span style="font-size:.8rem;font-weight:600;color:var(--blue);margin-left:4px">· Заявка (соглашение) к договору</span>' +
+              '</span>' +
+            '</div>' +
+            '<div class="smr-hdr-subtitle" style="font-size:.78rem;color:var(--text-3);margin-top:2px">Единый расчет: одна работа = одна строка, компенсация проезда и сопоставление с договором Заказчика</div>' +
           '</div>' +
-          '<div class="smr-hdr-subtitle" style="font-size:.78rem;color:var(--text-3);margin-top:2px">Единый расчет: одна работа = одна строка, компенсация проезда и сопоставление с договором Заказчика</div>' +
+          '<div class="smr-hdr-route" style="display:flex;gap:6px;align-items:center">' +
+            (taskAddr ? ('<a href="' + escHtml(yandexRouteUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost smr-route-btn" style="color:#2563eb;font-weight:600;font-size:.76rem" title="Построить маршрут и замерить километраж в Яндекс.Картах"><span class="mob-hide-on-mobile">📍 </span>Маршрут (Яндекс.Карты)</a>') : '') +
+          '</div>' +
         '</div>' +
-        '<div class="smr-hdr-route" style="display:flex;gap:6px;align-items:center">' +
-          (taskAddr ? ('<a href="' + escHtml(yandexRouteUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost smr-route-btn" style="color:#2563eb;font-weight:600;font-size:.76rem" title="Построить маршрут и замерить километраж в Яндекс.Картах"><span class="mob-hide-on-mobile">📍 </span>Маршрут (Яндекс.Карты)</a>') : '') +
-        '</div>' +
-      '</div>' +
 
-      pendingBannerHtml +
-      materialsTaskBanner +
-      contrMismatchBannerHtml +
-      contrHeaderHtml +
-      orgInstallerAssignHtml +
+        pendingBannerHtml +
+        materialsTaskBanner +
+        contrMismatchBannerHtml +
+        contrHeaderHtml +
+        orgInstallerAssignHtml +
+      '</div>' +
 
       // Контейнер с таблицей спецификации
       '<div id="card_smr_spec_table_box"></div>' +
@@ -1922,7 +1924,7 @@
     }).join('');
 
     if (!thirdParty.length) {
-      tpRowsHtml = '<tr><td colspan="6" style="padding:10px;text-align:center;color:#7e22ce;font-size:.78rem">Дополнительных расходов по объекту нет. Нажмите кнопки выше для добавления проезда, проживания, бурения или спецтехники.</td></tr>';
+      tpRowsHtml = '<tr class="smr-tp-empty-row"><td colspan="6" style="padding:10px;text-align:center;color:#7e22ce;font-size:.78rem">Дополнительных расходов по объекту нет. Нажмите кнопки выше для добавления проезда, проживания, бурения или спецтехники.</td></tr>';
     }
 
     // Расчет финансового баланса:
@@ -1986,7 +1988,8 @@
       ? (thirdPartyDirectSum > 0 ? ('В т.ч. напрямую от Нас: ' + fmtMoney(thirdPartyDirectSum)) : 'Через основного подрядчика')
       : 'Нет затрат';
 
-    box.innerHTML = '<div class="smr-toolbar" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">' +
+    box.innerHTML = '<div class="smr-part-spec-body" data-smr-part="spec">' +
+      '<div class="smr-toolbar" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px">' +
       '<div class="smr-toolbar-actions" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
         (!hideSmrControls ? priceListPickerHtml : '') +
         (!hideSmrControls ? '<button type="button" class="btn btn-sm btn-ghost smr-btn-split" id="btnAddSecondContractorTop_' + escHtml(taskId) + '" data-task-id="' + escHtml(taskId) + '" style="color:var(--blue);border:1.5px dashed #93c5fd;font-weight:700;font-size:.78rem;padding:4px 10px;display:inline-flex;align-items:center;gap:5px" title="Создать связанную дочернюю заявку для 2-го исполнителя (со скопированной спекой ТМЦ, общим КЖ и ИД)"><span class="mob-hide-on-mobile">🔀 </span>Разделить объект (2-й исполнитель)</button>' : '') +
@@ -2069,6 +2072,7 @@
         Array.from(usedSet).map(function(sug){ return '<option value="' + escHtml(sug) + '"></option>'; }).join('') +
       '</datalist>';
     })() +
+    '</div>' +
 
     // Лаконичный блок налогообложения и взаиморасчетов (по типу 1С)
     '<div id="smr_tax_calc_box_' + escHtml(taskId) + '" class="smr-tax-calc-box" style="border:1.5px solid var(--border);border-radius:8px;background:var(--bg);padding:12px 14px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,0.03)">' +
@@ -2162,7 +2166,8 @@
       var finAmt = derived.final_amount;
       var paramsDisabledAttr = (isSmrLockedForUi || hideSmrControls) ? 'disabled ' : '';
 
-      return (isWorkerLocked ? (
+      return '<div class="smr-part-order" data-smr-part="order">' +
+      (isWorkerLocked ? (
         '<div class="smr-worker-locked-note" style="background:#fef2f2;border:1.5px solid #fca5a5;border-radius:8px;padding:8px 12px;margin-bottom:12px;display:flex;align-items:center;gap:8px;color:#991b1b;font-size:.82rem;font-weight:700">' +
           '<span>🔒 Заказ в работе. Изменение расценок, сметы СМР и доп. расходов заблокировано для исполнителя.</span>' +
         '</div>'
@@ -2232,10 +2237,12 @@
             '</button>'
           ) : '') +
         '</div>' +
+      '</div>' +
       '</div>';
     })() +
 
     // Блок дополнительных расходов по объекту (проезд, проживание, бурильщики, вышка, инструмент)
+    '<div class="smr-part-tp" data-smr-part="tp">' +
     '<div class="smr-tp-box" style="border:1.5px solid #e9d5ff;border-radius:8px;background:#faf5ff;padding:12px;margin-bottom:14px">' +
       '<div class="smr-tp-head" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">' +
         '<div>' +
@@ -2289,6 +2296,7 @@
         '</table>' +
       '</div>' +
     '</div>' +
+    '</div>' +
 
     // Кнопка добавления второго/следующего исполнителя СМР (1 ко многим)
     (!hideSmrControls ? (
@@ -2328,13 +2336,13 @@
           '</div>' +
         '</div>' +
       '</div>' +
-      '<div class="smr-save-bar" style="display:flex;justify-content:flex-end;align-items:center">' +
+      '<div class="smr-save-bar" data-smr-part="calc-save" style="display:flex;justify-content:flex-end;align-items:center">' +
         '<button type="button" class="btn btn-sm btn-primary" id="save_smr_spec_btn" ' + (!isAccepted ? 'disabled style="opacity:.6;cursor:not-allowed"' : 'onclick="window._saveCardSmrSpec(\'' + escHtml(taskId) + '\')"') + ' style="padding:6px 16px;font-weight:700">' +
           '<span class="mob-hide-on-mobile">💾 </span>Сохранить изменения' +
         '</button>' +
       '</div>'
     ) : (!isSmrLockedForUi ? (
-      '<div class="smr-save-bar" style="display:flex;justify-content:flex-end;align-items:center;margin-top:8px">' +
+      '<div class="smr-save-bar" data-smr-part="calc-save" style="display:flex;justify-content:flex-end;align-items:center;margin-top:8px">' +
         '<button type="button" class="btn btn-sm btn-primary" id="save_smr_spec_btn" ' + (!isAccepted ? 'disabled' : '') + '>💾 Сохранить черновик сметы</button>' +
       '</div>'
     ) : ''));
@@ -2428,6 +2436,9 @@
       saveCreateAgrBtn.addEventListener('click', function() {
         window.saveAndCreateAgreement(taskId);
       });
+    }
+    if (typeof window.syncMobileSmrSlideUI === 'function') {
+      window.syncMobileSmrSlideUI();
     }
   };
 

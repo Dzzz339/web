@@ -1208,6 +1208,11 @@ function setCardTab(tabName) {
     var dt = mobCardBtns[m].getAttribute('data-card-tab');
     var isMatch = (dt === tabName) || (dt === 'files' && tabName === 'docs') || (dt === 'finance' && tabName === 'fin');
     mobCardBtns[m].classList.toggle('active', isMatch);
+    if (isMatch && mobCardBtns[m].classList.contains('mob-card-subtab-pill')) {
+      try {
+        mobCardBtns[m].scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      } catch (e) {}
+    }
   }
   document.body.classList.toggle('mob-card-chat-active', tabName === 'chat');
   var panes = document.querySelectorAll('.card-tab-pane');
@@ -1224,6 +1229,9 @@ function setCardTab(tabName) {
   if (tabName === 'items') {
     if (typeof window.renderMobileWorkerSmrCard === 'function' && S.cardId) {
       window.renderMobileWorkerSmrCard(S.cardId);
+    }
+    if (typeof window.syncMobileSmrSlideUI === 'function') {
+      window.syncMobileSmrSlideUI();
     }
   }
   if ((tabName === 'items' || tabName === 'supply') && S.cardId) {
@@ -1295,6 +1303,10 @@ function openCard(id) {
   S.cardId = id;
   S.lastOpenedTaskId = id;
   if (isSwitchingTask) S.mobCardFullMode = false;
+  if (S.page !== 'card' || isSwitchingTask) {
+    S._mobSmrSlide = null;
+    S._mobFinSlide = null;
+  }
   if (!S.cardTab) S.cardTab = 'main';
   S.cardDraft = {};
   S.cardConfirmOpen = false;
@@ -2923,6 +2935,7 @@ function pageCard() {
     var idDynSt = (typeof window.computeTaskDynamicIdStatus === 'function') ? window.computeTaskDynamicIdStatus(t) : { label: curStg.name, badgeClass: 'b-blue' };
 
     var slides = [];
+    var slideLabels = [];
     // Слайд 1: Основная информация
     slides.push(
       '<div class="mob-card-slide">' +
@@ -2939,6 +2952,7 @@ function pageCard() {
         '</div>' +
       '</div>'
     );
+    slideLabels.push('Объект');
     // Слайд 2: Исполнение и СМР
     slides.push(
       '<div class="mob-card-slide">' +
@@ -2954,6 +2968,7 @@ function pageCard() {
         '</div>' +
       '</div>'
     );
+    slideLabels.push('СМР');
     // Слайд 3: Снабжение и ТМЦ
     slides.push(
       '<div class="mob-card-slide">' +
@@ -2968,6 +2983,7 @@ function pageCard() {
         '</div>' +
       '</div>'
     );
+    slideLabels.push('ТМЦ');
     // Слайд 4: Документы и ИД
     slides.push(
       '<div class="mob-card-slide">' +
@@ -2985,6 +3001,7 @@ function pageCard() {
         '</div>' +
       '</div>'
     );
+    slideLabels.push('Документы');
     // Слайд 5 (только для офисных ролей с доступом к экономике): Экономика и вход
     if (!isWorker && cardMobCan('card_tab_finance')) {
       slides.push(
@@ -3005,7 +3022,14 @@ function pageCard() {
           ) : '') +
         '</div>'
       );
+      slideLabels.push('Экономика');
     }
+
+    var mainCarouselTabsHtml = '<div class="mob-sec-subtab-bar swipe-carousel-row" id="mobMainCarouselTabs">' +
+      slideLabels.map(function(lbl, idx) {
+        return '<button type="button" class="mob-sec-tab carousel-card' + (idx === 0 ? ' active' : '') + '" data-carousel-idx="' + idx + '" onclick="window._scrollMobCardCarousel(' + idx + ')">' + escHtml(lbl) + '</button>';
+      }).join('') +
+    '</div>';
 
     var dotsHtml = slides.map(function(_, idx) {
       return '<button type="button" class="mob-card-dot' + (idx === 0 ? ' active' : '') + '" onclick="window._scrollMobCardCarousel(' + idx + ')" aria-label="Секция ' + (idx + 1) + '"></button>';
@@ -3070,6 +3094,7 @@ function pageCard() {
     ) : '';
 
     return '<div class="mob-card-main-view">' +
+      mainCarouselTabsHtml +
       '<div class="mob-card-carousel swipe-carousel-row" onscroll="window._syncMobCardCarouselDots(this)">' + slides.join('') + '</div>' +
       '<div class="mob-card-carousel-dots" id="mobCardCarouselDots">' + dotsHtml + '</div>' +
       '<div class="mob-card-accordions">' + teamAccordion + routeAccordion + lineageAccordion + '</div>' +
@@ -3218,7 +3243,7 @@ function pageCard() {
       : ['admin','director','manager','to_engineer'].includes(String(S.user.role||'').toLowerCase())
   );
 
-  var itemsBlock = '<div class="card p' + (isItemsCollapsed ? ' card-section-collapsed' : '') + '" id="itemsBlock" style="margin-bottom:1rem;border:1.5px solid var(--border)">' +
+  var itemsBlock = '<div class="card p' + (isItemsCollapsed ? ' card-section-collapsed' : '') + '" id="itemsBlock" data-smr-slide="items" style="margin-bottom:1rem;border:1.5px solid var(--border)">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:.75rem">' +
       '<div style="display:flex;align-items:center;gap:10px">' +
         '<div class="sec-title" style="margin:0;font-size:1.05rem;display:inline-flex;align-items:center;gap:6px">' + uiIcon('box', 'se-ic-md') + '<span>Материалы и оборудование</span></div>' +
@@ -3316,7 +3341,7 @@ function pageCard() {
   '</div>';
 
   var showSubcontractsBlock = cardMobCan('smr_calc_edit') || cardMobCan('smr_accept_reject') || cardMobCan('smr_field_work');
-  var subcontractsBlock = !showSubcontractsBlock ? '' : ('<div class="card p" style="margin-bottom:1rem;border:1.5px solid var(--border)">' +
+  var subcontractsBlock = !showSubcontractsBlock ? '' : ('<div class="card p" id="subcontractsBlock" data-smr-slide="subcontracts" style="margin-bottom:1rem;border:1.5px solid var(--border)">' +
     '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:.75rem">' +
       '<div>' +
         '<div class="sec-title" style="margin:0;font-size:1.05rem">🤝 Исходящие поручения субподрядчикам</div>' +
@@ -3451,7 +3476,7 @@ function pageCard() {
       '</div>'
     ) : '';
 
-    return '<div class="card p mb" id="smrClosingBlock" style="border:1.5px solid var(--border);border-radius:8px;background:var(--surface,#fff);margin-bottom:1rem">' +
+    return '<div class="card p mb" id="smrClosingBlock" data-smr-slide="closing" style="border:1.5px solid var(--border);border-radius:8px;background:var(--surface,#fff);margin-bottom:1rem">' +
       '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem;padding-bottom:.5rem;border-bottom:1.5px solid var(--border);flex-wrap:wrap;gap:8px">' +
         '<div>' +
           '<div class="sec-title" style="margin:0;font-size:1.05rem;display:flex;align-items:center;gap:6px">' +
@@ -3505,7 +3530,7 @@ function pageCard() {
   var isShipmentsCollapsed = false;
   try { isShipmentsCollapsed = localStorage.getItem('se_collapse_shipmentsBlock') === '1'; } catch (e) {}
 
-  var shipmentsBlock = '<div class="card p' + (isShipmentsCollapsed ? ' card-section-collapsed' : '') + '" id="shipmentsBlock" style="margin-bottom:1rem;border:1.5px solid var(--border)">' +
+  var shipmentsBlock = '<div class="card p' + (isShipmentsCollapsed ? ' card-section-collapsed' : '') + '" id="shipmentsBlock" data-smr-slide="shipments" style="margin-bottom:1rem;border:1.5px solid var(--border)">' +
     '<div class="card-collapse-head" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:.75rem">' +
       '<div style="display:flex;align-items:center;gap:10px">' +
         '<div class="sec-title" style="margin:0;font-size:1.05rem;display:inline-flex;align-items:center;gap:6px">' + uiIcon('truck', 'se-ic-md') + '<span>Отгрузки материалов</span></div>' +
@@ -3523,8 +3548,45 @@ function pageCard() {
     '</div>' +
   '</div>';
 
-  var paneItems = '<div id="cardTabPane-items" class="card-tab-pane" style="display:' + (curTab === 'items' ? 'block' : 'none') + '">' +
-    '<div id="mobWorkerOrderSummaryCard" class="mob-only-worker-smr-card"></div>' +
+  if (S._mobSlideTaskId !== String(t.id)) {
+    S._mobSlideTaskId = String(t.id);
+    S._mobSmrSlide = null;
+    S._mobFinSlide = null;
+  }
+
+  var smrSecTabs = isWorker
+    ? [
+        { key: 'worker_order', label: 'Заявка' },
+        { key: 'shipments', label: 'Отгрузки' },
+        { key: 'closing', label: 'Сдача и КЖ' }
+      ]
+    : [
+        { key: 'spec', label: 'Спецификация' },
+        { key: 'order', label: 'Сумма заявки' },
+        { key: 'tp', label: 'Доп. расходы' }
+      ]
+        .concat(showSubcontractsBlock ? [{ key: 'subcontracts', label: 'Поручения' }] : [])
+        .concat([
+          { key: 'items', label: 'Комплектация' },
+          { key: 'shipments', label: 'Отгрузки' },
+          { key: 'closing', label: 'Сдача и КЖ' }
+        ]);
+  var smrAllowedKeys = smrSecTabs.map(function(x) { return x.key; });
+  var activeSmrSlide = (S._mobSmrSlide && smrAllowedKeys.indexOf(S._mobSmrSlide) !== -1)
+    ? S._mobSmrSlide
+    : smrSecTabs[0].key;
+  S._mobSmrSlide = activeSmrSlide;
+
+  var mobSmrSecTabsHtml = '<div class="mob-sec-subtab-bar swipe-carousel-row" id="mobSmrSecTabs">' +
+    smrSecTabs.map(function(tab) {
+      var act = (tab.key === activeSmrSlide) ? ' active' : '';
+      return '<button type="button" class="mob-sec-tab carousel-card' + act + '" data-smr-tab="' + tab.key + '" onclick="window.setMobileSmrSlide(\'' + tab.key + '\')">' + tab.label + '</button>';
+    }).join('') +
+  '</div>';
+
+  var paneItems = '<div id="cardTabPane-items" class="card-tab-pane" data-active-smr-slide="' + escHtml(activeSmrSlide) + '" style="display:' + (curTab === 'items' ? 'block' : 'none') + '">' +
+    mobSmrSecTabsHtml +
+    '<div id="mobWorkerOrderSummaryCard" class="mob-only-worker-smr-card" data-smr-slide="worker_order"></div>' +
     '<div id="cardSmrCalculatorBlock" style="margin-bottom:1rem"></div>' +
     (!isWorker ? subcontractsBlock : '') +
     itemsBlock +
@@ -3761,14 +3823,31 @@ function pageCard() {
       '</div>'
     ) : '';
 
-    return '<div id="cardTabPane-finance" class="card-tab-pane" style="display:' + ((curTab === 'finance' || curTab === 'fin') ? 'block' : 'none') + '">' +
+    var finAllowedSlides = ['inflow', 'costs', 'subcontract', 'balance'];
+    var activeFinSlide = (S._mobFinSlide && finAllowedSlides.indexOf(S._mobFinSlide) !== -1) ? S._mobFinSlide : 'inflow';
+    S._mobFinSlide = activeFinSlide;
+    var mobFinSecTabsHtml = '<div class="mob-sec-subtab-bar swipe-carousel-row" id="mobFinSecTabs">' +
+      [
+        { key: 'inflow', label: 'Вход' },
+        { key: 'costs', label: 'Затраты' },
+        { key: 'subcontract', label: 'Субподряд' },
+        { key: 'balance', label: 'Баланс' }
+      ].map(function(tab) {
+        var act = (tab.key === activeFinSlide) ? ' active' : '';
+        return '<button type="button" class="mob-sec-tab carousel-card' + act + '" data-fin-tab="' + tab.key + '" onclick="window.setMobileFinanceSlide(\'' + tab.key + '\')">' + tab.label + '</button>';
+      }).join('') +
+    '</div>';
+
+    return '<div id="cardTabPane-finance" class="card-tab-pane" data-active-fin-slide="' + escHtml(activeFinSlide) + '" style="display:' + ((curTab === 'finance' || curTab === 'fin') ? 'block' : 'none') + '">' +
+      mobFinSecTabsHtml +
       splitChildNotice +
       '<div id="splitEconomicsContainer"></div>' +
-      '<div style="display:grid;grid-template-columns:1.05fr 0.95fr;gap:1.25rem;align-items:start">' +
+      '<div class="econ-grid-wrap" style="display:grid;grid-template-columns:1.05fr 0.95fr;gap:1.25rem;align-items:start">' +
 
         // ЛЕВАЯ КОЛОНКА: ВХОД (ЗАКАЗЧИК)
-        '<div style="display:flex;flex-direction:column;gap:1rem">' +
-          '<div style="font-weight:700;font-size:.86rem;color:var(--blue);display:flex;align-items:center;gap:6px;background:#eff6ff;padding:6px 10px;border-radius:6px;border:1px solid #bfdbfe">' +
+        '<div class="econ-col econ-col-in" style="display:flex;flex-direction:column;gap:1rem">' +
+          '<div class="econ-slide-group" data-fin-slide="inflow" style="display:flex;flex-direction:column;gap:1rem">' +
+          '<div class="econ-col-banner econ-col-banner-in" style="font-weight:700;font-size:.86rem;color:var(--blue);display:flex;align-items:center;gap:6px;background:#eff6ff;padding:6px 10px;border-radius:6px;border:1px solid #bfdbfe">' +
             '<span>📥</span> ВХОД: ДОГОВОР И ЗАКАЗЧИК' +
           '</div>' +
 
@@ -3827,11 +3906,13 @@ function pageCard() {
               '<button type="button" class="btn btn-sm btn-primary" id="btnEconKs2Ks3" data-task-id="' + eid + '">📊 КС-2 / КС-3 (.xlsx)</button>' +
             '</div>' +
           '</div>' +
+          '</div>' +
         '</div>' +
 
         // ПРАВАЯ КОЛОНКА: ВЫХОД (СЕБЕСТОИМОСТЬ: 5 СТАТЕЙ ЗАТРАТ + НАЛОГИ)
-        '<div style="display:flex;flex-direction:column;gap:1rem">' +
-          '<div style="font-weight:700;font-size:.86rem;color:var(--orange-dark);display:flex;align-items:center;gap:6px;background:#fffbeb;padding:6px 10px;border-radius:6px;border:1px solid #fde68a">' +
+        '<div class="econ-col econ-col-out" style="display:flex;flex-direction:column;gap:1rem">' +
+          '<div class="econ-slide-group" data-fin-slide="costs" style="display:flex;flex-direction:column;gap:1rem">' +
+          '<div class="econ-col-banner econ-col-banner-out" style="font-weight:700;font-size:.86rem;color:var(--orange-dark);display:flex;align-items:center;gap:6px;background:#fffbeb;padding:6px 10px;border-radius:6px;border:1px solid #fde68a">' +
             '<span>📤</span> ВЫХОД: СЕБЕСТОИМОСТЬ (5 СТАТЕЙ ЗАТРАТ + НАЛОГИ)' +
           '</div>' +
 
@@ -3887,8 +3968,10 @@ function pageCard() {
               '</div>' +
             '</div>' +
           '</div>' +
+          '</div>' +
 
           // КАРТОЧКА 3: РАСЧЕТ С СУБПОДРЯДЧИКОМ
+          '<div class="econ-slide-group" data-fin-slide="subcontract" style="display:flex;flex-direction:column;gap:1rem">' +
           '<div class="card p">' +
             '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.75rem">' +
               '<div>' +
@@ -4030,8 +4113,10 @@ function pageCard() {
               settlementComparisonHtml +
             '</div>';
           })() +
+          '</div>' +
 
           // КАРТОЧКА 4: СКВОЗНОЙ ФИНАНСОВЫЙ БАЛАНС И 5 СТАТЕЙ ЗАТРАТ
+          '<div class="econ-slide-group" data-fin-slide="balance" style="display:flex;flex-direction:column;gap:1rem">' +
           '<div class="card p" style="border:1.5px solid ' + (operatingMargin >= 0 ? '#bbf7d0' : '#fecaca') + ';background:' + (operatingMargin >= 0 ? '#f0fdf4' : '#fef2f2') + '">' +
             '<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:.75rem">' +
               '<div>' +
@@ -4113,6 +4198,7 @@ function pageCard() {
                 '</div>' +
               '</div>' +
             '</div>' +
+          '</div>' +
           '</div>' +
 
         '</div>' +
@@ -12228,6 +12314,17 @@ window._syncMobCardCarouselDots = function(carouselEl) {
   for (var j = 0; j < dots.length; j++) {
     dots[j].classList.toggle('active', j === bestIdx);
   }
+  var tabsBar = document.getElementById('mobMainCarouselTabs');
+  if (tabsBar) {
+    var tabBtns = tabsBar.querySelectorAll('.mob-sec-tab');
+    for (var k = 0; k < tabBtns.length; k++) {
+      var isAct = k === bestIdx;
+      tabBtns[k].classList.toggle('active', isAct);
+      if (isAct) {
+        try { tabBtns[k].scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (e) {}
+      }
+    }
+  }
 };
 
 window._scrollMobCardCarousel = function(idx) {
@@ -12238,6 +12335,132 @@ window._scrollMobCardCarousel = function(idx) {
   if (!slide) return;
   carousel.scrollTo({ left: Math.max(0, slide.offsetLeft - carousel.offsetLeft), behavior: 'smooth' });
   window._syncMobCardCarouselDots(carousel);
+};
+
+function applyMobSlideMotion(els, direction) {
+  if (!document.body.classList.contains('mobile-layout-active') || !direction) return;
+  var animCls = direction === 'prev' ? 'mob-slide-enter-left' : 'mob-slide-enter-right';
+  els.forEach(function(el) {
+    if (!el || getComputedStyle(el).display === 'none') return;
+    el.classList.remove('mob-slide-enter-left', 'mob-slide-enter-right');
+    void el.offsetWidth;
+    el.classList.add(animCls);
+    setTimeout(function() { el.classList.remove(animCls); }, 240);
+  });
+}
+
+window.setMobileSmrSlide = function(slideKey, opts) {
+  var pane = document.getElementById('cardTabPane-items');
+  var bar = document.getElementById('mobSmrSecTabs');
+  if (!pane || !bar) return false;
+  var btns = Array.prototype.slice.call(bar.querySelectorAll('.mob-sec-tab[data-smr-tab]'));
+  var targetBtn = btns.find(function(b) { return b.getAttribute('data-smr-tab') === slideKey; });
+  if (!targetBtn) return false;
+
+  S._mobSmrSlide = slideKey;
+  pane.setAttribute('data-active-smr-slide', slideKey);
+  btns.forEach(function(b) {
+    var active = b === targetBtn;
+    b.classList.toggle('active', active);
+    if (active) {
+      try { b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (e) {}
+    }
+  });
+
+  if (document.body.classList.contains('mobile-layout-active')) {
+    if (slideKey === 'items') {
+      var ib = document.getElementById('itemsBlock');
+      if (ib) ib.classList.remove('card-section-collapsed');
+    } else if (slideKey === 'shipments') {
+      var sb = document.getElementById('shipmentsBlock');
+      if (sb) sb.classList.remove('card-section-collapsed');
+    }
+  }
+
+  var dir = opts && opts.direction ? opts.direction : null;
+  if (dir) {
+    var animTargets = [];
+    if (slideKey === 'spec' || slideKey === 'order' || slideKey === 'tp') {
+      animTargets = Array.prototype.slice.call(pane.querySelectorAll('[data-smr-part="' + slideKey + '"]'));
+    } else {
+      var slideEl = pane.querySelector('[data-smr-slide="' + slideKey + '"]');
+      if (slideEl) animTargets = [slideEl];
+    }
+    applyMobSlideMotion(animTargets, dir);
+  }
+
+  if (opts && opts.fromSwipe && document.body.classList.contains('mobile-layout-active')) {
+    var mainEl = document.querySelector('main.main');
+    if (mainEl && bar.getBoundingClientRect) {
+      var barTopRel = bar.getBoundingClientRect().top;
+      if (barTopRel < 52) {
+        mainEl.scrollTo({ top: Math.max(0, mainEl.scrollTop + barTopRel - 60), behavior: 'smooth' });
+      }
+    }
+  }
+  return true;
+};
+
+window.syncMobileSmrSlideUI = function() {
+  var pane = document.getElementById('cardTabPane-items');
+  var bar = document.getElementById('mobSmrSecTabs');
+  if (!pane || !bar) return;
+  var curKey = S._mobSmrSlide || pane.getAttribute('data-active-smr-slide') || '';
+  var btns = Array.prototype.slice.call(bar.querySelectorAll('.mob-sec-tab[data-smr-tab]'));
+  if (!btns.length) return;
+  if (!btns.some(function(b) { return b.getAttribute('data-smr-tab') === curKey; })) {
+    curKey = btns[0].getAttribute('data-smr-tab');
+    S._mobSmrSlide = curKey;
+  }
+  pane.setAttribute('data-active-smr-slide', curKey);
+  btns.forEach(function(b) {
+    b.classList.toggle('active', b.getAttribute('data-smr-tab') === curKey);
+  });
+  if (document.body.classList.contains('mobile-layout-active')) {
+    if (curKey === 'items') {
+      var ib = document.getElementById('itemsBlock');
+      if (ib) ib.classList.remove('card-section-collapsed');
+    } else if (curKey === 'shipments') {
+      var sb = document.getElementById('shipmentsBlock');
+      if (sb) sb.classList.remove('card-section-collapsed');
+    }
+  }
+};
+
+window.setMobileFinanceSlide = function(slideKey, opts) {
+  var pane = document.getElementById('cardTabPane-finance');
+  var bar = document.getElementById('mobFinSecTabs');
+  if (!pane || !bar) return false;
+  var btns = Array.prototype.slice.call(bar.querySelectorAll('.mob-sec-tab[data-fin-tab]'));
+  var targetBtn = btns.find(function(b) { return b.getAttribute('data-fin-tab') === slideKey; });
+  if (!targetBtn) return false;
+
+  S._mobFinSlide = slideKey;
+  pane.setAttribute('data-active-fin-slide', slideKey);
+  btns.forEach(function(b) {
+    var active = b === targetBtn;
+    b.classList.toggle('active', active);
+    if (active) {
+      try { b.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (e) {}
+    }
+  });
+
+  var dir = opts && opts.direction ? opts.direction : null;
+  if (dir) {
+    var slideEl = pane.querySelector('[data-fin-slide="' + slideKey + '"]');
+    if (slideEl) applyMobSlideMotion([slideEl], dir);
+  }
+
+  if (opts && opts.fromSwipe && document.body.classList.contains('mobile-layout-active')) {
+    var mainEl = document.querySelector('main.main');
+    if (mainEl && bar.getBoundingClientRect) {
+      var barTopRel = bar.getBoundingClientRect().top;
+      if (barTopRel < 52) {
+        mainEl.scrollTo({ top: Math.max(0, mainEl.scrollTop + barTopRel - 60), behavior: 'smooth' });
+      }
+    }
+  }
+  return true;
 };
 
 window.renderOkdeskChatAttachments = function(attachments) {

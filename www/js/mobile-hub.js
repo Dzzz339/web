@@ -185,7 +185,7 @@
     var buckets = {
       pending: { key: 'pending', label: 'Новые / Распред.', color: '#64748B', bg: '#F1F5F9', count: 0, amount: 0, filter: { st: 'pending' } },
       smr:     { key: 'smr',     label: 'В монтаже',        color: '#EA580C', bg: '#FFF7ED', count: 0, amount: 0, filter: { st: 'progress' } },
-      id:      { key: 'id',      label: 'СМР сдан / ИД',    color: '#2563EB', bg: '#EFF6FF', count: 0, amount: 0, filter: { st: 'progress' } },
+      id:      { key: 'id',      label: 'СМР сдан / ИД',    color: '#C2571A', bg: '#FFF3EB', count: 0, amount: 0, filter: { st: 'progress' } },
       done:    { key: 'done',    label: 'Готово / Закрытие',color: '#16A34A', bg: '#F0FDF4', count: 0, amount: 0, filter: { st: 'done' } },
       paid:    { key: 'paid',    label: 'Оплачено',         color: '#0F766E', bg: '#F0FDFA', count: 0, amount: 0, filter: { st: 'paid' } }
     };
@@ -625,7 +625,7 @@
             '<svg width="100%" height="14" viewBox="0 0 120 14" fill="none">' +
               '<rect x="3" y="2" width="14" height="10" rx="2" stroke="#94A3B8" stroke-width="1.3"/>' +
               '<path d="M17 7 H56 L70 11 H106" stroke="#F97316" stroke-width="2" stroke-linecap="round"/>' +
-              '<circle cx="109" cy="11" r="2.5" fill="#2563EB"/>' +
+              '<circle cx="109" cy="11" r="2.5" fill="#C2571A"/>' +
             '</svg>' +
           '</div>' +
           '<div class="mob-tile-sub"><span>рисовать трассы</span><span>→</span></div>' +
@@ -638,7 +638,7 @@
           '</div>' +
           '<div class="mob-tile-lbl">5 · Кабельный ж-л</div>' +
           '<div class="mob-tile-val">' + sum.kjMounted + ' / ' + (sum.kjPlan || 0) + '</div>' +
-          '<div class="mob-tile-prog"><span style="width:' + kjPct + '%;background:#2563EB"></span></div>' +
+          '<div class="mob-tile-prog"><span style="width:' + kjPct + '%;background:#C2571A"></span></div>' +
           '<div class="mob-tile-sub"><span>длины · порты</span><span>' + sum.kjTotalLen + ' м</span></div>' +
         '</button>' +
 
